@@ -4,6 +4,7 @@ Website: https://gitakaal.github.io/stalecut/
 
 [![check](https://github.com/gitAkaal/stalecut/actions/workflows/check.yml/badge.svg)](https://github.com/gitAkaal/stalecut/actions/workflows/check.yml)
 [![release](https://img.shields.io/github/v/release/gitAkaal/stalecut)](https://github.com/gitAkaal/stalecut/releases)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/gitAkaal/stalecut/badge)](https://scorecard.dev/viewer/?uri=github.com/gitAkaal/stalecut)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-d97757)](#quick-start)
 

@@ -1,0 +1,6 @@
+name: stalecut
+# The benchmark fixture is deliberately insecure (planted SQL injection, XSS,
+# hard-coded key) so reviewers have something to find. Scanning it would only
+# report those planted problems.
+paths-ignore:
+  - benchmark/fixture

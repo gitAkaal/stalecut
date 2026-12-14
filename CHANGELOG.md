@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Security pipeline: CodeQL (scripts and workflows), OpenSSF Scorecard, dependency review on pull requests, Dependabot for workflow actions. Actions pinned to commit hashes with least-privilege permissions. See SECURITY.md.
+
 ## 0.4.0 - 2026-12-14
 - Renamed from Lean Review to Stalecut, because the old name was close to other tools. The repository is now `gitAkaal/stalecut` (old links redirect), the plugin is `stalecut@stalecut`, the skill is `/stalecut`, and installs go to `skills/stalecut/`. Re-install with `--force` and delete the old `lean-review` skill folder.
 - Benchmark: first run in GitHub Copilot CLI (6/9, no traps).

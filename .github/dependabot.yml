@@ -1,0 +1,11 @@
+version: 2
+updates:
+  # Keeps the pinned action commits in the workflows current.
+  # The benchmark fixture's package.json is test data and is left alone.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

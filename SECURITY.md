@@ -17,3 +17,12 @@ The installers only copy files into your project's `.claude` or `.agents` folder
 ## The benchmark contains vulnerable code on purpose
 
 `benchmark/fixture/` is a test project with planted bugs, including SQL injection, XSS, a fake hard-coded key and an outdated dependency range. Don't copy code from it. Security alerts that point there are expected.
+
+## How this repository is protected
+
+- Every push and pull request runs CodeQL on the scripts and the GitHub Actions workflows (the benchmark fixture is excluded on purpose), and the OpenSSF Scorecard runs weekly. Results are in the Security tab.
+- Pull requests that add a dependency with a known high or critical vulnerability fail the dependency review.
+- Dependabot alerts and security updates are on, and Dependabot keeps the workflow actions up to date.
+- Workflow actions are pinned to full commit hashes, only GitHub's own actions and the Scorecard action may run, every workflow starts with no token permissions and asks only for what it needs, and checkouts don't keep the token.
+- Secret scanning with push protection is on. `main` can't be force-pushed or deleted, and release tags (`v*`) can't be moved or deleted.
+- Workflows from first-time and outside contributors need approval before they run.

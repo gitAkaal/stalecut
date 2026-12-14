@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- `main` accepts changes only through pull requests with passing checks.
 - Security pipeline: CodeQL (scripts and workflows), OpenSSF Scorecard, dependency review on pull requests, Dependabot for workflow actions. Actions pinned to commit hashes with least-privilege permissions. See SECURITY.md.
 
 ## 0.4.0 - 2026-12-14

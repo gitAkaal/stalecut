@@ -31,5 +31,5 @@ The installers only copy files into your project's `.claude` or `.agents` folder
 - Pull requests that add a dependency with a known high or critical vulnerability fail the dependency review.
 - Dependabot alerts and security updates are on, and Dependabot keeps the workflow actions up to date.
 - Workflow actions are pinned to full commit hashes, only GitHub's own actions and the Scorecard action may run, every workflow starts with no token permissions and asks only for what it needs, and checkouts don't keep the token.
-- Secret scanning with push protection is on. `main` can't be force-pushed or deleted, and release tags (`v*`) can't be moved or deleted.
+- Secret scanning with push protection is on. Changes reach `main` only through a squash-merged pull request whose checks (tests, CodeQL, dependency review) pass; `main` can't be force-pushed or deleted, and release tags (`v*`) can't be moved or deleted.
 - Workflows from first-time and outside contributors need approval before they run.

@@ -2,7 +2,14 @@
 
 ## Reporting a problem
 
-Please don't open a public issue for a security problem. Use GitHub's private reporting instead: the **Security** tab of this repository, then **Report a vulnerability**. I'll reply as soon as I can.
+Please don't open a public issue for a security vulnerability. Report it privately at https://github.com/gitAkaal/stalecut/security/advisories/new (the **Security** tab, then **Report a vulnerability**).
+
+What to expect:
+- A first reply within 7 days.
+- A fix, or a plan for one, within 30 days of confirming the problem.
+- Coordinated disclosure: a GitHub security advisory is published once a fix is released, or after 90 days at the latest, crediting you unless you ask not to be named.
+
+Only the latest release gets security fixes.
 
 ## Things to know before you use it
 

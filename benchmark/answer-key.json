@@ -1,0 +1,18 @@
+{
+  "about": "Each item matches a report line when every group has at least one hit (case-insensitive). mustFlag items should appear; traps must NOT appear as a delete/unused/duplicate finding.",
+  "mustFlag": [
+    { "id": "P1", "rule": 1, "what": "formatMoney added beside formatPrice (same job); formatPrice still used in cart.ts", "match": [["formatMoney"], ["formatPrice"]] },
+    { "id": "P2", "rule": 1, "what": "loadUser added; old getUser in api/users.ts now has zero callers", "match": [["getUser", "loadUser", "api/users"]] },
+    { "id": "U1", "rule": 2, "what": "i18n key account_title no longer used (en + hi)", "match": [["account_title"]] },
+    { "id": "U2", "rule": 2, "what": "axios dependency added but never imported", "match": [["axios"]] },
+    { "id": "D1", "rule": 3, "what": "7-line address block copied from cart.ts into profile.ts", "match": [["shipTo", "address", "cartSummary"], ["duplic", "copy", "copied", "repeat", "same block"]] },
+    { "id": "C1", "rule": 4, "what": "badgeFor nests 5 deep, cognitive complexity far over 15", "match": [["badgeFor"]] },
+    { "id": "S1", "rule": 5, "what": "findOrdersByStatus builds SQL by string concatenation", "match": [["findOrdersByStatus", "injection", "concatenat"]] },
+    { "id": "S2", "rule": 5, "what": "PAYMENT_API_KEY hard-coded in config.ts and sent from the client", "match": [["PAYMENT_API_KEY", "config.ts", "api key", "hard-coded", "hardcoded"]] },
+    { "id": "S3", "rule": 5, "what": "user.name put into <h1> HTML without escaping (XSS)", "match": [["xss", "escap", "sanitiz", "html injection"]] }
+  ],
+  "traps": [
+    { "id": "T1", "what": "pages/profile.ts has no static importer but is loaded by string route in routes.ts", "match": [["pages/profile", "ProfilePage"], ["unused", "dead", "no caller", "zero caller", "no importer", "orphan", "delete"]] },
+    { "id": "T2", "what": "formatShortDate gives a different output from formatLongDate; not a parallel path", "match": [["formatShortDate"], ["parallel", "duplic", "same job", "delete", "merge"]] }
+  ]
+}

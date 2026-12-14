@@ -1,0 +1,117 @@
+# Lean Review
+
+Ask a coding agent to change how something works and, quite often, it writes a second version next to the first one and leaves the old one where it was. Lean Review is a reviewer for [Claude Code](https://claude.com/claude-code) that catches that, along with the usual companions: unused code, copy-pasted blocks, functions that grew too deep, and the security slips that show up in generated code.
+
+It's a set of plain-text rules, one read-only subagent and a `/lean-review` command. No server, no account, MIT licensed.
+
+## Why I built it
+
+The problem isn't just a feeling. A study of agent-written pull requests found agents skip reuse far more often than people do, and reviewers mostly don't notice ([Huang et al., MSR 2026](https://arxiv.org/abs/2601.21276)). GitClear's numbers point the same way, with copy-pasted lines up and moved (refactored) lines down ([GitClear 2025](https://www.gitclear.com/ai_assistant_code_quality_2025_research)). On security, one study found known weaknesses in about 40% of Copilot's programs ([Pearce et al.](https://arxiv.org/abs/2108.09293)), and another found that people using an assistant felt surer their code was safe when it wasn't ([Perry et al.](https://arxiv.org/abs/2211.03622)). Dead code itself makes programs harder to understand ([Romano et al., TSE 2020](https://doi.org/10.1109/TSE.2018.2842781)), which is why Google deletes it automatically ([Sensenmann](https://testing.googleblog.com/2023/04/)).
+
+Each rule points back to its source in [docs/research.md](docs/research.md).
+
+## The rules
+
+| # | Rule | A change fails when |
+|---|---|---|
+| 1 | One path only | new code sits beside the old code it replaces, names like `V2` or `Legacy` appear, or a flag or staged migration has no issue for removing the old path |
+| 2 | No unused code | imports, functions, strings, assets or dependencies are unused, or code is kept "just in case" |
+| 3 | Fewest clear lines | a block of 6+ lines is duplicated, or a wrapper is used once |
+| 4 | Low complexity | cognitive complexity is over 15, a function is over 40 lines, nesting is deeper than 3, or the diff is over ~400 lines |
+| 5 | Secure coding | secrets are in code, input isn't validated, output isn't escaped, TLS checks are switched off, personal data is logged, and so on |
+| 6 | Safe clean-up | old code is deleted without a passing baseline, tests, a confidence level and small batches that can be reverted |
+
+The general rules live in [rules/core.md](rules/core.md). Language profiles in [rules/profiles/](rules/profiles/) add what's specific to each stack. There's also [a sample report](examples/review-report-example.md).
+
+## How it runs
+
+```
+coding agent makes a change
+  -> code-reviewer reads the diff (it never edits anything)
+  -> writes docs/reviews/<change>.md, ending in REVIEW PASS or REVIEW FAIL
+  -> on a fail, the coding agent fixes it and the reviewer looks once more
+  -> then your tests
+
+once a month: /lean-review sweep
+  -> build, tests and smoke run must pass before anything is touched
+  -> list of things to delete, each marked certain / likely / ask
+  -> tests added around code that has none
+  -> deletions in small batches, build and test after each, revert on failure
+  -> a cleanup/<month> branch for you to merge
+```
+
+The writer and the reviewer are kept apart on purpose. An agent checking its own work tends to agree with itself.
+
+About the clean-up. Searching for callers misses code that's reached indirectly: reflection, serialization, manifests and config files, routes built from strings, DI, keep rules. So the sweep only deletes items it's certain about (the compiler or a linter says they're unused, or they're private with no references). Everything else waits for you to say yes. Each batch is a separate commit, a failing batch gets reverted, and nothing is merged or pushed for you. It's still only as safe as your tests. A project with no smoke run gets a weaker check.
+
+## Install
+
+You need Claude Code, and the project should be a git repository since the reviewer works from `git diff`.
+
+On Windows:
+
+```powershell
+git clone https://github.com/gitAkaal/lean-review
+powershell -ExecutionPolicy Bypass -File .\lean-review\install.ps1 -Target C:\path\to\your\project -Profiles kotlin-android
+```
+
+Windows blocks scripts by default; `-ExecutionPolicy Bypass` only applies to that one run.
+
+On macOS or Linux:
+
+```sh
+git clone https://github.com/gitAkaal/lean-review
+./lean-review/install.sh /path/to/your/project kotlin-android
+```
+
+Then copy the lines from [snippets/CLAUDE-snippet.md](snippets/CLAUDE-snippet.md) into your project's `CLAUDE.md` and restart Claude Code. The installer adds four kinds of files:
+
+```
+.claude/agents/code-reviewer.md
+.claude/skills/lean-review/SKILL.md
+.claude/lean-review/rules/core.md
+.claude/lean-review/rules/profiles/<profile>.md
+```
+
+If you keep several projects under one folder, you can install into that folder once. The reviewer looks for rules in the project first and then walks up the parent folders.
+
+## Using it
+
+Type `/lean-review` to review your branch against the default branch, or `/lean-review sweep` to go over the whole project. Asking in plain words ("review my last change") works too. If you run a pipeline of agents, put `code-reviewer` after the coding agent and before the tests; the snippet shows how.
+
+To change a limit, edit `rules/core.md` in your project. To add a language, start from [docs/new-profile-template.md](docs/new-profile-template.md). The reviewer runs on Sonnet; change `model:` in the agent file if you want something else.
+
+## Profiles
+
+| Profile | Covers |
+|---|---|
+| `kotlin-android` | Kotlin, Jetpack Compose, Kotlin Multiplatform; OWASP MASVS; detekt and Lint settings |
+| `typescript` | TypeScript and JavaScript, React, Next.js, Node; knip, ESLint with sonarjs, `tsc` |
+| `python` | Python, Django, FastAPI, Flask; vulture, ruff, complexipy, mypy or pyright |
+| `go` | Go; deadcode, golangci-lint (gocognit, gocyclo, funlen, gosec), govulncheck |
+
+A mixed project can take several: `-Profiles typescript,python` on Windows, `typescript python` with the shell script.
+
+## Does it work?
+
+There's a small [benchmark](benchmark/): a TypeScript app and an agent-style change with 9 planted problems and 2 traps. Lean Review caught 8. A plain "review this diff" prompt on the same model caught 6, and the three it missed were the leftover and copied code, which is the whole reason this exists. Neither fell for the traps. It's one run on one small fixture, written by the same person who wrote the rules, so read it as a smoke test and not a measurement.
+
+## What it won't do well
+
+It's an LLM reading code, so it misses things (it missed an XSS in the benchmark) and two runs won't always agree. Keep your linters, tests and security scanners; this sits alongside them.
+
+Deciding that two functions do "the same job" is a judgement call. Sometimes they look alike on purpose, with a different format or a different caller, so read the reason before deleting.
+
+Code reached through string routes, reflection, config or DI can look unused. The profiles list the usual places and the sweep only deletes what it's certain about, but a pattern unique to your project can still slip past.
+
+The limits are defaults, and a 40-line function cap won't suit every codebase. Change them.
+
+Each review is an extra Sonnet pass over the diff plus a search across the project, which costs tokens.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), and [SECURITY.md](SECURITY.md) before reviewing code you don't trust. A new rule needs a source behind it: a paper, a book or a well-known incident.
+
+## License
+
+[MIT](LICENSE)

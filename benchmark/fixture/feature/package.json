@@ -1,0 +1,10 @@
+{
+  "name": "tiny-shop",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "axios": "^1.0.0",
+    "zod": "^3.0.0"
+  }
+}

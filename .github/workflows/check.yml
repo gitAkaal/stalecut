@@ -1,0 +1,36 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+
+      - name: Installer copies the right files
+        run: |
+          t=$(mktemp -d)
+          sh install.sh "$t" typescript python go kotlin-android
+          for f in agents/code-reviewer.md skills/lean-review/SKILL.md lean-review/rules/core.md \
+                   lean-review/rules/profiles/go.md; do
+            test -f "$t/.claude/$f" || { echo "missing $f"; exit 1; }
+          done
+          ! sh install.sh "$t" no-such-profile
+
+      - name: Benchmark repo builds
+        run: node benchmark/setup.mjs "$(mktemp -d)/bench"
+
+      - name: Saved results still score as recorded
+        run: |
+          node benchmark/score.mjs benchmark/results/2026-12-14/lean-review.md | grep -q "Caught: 8/9"
+          node benchmark/score.mjs benchmark/results/2026-12-14/plain-review.md | grep -q "Caught: 6/9"

@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
-- Product site at https://gitakaal.github.io/lean-review/ (GitHub Pages, plain HTML and CSS, no tracking), deployed from `site/`.
+## 0.4.0 - 2026-12-14
+- Renamed from Lean Review to Stalecut, because the old name was close to other tools. The repository is now `gitAkaal/stalecut` (old links redirect), the plugin is `stalecut@stalecut`, the skill is `/stalecut`, and installs go to `skills/stalecut/`. Re-install with `--force` and delete the old `lean-review` skill folder.
+- Benchmark: first run in GitHub Copilot CLI (6/9, no traps).
+- Product site at https://gitakaal.github.io/stalecut/ (GitHub Pages, plain HTML and CSS, no tracking), deployed from `site/`.
 
 ## 0.3.0 - 2026-12-14
 - Works in OpenAI Codex, GitHub Copilot and Gemini CLI as a standard Agent Skill: `install.sh <project> agents` puts it in `.agents/skills/`.

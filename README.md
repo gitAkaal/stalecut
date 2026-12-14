@@ -1,17 +1,17 @@
-# Lean Review
+# Stalecut
 
-Website: https://gitakaal.github.io/lean-review/
+Website: https://gitakaal.github.io/stalecut/
 
-[![check](https://github.com/gitAkaal/lean-review/actions/workflows/check.yml/badge.svg)](https://github.com/gitAkaal/lean-review/actions/workflows/check.yml)
-[![release](https://img.shields.io/github/v/release/gitAkaal/lean-review)](https://github.com/gitAkaal/lean-review/releases)
+[![check](https://github.com/gitAkaal/stalecut/actions/workflows/check.yml/badge.svg)](https://github.com/gitAkaal/stalecut/actions/workflows/check.yml)
+[![release](https://img.shields.io/github/v/release/gitAkaal/stalecut)](https://github.com/gitAkaal/stalecut/releases)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-d97757)](#quick-start)
 
-Ask a coding agent to change how something works and, quite often, it writes a second version next to the first one and leaves the old one where it was. Lean Review is a reviewer for [Claude Code](https://claude.com/claude-code) that catches that, along with the usual companions: unused code, copy-pasted blocks, functions that grew too deep, and the security slips that show up in generated code.
+Ask a coding agent to change how something works and, quite often, it writes a second version next to the first one and leaves the old one where it was. Stalecut is a reviewer for [Claude Code](https://claude.com/claude-code) that catches that, along with the usual companions: unused code, copy-pasted blocks, functions that grew too deep, and the security slips that show up in generated code.
 
 It's a set of plain-text rules, one read-only subagent and one command. No server, no account, MIT licensed.
 
-![Lean Review reviewing an agent's change: it flags a second money formatter, a copied user fetch, an unused translation key, an unused dependency, a copied address block, deep nesting, SQL injection and a key in client code, and checks that a string-routed page is not dead](site/demo.svg)
+![Stalecut reviewing an agent's change: it flags a second money formatter, a copied user fetch, an unused translation key, an unused dependency, a copied address block, deep nesting, SQL injection and a key in client code, and checks that a string-routed page is not dead](site/demo.svg)
 
 <sub>A replay of a real run on the [benchmark](benchmark/), output shortened.</sub>
 
@@ -20,20 +20,20 @@ It's a set of plain-text rules, one read-only subagent and one command. No serve
 In Claude Code, add the plugin (two commands, once):
 
 ```
-/plugin marketplace add gitAkaal/lean-review
-/plugin install lean-review@lean-review
+/plugin marketplace add gitAkaal/stalecut
+/plugin install stalecut@stalecut
 ```
 
 Restart Claude Code, open your project (it should be a git repository), and type:
 
 ```
-/lean-review:lean-review          review this branch against the default branch
-/lean-review:lean-review sweep    clean up the whole project in safe, tested batches
+/stalecut:stalecut          review this branch against the default branch
+/stalecut:stalecut sweep    clean up the whole project in safe, tested batches
 ```
 
-You can also just ask: "run lean review on my last change". Rules for TypeScript, Python, Go and Kotlin/Android come with it and are picked from the languages in your change.
+You can also just ask: "run stalecut on my last change". Rules for TypeScript, Python, Go and Kotlin/Android come with it and are picked from the languages in your change.
 
-Using Codex, GitHub Copilot or Gemini CLI? Lean Review is a standard [Agent Skill](https://agentskills.io), so it works there too: see [Install with the script](#install-with-the-script). The same goes for tuning the limits for one project.
+Using Codex, GitHub Copilot or Gemini CLI? Stalecut is a standard [Agent Skill](https://agentskills.io), so it works there too: see [Install with the script](#install-with-the-script). The same goes for tuning the limits for one project.
 
 ## Why I built it
 
@@ -52,7 +52,7 @@ Each rule points back to its source in [docs/research.md](docs/research.md).
 | 5 | Secure coding | secrets are in code, input isn't validated, output isn't escaped, TLS checks are switched off, personal data is logged, and so on |
 | 6 | Safe clean-up | old code is deleted without a passing baseline, tests, a confidence level and small batches that can be reverted |
 
-The general rules live in [core.md](skills/lean-review/references/core.md). A profile per language (`profile-<language>.md` in [the same folder](skills/lean-review/references/)) adds what's specific to each stack, and [reviewer.md](skills/lean-review/references/reviewer.md) is the procedure the reviewer follows. There's also [a sample report](examples/review-report-example.md).
+The general rules live in [core.md](skills/stalecut/references/core.md). A profile per language (`profile-<language>.md` in [the same folder](skills/stalecut/references/)) adds what's specific to each stack, and [reviewer.md](skills/stalecut/references/reviewer.md) is the procedure the reviewer follows. There's also [a sample report](examples/review-report-example.md).
 
 ## How it runs
 
@@ -63,7 +63,7 @@ coding agent makes a change
   -> on a fail, the coding agent fixes it and the reviewer looks once more
   -> then your tests
 
-once a month: /lean-review sweep
+once a month: /stalecut sweep
   -> build, tests and smoke run must pass before anything is touched
   -> list of things to delete, each marked certain / likely / ask
   -> tests added around code that has none
@@ -77,20 +77,20 @@ About the clean-up. Searching for callers misses code that's reached indirectly:
 
 ## Install with the script
 
-The script copies the skill into your project, so you can edit the rules for that project and commit them for the whole team. It's also how you install Lean Review for tools other than Claude Code. Pick the tool with `-Tool` (Windows) or the second argument (macOS/Linux):
+The script copies the skill into your project, so you can edit the rules for that project and commit them for the whole team. It's also how you install Stalecut for tools other than Claude Code. Pick the tool with `-Tool` (Windows) or the second argument (macOS/Linux):
 
 | Tool | Option | Installs to | How to run it |
 |---|---|---|---|
-| Claude Code (default) | `claude` | `.claude/skills/lean-review/` and the `code-reviewer` subagent | `/lean-review` |
-| OpenAI Codex | `agents` | `.agents/skills/lean-review/` | `$lean-review`, or ask |
-| GitHub Copilot | `agents` (or `claude`; it reads both) | same | ask, or `/lean-review` |
+| Claude Code (default) | `claude` | `.claude/skills/stalecut/` and the `code-reviewer` subagent | `/stalecut` |
+| OpenAI Codex | `agents` | `.agents/skills/stalecut/` | `$stalecut`, or ask |
+| GitHub Copilot | `agents` (or `claude`; it reads both) | same | ask, or `/stalecut` |
 | Gemini CLI | `agents` | same | ask; Gemini offers to activate the skill |
 
 On Windows:
 
 ```powershell
-git clone https://github.com/gitAkaal/lean-review
-powershell -ExecutionPolicy Bypass -File .\lean-review\install.ps1 -Target C:\path\to\your\project -Tool agents
+git clone https://github.com/gitAkaal/stalecut
+powershell -ExecutionPolicy Bypass -File .\stalecut\install.ps1 -Target C:\path\to\your\project -Tool agents
 ```
 
 Windows blocks scripts by default; `-ExecutionPolicy Bypass` only applies to that one run.
@@ -98,8 +98,8 @@ Windows blocks scripts by default; `-ExecutionPolicy Bypass` only applies to tha
 On macOS or Linux:
 
 ```sh
-git clone https://github.com/gitAkaal/lean-review
-./lean-review/install.sh /path/to/your/project agents
+git clone https://github.com/gitAkaal/stalecut
+./stalecut/install.sh /path/to/your/project agents
 ```
 
 Then copy the lines from [snippets/instructions-snippet.md](snippets/instructions-snippet.md) into your project's `CLAUDE.md`, `AGENTS.md` or `GEMINI.md`, and restart the agent. Running the installer again needs `-Force` / `--force`, which replaces the installed copy including any rule edits.
@@ -108,9 +108,9 @@ Only Claude Code gets a separate reviewer subagent. In the other tools the same 
 
 ## Using it
 
-With the plugin the command is `/lean-review:lean-review`; with the script in Claude Code it's `/lean-review`. Add `sweep` to go over the whole project. Asking in plain words ("review my last change") works in every tool. If you run a pipeline of agents in Claude Code, put the reviewer (`lean-review:code-reviewer` with the plugin, `code-reviewer` with the script) after the coding agent and before the tests; the snippet shows how.
+With the plugin the command is `/stalecut:stalecut`; with the script in Claude Code it's `/stalecut`. Add `sweep` to go over the whole project. Asking in plain words ("review my last change") works in every tool. If you run a pipeline of agents in Claude Code, put the reviewer (`stalecut:code-reviewer` with the plugin, `code-reviewer` with the script) after the coding agent and before the tests; the snippet shows how.
 
-To change a limit, install with the script and edit `skills/lean-review/references/core.md` in your project. To add a language, start from [docs/new-profile-template.md](docs/new-profile-template.md). The reviewer runs on Sonnet; change `model:` in the agent file if you want something else.
+To change a limit, install with the script and edit `skills/stalecut/references/core.md` in your project. To add a language, start from [docs/new-profile-template.md](docs/new-profile-template.md). The reviewer runs on Sonnet; change `model:` in the agent file if you want something else.
 
 ## Profiles
 
@@ -125,7 +125,7 @@ All profiles are installed; the reviewer reads the ones for the languages in eac
 
 ## Does it work?
 
-There's a small [benchmark](benchmark/): a TypeScript app and an agent-style change with 9 planted problems and 2 traps. Lean Review caught 8. A plain "review this diff" prompt on the same model caught 6, and the three it missed were the leftover and copied code, which is the whole reason this exists. After a rule fix for the one Lean Review missed, a run of the skill on its own (no subagent, as it runs in Codex, Copilot and Gemini) caught all 9. None of the runs fell for the traps. It's single runs on one small fixture, written by the same person who wrote the rules, so read it as a smoke test and not a measurement.
+There's a small [benchmark](benchmark/): a TypeScript app and an agent-style change with 9 planted problems and 2 traps. Stalecut caught 8. A plain "review this diff" prompt on the same model caught 6, and the three it missed were the leftover and copied code, which is the whole reason this exists. After a rule fix for the one Stalecut missed, a run of the skill on its own (no subagent, as it runs in Codex, Copilot and Gemini) caught all 9. In GitHub Copilot CLI, on its default GPT model, the same skill caught 6, missing two of the copies and a hard-coded key, so results depend on the model reading the rules. None of the runs fell for the traps. It's single runs on one small fixture, written by the same person who wrote the rules, so read it as a smoke test and not a measurement.
 
 ## What it won't do well
 

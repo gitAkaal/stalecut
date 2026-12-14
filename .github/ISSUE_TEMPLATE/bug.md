@@ -13,6 +13,6 @@ labels: bug
 <!-- A short snippet or a link to a public repo. No private code or secrets. -->
 
 **Setup**
-- Lean Review version:
+- Stalecut version:
 - Profiles installed:
 - Claude Code version and model:

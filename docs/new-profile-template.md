@@ -1,6 +1,6 @@
 # Profile: <language / platform>
 
-Copy this file to `skills/lean-review/references/profile-<name>.md` to add a language. Only write what differs from or adds to `core.md`.
+Copy this file to `skills/stalecut/references/profile-<name>.md` to add a language. Only write what differs from or adds to `core.md`.
 
 ## Limits
 - <limits that differ from core, e.g. JSX components up to 60 lines>

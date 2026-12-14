@@ -1,9 +1,9 @@
 {
-  "name": "lean-review",
+  "name": "stalecut",
   "owner": { "name": "gitAkaal", "url": "https://github.com/gitAkaal" },
   "plugins": [
     {
-      "name": "lean-review",
+      "name": "stalecut",
       "source": "./",
       "description": "Reviewer for AI-written code: leftover old code, unused and copied code, complexity, security, safe clean-up."
     }

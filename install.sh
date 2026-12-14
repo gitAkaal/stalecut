@@ -1,8 +1,8 @@
 #!/usr/bin/env sh
-# Installs Lean Review into a project.
+# Installs Stalecut into a project.
 # Usage: ./install.sh <target-dir> [claude|agents] [--force]
-#   claude (default): .claude/skills/lean-review + .claude/agents/code-reviewer.md (Claude Code; GitHub Copilot reads it too)
-#   agents:           .agents/skills/lean-review (OpenAI Codex, GitHub Copilot, Gemini CLI)
+#   claude (default): .claude/skills/stalecut + .claude/agents/code-reviewer.md (Claude Code; GitHub Copilot reads it too)
+#   agents:           .agents/skills/stalecut (OpenAI Codex, GitHub Copilot, Gemini CLI)
 #   --force replaces an existing install, including any edits to its rules.
 set -eu
 src=$(cd "$(dirname "$0")" && pwd)
@@ -16,16 +16,16 @@ for a in "$@"; do
     *) echo "Unknown option '$a'. Use claude, agents or --force." >&2; exit 1 ;;
   esac
 done
-dst="$target/.$tool"; skill="$dst/skills/lean-review"
+dst="$target/.$tool"; skill="$dst/skills/stalecut"
 if [ -e "$skill" ]; then
   [ $force -eq 1 ] || { echo "$skill already exists. Re-run with --force to replace it (rule edits there will be lost)." >&2; exit 1; }
   rm -rf "$skill"
 fi
 mkdir -p "$dst/skills"
-cp -R "$src/skills/lean-review" "$skill"
+cp -R "$src/skills/stalecut" "$skill"
 if [ "$tool" = claude ]; then
   mkdir -p "$dst/agents"
   cp "$src/agents/code-reviewer.md" "$dst/agents/"
 fi
-echo "Lean Review installed in $skill"
-echo "Restart your agent, then ask it to run lean review (Claude Code: /lean-review, Codex: \$lean-review)."
+echo "Stalecut installed in $skill"
+echo "Restart your agent, then ask it to run stalecut (Claude Code: /stalecut, Codex: \$stalecut)."

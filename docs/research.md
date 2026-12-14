@@ -1,4 +1,4 @@
-# Research behind the Lean Review rules (Dec 2026)
+# Research behind the Stalecut rules (Dec 2026)
 
 Why each rule exists. Figures come from the papers' abstracts or from summaries of them; check the paper itself before quoting a number elsewhere.
 

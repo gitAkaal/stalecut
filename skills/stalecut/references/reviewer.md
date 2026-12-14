@@ -1,4 +1,4 @@
-# Lean Review: how to review
+# Stalecut: how to review
 
 Rules: `core.md` in this folder, plus `profile-<language>.md` for each language in the change (TypeScript/JavaScript, Python, Go, Kotlin). Also read the project's agent instructions (CLAUDE.md, AGENTS.md, GEMINI.md or .github/copilot-instructions.md) if present.
 

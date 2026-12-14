@@ -1,11 +1,11 @@
 ---
-name: lean-review
-description: Review the current change, or the whole project with "sweep", for code AI agents tend to leave behind - new code added beside the old code it replaces, unused code, duplication, deep complexity and security slips - then fix the findings. A sweep cleans up dead code in safe, tested batches. Use when the user asks for lean review, or to review or clean up AI-written code.
+name: stalecut
+description: Review the current change, or the whole project with "sweep", for code AI agents tend to leave behind - new code added beside the old code it replaces, unused code, duplication, deep complexity and security slips - then fix the findings. A sweep cleans up dead code in safe, tested batches. Use when the user asks for stalecut, or to review or clean up AI-written code.
 license: MIT
 ---
 Everything this skill needs is in its `references/` folder: [reviewer.md](references/reviewer.md) (how to review), [core.md](references/core.md) (the rules) and `profile-<language>.md` (TypeScript/JavaScript, Python, Go, Kotlin).
 
-Who reviews: if a Lean Review reviewer subagent is available (`code-reviewer`, or `lean-review:code-reviewer` in the Claude Code plugin), hand the review to it so the writer and the checker stay separate. Otherwise do the review yourself by following `references/reviewer.md`, and change nothing until the report is written.
+Who reviews: if a Stalecut reviewer subagent is available (`code-reviewer`, or `stalecut:code-reviewer` in the Claude Code plugin), hand the review to it so the writer and the checker stay separate. Otherwise do the review yourself by following `references/reviewer.md`, and change nothing until the report is written.
 
 Review (no "sweep" in the request):
 1. Review the change against the base branch (default: the repository's default branch).

@@ -1,8 +1,35 @@
 # Lean Review
 
+[![check](https://github.com/gitAkaal/lean-review/actions/workflows/check.yml/badge.svg)](https://github.com/gitAkaal/lean-review/actions/workflows/check.yml)
+[![release](https://img.shields.io/github/v/release/gitAkaal/lean-review)](https://github.com/gitAkaal/lean-review/releases)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-d97757)](#quick-start)
+
 Ask a coding agent to change how something works and, quite often, it writes a second version next to the first one and leaves the old one where it was. Lean Review is a reviewer for [Claude Code](https://claude.com/claude-code) that catches that, along with the usual companions: unused code, copy-pasted blocks, functions that grew too deep, and the security slips that show up in generated code.
 
-It's a set of plain-text rules, one read-only subagent and a `/lean-review` command. No server, no account, MIT licensed.
+It's a set of plain-text rules, one read-only subagent and one command. No server, no account, MIT licensed.
+
+![Lean Review reviewing an agent's change: it flags a second money formatter, a copied user fetch, an unused translation key, an unused dependency, a copied address block, deep nesting, SQL injection and a key in client code, and checks that a string-routed page is not dead](docs/demo.svg)
+
+<sub>A replay of a real run on the [benchmark](benchmark/), output shortened.</sub>
+
+## Quick start
+
+In Claude Code, add the plugin (two commands, once):
+
+```
+/plugin marketplace add gitAkaal/lean-review
+/plugin install lean-review@lean-review
+```
+
+Restart Claude Code, open your project (it should be a git repository), and type:
+
+```
+/lean-review:lean-review          review this branch against the default branch
+/lean-review:lean-review sweep    clean up the whole project in safe, tested batches
+```
+
+You can also just ask: "run lean review on my last change". Rules for TypeScript, Python, Go and Kotlin/Android come with the plugin and are picked from the languages in your change. To tune the limits for one project, or to run it without the plugin, see [Install with the script](#install-with-the-script).
 
 ## Why I built it
 
@@ -44,9 +71,9 @@ The writer and the reviewer are kept apart on purpose. An agent checking its own
 
 About the clean-up. Searching for callers misses code that's reached indirectly: reflection, serialization, manifests and config files, routes built from strings, DI, keep rules. So the sweep only deletes items it's certain about (the compiler or a linter says they're unused, or they're private with no references). Everything else waits for you to say yes. Each batch is a separate commit, a failing batch gets reverted, and nothing is merged or pushed for you. It's still only as safe as your tests. A project with no smoke run gets a weaker check.
 
-## Install
+## Install with the script
 
-You need Claude Code, and the project should be a git repository since the reviewer works from `git diff`.
+The plugin is the easy way. Use the script instead when you want to change the rules for one project, check the rules into your repo so the whole team gets them, or use Claude Code without plugins. Rules in a project's `.claude/lean-review/rules/` always win over the plugin's built-in ones.
 
 On Windows:
 
@@ -77,9 +104,9 @@ If you keep several projects under one folder, you can install into that folder 
 
 ## Using it
 
-Type `/lean-review` to review your branch against the default branch, or `/lean-review sweep` to go over the whole project. Asking in plain words ("review my last change") works too. If you run a pipeline of agents, put `code-reviewer` after the coding agent and before the tests; the snippet shows how.
+With the plugin the command is `/lean-review:lean-review`; with the script it's `/lean-review`. Add `sweep` to go over the whole project. Asking in plain words ("review my last change") works too. If you run a pipeline of agents, put the reviewer (`lean-review:code-reviewer` with the plugin, `code-reviewer` with the script) after the coding agent and before the tests; the snippet shows how.
 
-To change a limit, edit `rules/core.md` in your project. To add a language, start from [docs/new-profile-template.md](docs/new-profile-template.md). The reviewer runs on Sonnet; change `model:` in the agent file if you want something else.
+To change a limit, install with the script and edit `rules/core.md` in your project. To add a language, start from [docs/new-profile-template.md](docs/new-profile-template.md). The reviewer runs on Sonnet; change `model:` in the agent file if you want something else.
 
 ## Profiles
 

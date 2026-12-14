@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0 - 2026-12-14
+- Installable as a Claude Code plugin: `/plugin marketplace add gitAkaal/lean-review`, then `/plugin install lean-review@lean-review`. Built-in rules are used when a project has none of its own.
+- Animated demo, badges and a quick start at the top of the README.
+
 ## 0.1.0 - 2026-12-14
 - First version: core rules (one path only, no unused code, fewest clear lines, complexity limits, secure coding).
 - `code-reviewer` agent with review and sweep modes, and the `/lean-review` skill.

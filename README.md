@@ -29,7 +29,9 @@ Restart Claude Code, open your project (it should be a git repository), and type
 /lean-review:lean-review sweep    clean up the whole project in safe, tested batches
 ```
 
-You can also just ask: "run lean review on my last change". Rules for TypeScript, Python, Go and Kotlin/Android come with the plugin and are picked from the languages in your change. To tune the limits for one project, or to run it without the plugin, see [Install with the script](#install-with-the-script).
+You can also just ask: "run lean review on my last change". Rules for TypeScript, Python, Go and Kotlin/Android come with it and are picked from the languages in your change.
+
+Using Codex, GitHub Copilot or Gemini CLI? Lean Review is a standard [Agent Skill](https://agentskills.io), so it works there too: see [Install with the script](#install-with-the-script). The same goes for tuning the limits for one project.
 
 ## Why I built it
 
@@ -48,7 +50,7 @@ Each rule points back to its source in [docs/research.md](docs/research.md).
 | 5 | Secure coding | secrets are in code, input isn't validated, output isn't escaped, TLS checks are switched off, personal data is logged, and so on |
 | 6 | Safe clean-up | old code is deleted without a passing baseline, tests, a confidence level and small batches that can be reverted |
 
-The general rules live in [rules/core.md](rules/core.md). Language profiles in [rules/profiles/](rules/profiles/) add what's specific to each stack. There's also [a sample report](examples/review-report-example.md).
+The general rules live in [core.md](skills/lean-review/references/core.md). A profile per language (`profile-<language>.md` in [the same folder](skills/lean-review/references/)) adds what's specific to each stack, and [reviewer.md](skills/lean-review/references/reviewer.md) is the procedure the reviewer follows. There's also [a sample report](examples/review-report-example.md).
 
 ## How it runs
 
@@ -73,13 +75,20 @@ About the clean-up. Searching for callers misses code that's reached indirectly:
 
 ## Install with the script
 
-The plugin is the easy way. Use the script instead when you want to change the rules for one project, check the rules into your repo so the whole team gets them, or use Claude Code without plugins. Rules in a project's `.claude/lean-review/rules/` always win over the plugin's built-in ones.
+The script copies the skill into your project, so you can edit the rules for that project and commit them for the whole team. It's also how you install Lean Review for tools other than Claude Code. Pick the tool with `-Tool` (Windows) or the second argument (macOS/Linux):
+
+| Tool | Option | Installs to | How to run it |
+|---|---|---|---|
+| Claude Code (default) | `claude` | `.claude/skills/lean-review/` and the `code-reviewer` subagent | `/lean-review` |
+| OpenAI Codex | `agents` | `.agents/skills/lean-review/` | `$lean-review`, or ask |
+| GitHub Copilot | `agents` (or `claude`; it reads both) | same | ask, or `/lean-review` |
+| Gemini CLI | `agents` | same | ask; Gemini offers to activate the skill |
 
 On Windows:
 
 ```powershell
 git clone https://github.com/gitAkaal/lean-review
-powershell -ExecutionPolicy Bypass -File .\lean-review\install.ps1 -Target C:\path\to\your\project -Profiles kotlin-android
+powershell -ExecutionPolicy Bypass -File .\lean-review\install.ps1 -Target C:\path\to\your\project -Tool agents
 ```
 
 Windows blocks scripts by default; `-ExecutionPolicy Bypass` only applies to that one run.
@@ -88,25 +97,18 @@ On macOS or Linux:
 
 ```sh
 git clone https://github.com/gitAkaal/lean-review
-./lean-review/install.sh /path/to/your/project kotlin-android
+./lean-review/install.sh /path/to/your/project agents
 ```
 
-Then copy the lines from [snippets/CLAUDE-snippet.md](snippets/CLAUDE-snippet.md) into your project's `CLAUDE.md` and restart Claude Code. The installer adds four kinds of files:
+Then copy the lines from [snippets/instructions-snippet.md](snippets/instructions-snippet.md) into your project's `CLAUDE.md`, `AGENTS.md` or `GEMINI.md`, and restart the agent. Running the installer again needs `-Force` / `--force`, which replaces the installed copy including any rule edits.
 
-```
-.claude/agents/code-reviewer.md
-.claude/skills/lean-review/SKILL.md
-.claude/lean-review/rules/core.md
-.claude/lean-review/rules/profiles/<profile>.md
-```
-
-If you keep several projects under one folder, you can install into that folder once. The reviewer looks for rules in the project first and then walks up the parent folders.
+Only Claude Code gets a separate reviewer subagent. In the other tools the same agent writes and reviews, following the same procedure, so the separation between writer and checker is weaker there. Cursor isn't covered yet: I couldn't confirm in its docs where it loads skills from.
 
 ## Using it
 
-With the plugin the command is `/lean-review:lean-review`; with the script it's `/lean-review`. Add `sweep` to go over the whole project. Asking in plain words ("review my last change") works too. If you run a pipeline of agents, put the reviewer (`lean-review:code-reviewer` with the plugin, `code-reviewer` with the script) after the coding agent and before the tests; the snippet shows how.
+With the plugin the command is `/lean-review:lean-review`; with the script in Claude Code it's `/lean-review`. Add `sweep` to go over the whole project. Asking in plain words ("review my last change") works in every tool. If you run a pipeline of agents in Claude Code, put the reviewer (`lean-review:code-reviewer` with the plugin, `code-reviewer` with the script) after the coding agent and before the tests; the snippet shows how.
 
-To change a limit, install with the script and edit `rules/core.md` in your project. To add a language, start from [docs/new-profile-template.md](docs/new-profile-template.md). The reviewer runs on Sonnet; change `model:` in the agent file if you want something else.
+To change a limit, install with the script and edit `skills/lean-review/references/core.md` in your project. To add a language, start from [docs/new-profile-template.md](docs/new-profile-template.md). The reviewer runs on Sonnet; change `model:` in the agent file if you want something else.
 
 ## Profiles
 
@@ -117,11 +119,11 @@ To change a limit, install with the script and edit `rules/core.md` in your proj
 | `python` | Python, Django, FastAPI, Flask; vulture, ruff, complexipy, mypy or pyright |
 | `go` | Go; deadcode, golangci-lint (gocognit, gocyclo, funlen, gosec), govulncheck |
 
-A mixed project can take several: `-Profiles typescript,python` on Windows, `typescript python` with the shell script.
+All profiles are installed; the reviewer reads the ones for the languages in each change, so mixed projects work as they are.
 
 ## Does it work?
 
-There's a small [benchmark](benchmark/): a TypeScript app and an agent-style change with 9 planted problems and 2 traps. Lean Review caught 8. A plain "review this diff" prompt on the same model caught 6, and the three it missed were the leftover and copied code, which is the whole reason this exists. Neither fell for the traps. It's one run on one small fixture, written by the same person who wrote the rules, so read it as a smoke test and not a measurement.
+There's a small [benchmark](benchmark/): a TypeScript app and an agent-style change with 9 planted problems and 2 traps. Lean Review caught 8. A plain "review this diff" prompt on the same model caught 6, and the three it missed were the leftover and copied code, which is the whole reason this exists. After a rule fix for the one Lean Review missed, a run of the skill on its own (no subagent, as it runs in Codex, Copilot and Gemini) caught all 9. None of the runs fell for the traps. It's single runs on one small fixture, written by the same person who wrote the rules, so read it as a smoke test and not a measurement.
 
 ## What it won't do well
 

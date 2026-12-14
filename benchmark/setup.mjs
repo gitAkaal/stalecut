@@ -27,9 +27,9 @@ git("commit", "-q", "-m", "Add profile page with badge, money and orders by stat
 if (flag !== "--no-install") {
   const root = join(here, "..");
   if (process.platform === "win32") {
-    execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(root, "install.ps1"), "-Target", dir, "-Profiles", "typescript"], { stdio: "inherit" });
+    execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(root, "install.ps1"), "-Target", dir], { stdio: "inherit" });
   } else {
-    execFileSync("sh", [join(root, "install.sh"), dir, "typescript"], { stdio: "inherit" });
+    execFileSync("sh", [join(root, "install.sh"), dir], { stdio: "inherit" });
   }
 }
 console.log(`Benchmark repo ready: ${dir} (branch feature/profile, base main)`);

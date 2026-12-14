@@ -1,38 +1,33 @@
 <#
 .SYNOPSIS
-  Installs Lean Review into a project's .claude folder.
+  Installs Lean Review into a project.
+.DESCRIPTION
+  -Tool claude  (default) .claude/skills/lean-review + .claude/agents/code-reviewer.md  (Claude Code; GitHub Copilot reads it too)
+  -Tool agents  .agents/skills/lean-review  (OpenAI Codex, GitHub Copilot, Gemini CLI)
+  -Force replaces an existing install, including any edits to its rules.
 .EXAMPLE
-  .\install.ps1 -Target C:\code\myapp -Profiles kotlin-android
+  .\install.ps1 -Target C:\code\myapp -Tool agents
 #>
 param(
   [Parameter(Mandatory)][string]$Target,
-  [string[]]$Profiles = @(),
+  [ValidateSet('claude', 'agents')][string]$Tool = 'claude',
   [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
-$Profiles = @($Profiles -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $src = $PSScriptRoot
-$dst = Join-Path (Resolve-Path $Target) '.claude'
+$dst = Join-Path (Resolve-Path $Target) ".$Tool"
+$skill = Join-Path $dst 'skills/lean-review'
 
-foreach ($p in $Profiles) {
-  if (-not (Test-Path (Join-Path $src "rules/profiles/$p.md"))) { throw "Unknown profile '$p'. See rules/profiles/." }
+if (Test-Path $skill) {
+  if (-not $Force) { throw "$skill already exists. Re-run with -Force to replace it (rule edits there will be lost)." }
+  Remove-Item $skill -Recurse -Force
 }
-$agent = Join-Path $dst 'agents/code-reviewer.md'
-if ((Test-Path $agent) -and -not $Force -and
-    (Get-FileHash $agent).Hash -ne (Get-FileHash (Join-Path $src 'agents/code-reviewer.md')).Hash) {
-  throw "$agent exists and differs. Re-run with -Force to replace it."
-}
+New-Item -ItemType Directory -Force (Split-Path $skill) | Out-Null
+Copy-Item (Join-Path $src 'skills/lean-review') $skill -Recurse
 
-$copies = @(
-  @{ From = 'agents/code-reviewer.md';    To = 'agents' },
-  @{ From = 'skills/lean-review/SKILL.md'; To = 'skills/lean-review' },
-  @{ From = 'rules/core.md';              To = 'lean-review/rules' }
-) + ($Profiles | ForEach-Object { @{ From = "rules/profiles/$_.md"; To = 'lean-review/rules/profiles' } })
-
-foreach ($c in $copies) {
-  $dir = Join-Path $dst $c.To
-  New-Item -ItemType Directory -Force $dir | Out-Null
-  Copy-Item (Join-Path $src $c.From) $dir -Force
+if ($Tool -eq 'claude') {
+  New-Item -ItemType Directory -Force (Join-Path $dst 'agents') | Out-Null
+  Copy-Item (Join-Path $src 'agents/code-reviewer.md') (Join-Path $dst 'agents') -Force
 }
-Write-Host "Lean Review installed in $dst"
-Write-Host "Next: add the lines in snippets/CLAUDE-snippet.md to your project's CLAUDE.md."
+Write-Host "Lean Review installed in $skill"
+Write-Host "Restart your agent, then ask it to run lean review (Claude Code: /lean-review, Codex: `$lean-review)."

@@ -1,6 +1,6 @@
 {
   "name": "lean-review",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Reviewer for AI-written code: catches new code left beside old code, unused and copied code, complexity and security slips, and cleans up in safe batches.",
   "author": { "name": "gitAkaal", "url": "https://github.com/gitAkaal" },
   "homepage": "https://github.com/gitAkaal/lean-review",

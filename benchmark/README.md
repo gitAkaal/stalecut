@@ -32,7 +32,8 @@ The scorer only matches keywords, so it can be fooled either way. Read the repor
 |---|---|---|---|---|---|
 | 2026-12-14 | Lean Review `code-reviewer` 0.1.0 | Sonnet | 8/9 | 0/2 | missed the XSS (S3); checked the string route before calling T1 reachable |
 | 2026-12-14 | plain review prompt | Sonnet | 6/9 | 0/2 | missed P1, U1 and D1, the leftover and copied code; did catch the XSS |
+| 2026-12-14 | Lean Review 0.3.0, skill only (no subagent, as in Codex/Copilot/Gemini) | Sonnet | 9/9 | 0/2 | first run after the "escape on output" rule; caught the XSS too, and noted both traps as fine |
 
-Both reports are in [`results/2026-12-14/`](results/2026-12-14/). The XSS miss led to an "escape on output" line in rule 5, and there hasn't been a re-run since.
+The reports are in [`results/2026-12-14/`](results/2026-12-14/). The XSS miss in the first run led to an "escape on output" line in rule 5; the third run is the first one with that rule. It also ran the skill without a separate reviewer, the way it works outside Claude Code.
 
 This is one small fixture and one run per reviewer, and LLM output shifts from run to run. It was also written by the same person who wrote the rules. Treat it as a smoke test. More fixtures, repeated runs and other reviewers (Claude Code's `/code-review`, the PR bots) would make it worth a lot more.

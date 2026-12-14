@@ -1,6 +1,6 @@
 # Lean Review core rules (any language)
 
-Code writers follow these before handing over. The `code-reviewer` agent fails any change that breaks a MUST. Language profiles in `profiles/` add to these rules and can tighten them. Why each rule exists: `docs/research.md` in the Lean Review repository.
+Code writers follow these before handing over. The Lean Review reviewer fails any change that breaks a MUST. Language profiles (`profile-<language>.md` in this folder) add to these rules and can tighten them. Why each rule exists: `docs/research.md` in the Lean Review repository.
 
 ## 1. One path only (no parallel code)
 - MUST: before writing a new function, class, module, screen, endpoint or util, search for an existing one that does the same job (names, keywords, strings, routes, API calls). Change or extend it in place. In the hand-over, list "Reuse checked: <what you searched, what you reused>".

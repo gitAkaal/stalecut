@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 - 2026-12-14
+- Works in OpenAI Codex, GitHub Copilot and Gemini CLI as a standard Agent Skill: `install.sh <project> agents` puts it in `.agents/skills/`.
+- The skill is self-contained: rules and the review procedure are in `skills/lean-review/references/` (`core.md`, `profile-<language>.md`, `reviewer.md`). The Claude subagent follows the same `reviewer.md`.
+- Benchmark: skill-only run (no subagent) caught 9/9 after the escape-on-output rule.
+- Installers: `-Tool claude|agents` replaces `-Profiles`; all profiles are installed and picked by language. `snippets/instructions-snippet.md` works for CLAUDE.md, AGENTS.md and GEMINI.md.
+
 ## 0.2.0 - 2026-12-14
 - Installable as a Claude Code plugin: `/plugin marketplace add gitAkaal/lean-review`, then `/plugin install lean-review@lean-review`. Built-in rules are used when a project has none of its own.
 - Animated demo, badges and a quick start at the top of the README.

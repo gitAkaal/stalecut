@@ -1,24 +1,31 @@
 #!/usr/bin/env sh
-# Installs Lean Review into a project's .claude folder.
-# Usage: ./install.sh <target-dir> [profile ...] [--force]
+# Installs Lean Review into a project.
+# Usage: ./install.sh <target-dir> [claude|agents] [--force]
+#   claude (default): .claude/skills/lean-review + .claude/agents/code-reviewer.md (Claude Code; GitHub Copilot reads it too)
+#   agents:           .agents/skills/lean-review (OpenAI Codex, GitHub Copilot, Gemini CLI)
+#   --force replaces an existing install, including any edits to its rules.
 set -eu
 src=$(cd "$(dirname "$0")" && pwd)
-[ $# -ge 1 ] || { echo "Usage: $0 <target-dir> [profile ...] [--force]" >&2; exit 1; }
-dst="$(cd "$1" && pwd)/.claude"; shift
-force=0; profiles=""
+[ $# -ge 1 ] || { echo "Usage: $0 <target-dir> [claude|agents] [--force]" >&2; exit 1; }
+target=$(cd "$1" && pwd); shift
+tool=claude; force=0
 for a in "$@"; do
-  if [ "$a" = "--force" ]; then force=1; continue; fi
-  [ -f "$src/rules/profiles/$a.md" ] || { echo "Unknown profile '$a'. See rules/profiles/." >&2; exit 1; }
-  profiles="$profiles $a"
+  case "$a" in
+    --force) force=1 ;;
+    claude|agents) tool=$a ;;
+    *) echo "Unknown option '$a'. Use claude, agents or --force." >&2; exit 1 ;;
+  esac
 done
-agent="$dst/agents/code-reviewer.md"
-if [ -f "$agent" ] && [ $force -eq 0 ] && ! cmp -s "$agent" "$src/agents/code-reviewer.md"; then
-  echo "$agent exists and differs. Re-run with --force to replace it." >&2; exit 1
+dst="$target/.$tool"; skill="$dst/skills/lean-review"
+if [ -e "$skill" ]; then
+  [ $force -eq 1 ] || { echo "$skill already exists. Re-run with --force to replace it (rule edits there will be lost)." >&2; exit 1; }
+  rm -rf "$skill"
 fi
-mkdir -p "$dst/agents" "$dst/skills/lean-review" "$dst/lean-review/rules/profiles"
-cp "$src/agents/code-reviewer.md" "$dst/agents/"
-cp "$src/skills/lean-review/SKILL.md" "$dst/skills/lean-review/"
-cp "$src/rules/core.md" "$dst/lean-review/rules/"
-for p in $profiles; do cp "$src/rules/profiles/$p.md" "$dst/lean-review/rules/profiles/"; done
-echo "Lean Review installed in $dst"
-echo "Next: add the lines in snippets/CLAUDE-snippet.md to your project's CLAUDE.md."
+mkdir -p "$dst/skills"
+cp -R "$src/skills/lean-review" "$skill"
+if [ "$tool" = claude ]; then
+  mkdir -p "$dst/agents"
+  cp "$src/agents/code-reviewer.md" "$dst/agents/"
+fi
+echo "Lean Review installed in $skill"
+echo "Restart your agent, then ask it to run lean review (Claude Code: /lean-review, Codex: \$lean-review)."

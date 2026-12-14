@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Product site at https://gitakaal.github.io/lean-review/ (GitHub Pages, plain HTML and CSS, no tracking), deployed from `site/`.
+
 ## 0.3.0 - 2026-12-14
 - Works in OpenAI Codex, GitHub Copilot and Gemini CLI as a standard Agent Skill: `install.sh <project> agents` puts it in `.agents/skills/`.
 - The skill is self-contained: rules and the review procedure are in `skills/lean-review/references/` (`core.md`, `profile-<language>.md`, `reviewer.md`). The Claude subagent follows the same `reviewer.md`.

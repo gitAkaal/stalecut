@@ -1,5 +1,7 @@
 # Lean Review
 
+Website: https://gitakaal.github.io/lean-review/
+
 [![check](https://github.com/gitAkaal/lean-review/actions/workflows/check.yml/badge.svg)](https://github.com/gitAkaal/lean-review/actions/workflows/check.yml)
 [![release](https://img.shields.io/github/v/release/gitAkaal/lean-review)](https://github.com/gitAkaal/lean-review/releases)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -9,7 +11,7 @@ Ask a coding agent to change how something works and, quite often, it writes a s
 
 It's a set of plain-text rules, one read-only subagent and one command. No server, no account, MIT licensed.
 
-![Lean Review reviewing an agent's change: it flags a second money formatter, a copied user fetch, an unused translation key, an unused dependency, a copied address block, deep nesting, SQL injection and a key in client code, and checks that a string-routed page is not dead](docs/demo.svg)
+![Lean Review reviewing an agent's change: it flags a second money formatter, a copied user fetch, an unused translation key, an unused dependency, a copied address block, deep nesting, SQL injection and a key in client code, and checks that a string-routed page is not dead](site/demo.svg)
 
 <sub>A replay of a real run on the [benchmark](benchmark/), output shortened.</sub>
 

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lean Review: catch the old code AI agents leave behind</title>
+<meta name="description" content="A free reviewer for Claude Code, Codex, Copilot and Gemini CLI. It finds new code written beside the old code it replaces, unused and copied code, deep complexity and security slips, and cleans up in safe, tested batches.">
+<meta property="og:title" content="Lean Review">
+<meta property="og:description" content="Catch the old code AI agents leave behind. Free and open source.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231B2634'/%3E%3Cpath d='M7 12h18M7 20h18' stroke='%23fff' stroke-width='2.5'/%3E%3Cpath d='M5 21.5 27 18' stroke='%23C7322B' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <a class="mark" href="#">Lean Review</a>
+  <nav aria-label="Page">
+    <a href="#how">How it works</a>
+    <a href="#install">Install</a>
+    <a href="https://github.com/gitAkaal/lean-review">GitHub</a>
+  </nav>
+</header>
+
+<main>
+
+<section class="hero">
+  <h1>Your agent wrote a new one.<br><s class="pencil">It kept the old one too.</s></h1>
+  <p class="lede">Ask a coding agent to change how something works and, quite often, it writes a second version beside the first and leaves both in place. The tests still pass. The diff looks fine. The codebase now has two ways of doing one job.</p>
+  <p class="lede">Lean Review is a free reviewer that looks for exactly that, plus the unused code, copied blocks and security slips that come with it. It works in Claude Code, Codex, GitHub Copilot and Gemini CLI.</p>
+  <p class="actions">
+    <a class="button" href="#install">Install it</a>
+    <a class="button quiet" href="https://github.com/gitAkaal/lean-review">Read the code on GitHub</a>
+  </p>
+</section>
+
+<section class="exhibit" aria-labelledby="ex1">
+  <h2 id="ex1" class="visually-hidden">An example from a real review</h2>
+  <figure class="review">
+    <div class="code">
+      <p class="file">src/money/formatMoney.ts <span>new file</span></p>
+<pre><code><span class="add">+export function formatMoney(paise: number): string {</span>
+<span class="add">+  const amount = (paise / 100).toFixed(2);</span>
+<span class="add">+  return `₹${amount}`;</span>
+<span class="add">+}</span></code></pre>
+      <p class="file">src/price.ts <span>unchanged, still used by cart.ts</span></p>
+<pre><code><span class="dup"> export function formatPrice(paise: number): string {</span>
+<span class="dup">   const rupees = paise / 100;</span>
+<span class="dup">   return "₹" + rupees.toFixed(2);</span>
+<span class="dup"> }</span></code></pre>
+    </div>
+    <figcaption class="note">
+      <strong>Same job as <code>formatPrice</code>.</strong> Two formatters will drift apart the first time someone changes one of them. Delete the new file and import <code>formatPrice</code> instead.
+    </figcaption>
+  </figure>
+  <p class="aside">From the review of an agent's "add a profile page" change in the project's <a href="https://github.com/gitAkaal/lean-review/tree/main/benchmark">benchmark</a>.</p>
+</section>
+
+<section aria-labelledby="left">
+  <h2 id="left">What usually gets left behind</h2>
+  <p>The same change, an ordinary feature an agent might ship, also left these. Each one is small. Together they are how a codebase gets heavier every week without anyone deciding it should.</p>
+  <table class="ledger">
+    <thead><tr><th scope="col">What the agent did</th><th scope="col">What Lean Review said</th></tr></thead>
+    <tbody>
+      <tr><td>Wrote <code>loadUser</code> to fetch a user</td><td><code>getUser</code> already does this and now has no callers. Keep one.</td></tr>
+      <tr><td>Switched the page title to a new translation key</td><td><code>account_title</code> is unused in English and Hindi. Delete it from both.</td></tr>
+      <tr><td>Added <code>axios</code> to the dependencies</td><td>Nothing imports it. Remove it.</td></tr>
+      <tr><td>Copied a 7-line address formatter from the cart</td><td>Extract it once and use it in both places.</td></tr>
+      <tr><td>Nested five <code>if</code>s to pick a badge</td><td>Five early returns say the same thing.</td></tr>
+      <tr><td>Built a SQL query by joining strings</td><td>That's an injection. Use <code>$1</code> and <code>$2</code>.</td></tr>
+    </tbody>
+  </table>
+  <p>It also checked a page that looked unused, found that a route loads it by name, and left it alone. Knowing when not to delete matters as much as deleting.</p>
+</section>
+
+<section aria-labelledby="why">
+  <h2 id="why">This isn't just a feeling</h2>
+  <p>A 2026 study of pull requests written by agents found that they pass over chances to reuse existing code far more often than people do, and that human reviewers mostly don't notice (<a href="https://arxiv.org/abs/2601.21276">Huang et al., MSR 2026</a>). GitClear's analysis of millions of changed lines shows copy-pasted code rising while moved, refactored code falls (<a href="https://www.gitclear.com/ai_assistant_code_quality_2025_research">GitClear 2025</a>).</p>
+  <p>On security, one study found known weaknesses in about 40% of the programs Copilot wrote (<a href="https://arxiv.org/abs/2108.09293">Pearce et al.</a>), and another found that people using an assistant wrote less secure code while feeling surer it was safe (<a href="https://arxiv.org/abs/2211.03622">Perry et al.</a>). Dead code makes programs harder to understand (<a href="https://doi.org/10.1109/TSE.2018.2842781">Romano et al.</a>), which is why Google deletes it automatically (<a href="https://testing.googleblog.com/2023/04/">Sensenmann</a>).</p>
+  <p>Every rule in Lean Review points back to a source like these. The full list is in <a href="https://github.com/gitAkaal/lean-review/blob/main/docs/research.md">docs/research.md</a>.</p>
+</section>
+
+<section id="how" aria-labelledby="how-h">
+  <h2 id="how-h">How it works</h2>
+  <ol class="steps">
+    <li><strong>Your agent makes a change.</strong> Nothing new to learn here.</li>
+    <li><strong>Lean Review reads the diff.</strong> For every new function, file or route, it searches the whole project for code that already does the same job. In Claude Code a separate reviewer does this, so the agent isn't marking its own work.</li>
+    <li><strong>It writes a report</strong> in <code>docs/reviews/</code>, ending in pass or fail, with the exact fix for each finding.</li>
+    <li><strong>The agent fixes what you approve</strong>, and the reviewer looks once more before your tests run.</li>
+  </ol>
+  <figure class="terminal">
+    <img src="demo.svg" alt="A terminal replay of a review: it flags the second money formatter, the copied user fetch, an unused translation key, an unused dependency, a copied address block, deep nesting, SQL injection and a key in client code, and notes that a string-routed page is not dead." width="900" height="406" loading="lazy">
+    <figcaption>A replay of a real run, output shortened.</figcaption>
+  </figure>
+</section>
+
+<section aria-labelledby="sweep">
+  <h2 id="sweep">Cleaning up without breaking things</h2>
+  <p>Once a month you can ask for a sweep of the whole project. Deleting code is where reviewers get people into trouble, so the sweep is careful in a few specific ways.</p>
+  <dl class="levels">
+    <dt>Certain</dt>
+    <dd>The compiler or a linter says it's unused, or it's private with no references. These are deleted for you.</dd>
+    <dt>Likely</dt>
+    <dd>Nothing seems to call it, but something could reach it indirectly: reflection, a route built from a string, a config file. These wait for your yes.</dd>
+    <dt>Ask</dt>
+    <dd>Saved-data keys, public APIs and security code. Never touched without you.</dd>
+  </dl>
+  <p>Your build and tests must pass before it starts. Code with no tests gets tests first. Deletions go in small batches, each one built and tested, and any batch that breaks something is reverted. It all lands on a separate branch, and nothing is merged or pushed for you.</p>
+</section>
+
+<section aria-labelledby="test">
+  <h2 id="test">Does it actually catch more?</h2>
+  <p>The repository has a small benchmark: a shop app and an agent-style change with nine planted problems and two traps.</p>
+  <table class="results">
+    <thead><tr><th scope="col">Reviewer</th><th scope="col">Caught</th><th scope="col">Fell for a trap</th></tr></thead>
+    <tbody>
+      <tr><td>A plain "review this diff" prompt</td><td>6 of 9</td><td>No</td></tr>
+      <tr><td>Lean Review, first version</td><td>8 of 9</td><td>No</td></tr>
+      <tr><td>Lean Review after a rule fix, skill only</td><td>9 of 9</td><td>No</td></tr>
+    </tbody>
+  </table>
+  <p>The three the plain prompt missed were all leftover or copied code, which is the reason this exists. These are single runs on one small fixture that I wrote myself, so take them as a smoke test, not a measurement. <a href="https://github.com/gitAkaal/lean-review/tree/main/benchmark">Run it yourself</a>, and send results from your own code.</p>
+</section>
+
+<section id="install" aria-labelledby="install-h">
+  <h2 id="install-h">Install</h2>
+  <p>It's free, MIT licensed, and needs no account or server. Your project should be a git repository.</p>
+
+  <h3>Claude Code</h3>
+  <p>Two commands, once. Then type <code>/lean-review:lean-review</code> in any project, or add <code>sweep</code> for a clean-up.</p>
+  <div class="cmd"><pre><code>/plugin marketplace add gitAkaal/lean-review
+/plugin install lean-review@lean-review</code></pre><button type="button" class="copy">Copy</button></div>
+
+  <h3>Codex, GitHub Copilot, Gemini CLI</h3>
+  <p>Lean Review is a standard Agent Skill. Copy it into your project's <code>.agents/skills</code> folder with the install script, then ask your agent to "run lean review". In Codex you can also type <code>$lean-review</code>.</p>
+  <div class="cmd"><pre><code>git clone https://github.com/gitAkaal/lean-review
+./lean-review/install.sh /path/to/your/project agents</code></pre><button type="button" class="copy">Copy</button></div>
+  <p class="small">On Windows: <code>powershell -ExecutionPolicy Bypass -File .\lean-review\install.ps1 -Target C:\path\to\project -Tool agents</code>. Rules for TypeScript, Python, Go and Kotlin/Android are included, and the right ones are picked for each change.</p>
+</section>
+
+<section aria-labelledby="limits">
+  <h2 id="limits">What it won't do</h2>
+  <p>It's a language model reading code, so it can miss things, and two runs won't always agree. Keep your linters, tests and security scanners; this sits beside them.</p>
+  <p>Whether two functions do "the same job" is a judgement call. Sometimes they look alike on purpose, so read the reason before you delete. And each review is an extra model pass over your change, which costs tokens.</p>
+</section>
+
+</main>
+
+<footer>
+  <p>Lean Review is open source under the MIT license. Made by <a href="https://github.com/gitAkaal">gitAkaal</a>. Issues, new language rules and benchmark results are welcome on <a href="https://github.com/gitAkaal/lean-review">GitHub</a>.</p>
+</footer>
+
+<script>
+for (const b of document.querySelectorAll(".copy")) {
+  b.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(b.previousElementSibling.innerText);
+    b.textContent = "Copied";
+    setTimeout(() => (b.textContent = "Copy"), 1800);
+  });
+}
+</script>
+</body>
+</html>

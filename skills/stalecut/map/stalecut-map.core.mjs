@@ -12646,11 +12646,27 @@ function readInput(root, path) {
 // src/graphify.mjs
 var DEFAULT_GRAPH = "graphify-out/graph.json";
 var SUPPORTED_MAJOR = "1";
-var KINDS = { calls: "call", imports: "import", imports_from: "import", inherits: "inherit", extends: "inherit", implements: "inherit", uses: "use", references: "use", instantiates: "call" };
+var KINDS = {
+  calls: "call",
+  indirect_call: "call",
+  imports: "import",
+  imports_from: "import",
+  re_exports: "import",
+  requires: "import",
+  inherits: "inherit",
+  implements: "inherit",
+  mixes_in: "inherit",
+  embeds: "inherit",
+  references: "use",
+  references_constant: "use",
+  uses_static_prop: "use",
+  listened_by: "use",
+  bound_to: "use"
+};
 var RESOLUTION = { EXTRACTED: "resolved", INFERRED: "inferred" };
 var LINE = /\d+/;
 var lineOf = (value) => value === void 0 ? void 0 : Math.max(1, Number(LINE.exec(String(value))?.[0] ?? 1));
-var bareName = (label) => String(label ?? "").replace(/\(\)$/, "").split(/[.:]+/).filter(Boolean).at(-1);
+var bareName = (label) => String(label ?? "").replace(/\(\)$/, "").replaceAll('"', "").split(/[.:]+/).filter(Boolean).at(-1);
 var plain2 = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
 function symbolFinder(root, symbols, graphTime) {
   const byFile = /* @__PURE__ */ new Map();
@@ -12662,7 +12678,7 @@ function symbolFinder(root, symbols, graphTime) {
   };
   const fileOf = (path) => {
     try {
-      const rel = insideRoot(root, String(path));
+      const rel = insideRoot(root, String(path).replaceAll("\\", "/"));
       return byFile.has(rel) ? rel : void 0;
     } catch {
       return void 0;

@@ -102,9 +102,10 @@ Not covered yet: Go struct fields are not symbols, so struct tags need no rule; 
 
 `build` reads `graphify-out/graph.json` when it exists, or the file named by `--graphify` (it must be inside the project root). The map reads it and never runs Graphify.
 
-- `graph.schema_version` must be 1.x; any other value ignores the graph, with a note on stderr, and `sources.graphify` stays `null`. Otherwise `sources.graphify` is `{version, schema_version}`.
+- Checked against Graphify's own source (`export.py`, `validate.py`, `extract.py`, read 2026-12-15): `graph.schema_version` is the integer 1 next to `graph.graphify_version`; node `label` is `name()` or `.method()`; `source_location` is `L12`; edge direction is restored in the file. `graph.schema_version` must be 1.x; any other value ignores the graph, with a note on stderr, and `sources.graphify` stays `null`. Otherwise `sources.graphify` is `{version, schema_version}`.
 - A node maps to the symbol of `source_file` with the same name (the label without `()` and dots) nearest to `source_location`. Files outside the root, unknown files and nodes without a symbol on the target side are dropped.
-- Edges with the relations calls, imports, imports_from, inherits, extends, implements, uses, references or instantiates become refs with `source: "graphify"`. EXTRACTED is `resolved`, INFERRED is `inferred`, AMBIGUOUS or anything else is `ambiguous`. The last two keep a symbol out of "certain" and make it "ask". A resolved edge our own parser found too is not added twice.
+- Edges with the relations calls, indirect_call, imports, imports_from, re_exports, requires, inherits, implements, mixes_in, embeds, references, references_constant, uses_static_prop, listened_by or bound_to become refs with `source: "graphify"`; contains, method and defines are structure and are ignored. EXTRACTED is `resolved`, INFERRED is `inferred`, AMBIGUOUS or anything else is `ambiguous`. The last two keep a symbol out of "certain" and make it "ask". A resolved edge our own parser found too is not added twice.
+- Graphify stores no file hashes, so freshness is the modification time of the file against the graph file.
 - Edges from a file modified after the graph file was written are skipped, because their lines no longer fit; the map's own parse covers that file. The rule packs for hidden references always run.
 - The file is capped at 64 MB and is only read as JSON data.
 

@@ -62,3 +62,15 @@ test("a graph path outside the root is refused; edges from files newer than the 
   const map = JSON.parse(readFileSync(join(root, ".stalecut", "map.json"), "utf8"));
   assert.equal(map.refs.filter((r) => r.source === "graphify").length, 0);
 });
+
+test("relations and node shapes follow Graphify's own output", () => {
+  const lib = `${LIB}export function viaRef() {\n  return 5;\n}\nexport function viaIndirect() {\n  return 6;\n}\n`;
+  const nodes = [node("run", "runner()", "src\\use.ts", 1), node("r", "viaRef()", "src\\lib.ts", 13), node("d", '"viaIndirect"', "src/lib.ts", 16)];
+  const links = [edge("r", "EXTRACTED", "references"), edge("d", "EXTRACTED", "indirect_call"), edge("r", "EXTRACTED", "method")];
+  const { map, done } = build({ "src/lib.ts": lib, "src/use.ts": USE, "graphify-out/graph.json": graph({ nodes, links }) });
+  assert.equal(done.status, 0, done.stderr);
+  const g = map.refs.filter((r) => r.source === "graphify");
+  assert.deepEqual(g.map((r) => [r.name, r.kind, r.resolution]).sort(), [["viaIndirect", "call", "resolved"], ["viaRef", "use", "resolved"]]);
+  assert.equal(level(map, "viaRef"), "used");
+  assert.equal(level(map, "viaIndirect"), "used");
+});

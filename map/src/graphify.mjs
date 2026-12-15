@@ -5,18 +5,28 @@ import { insideRoot, readInput } from "./inputs.mjs";
 /**
  * Reads a Graphify `graph.json` (NetworkX node-link: `nodes`, `links` or `edges`) as extra refs. The graph is
  * untrusted data: its schema_version is checked, ids and files are only looked up in the map, nothing is run.
+ * Shapes checked against Graphify's source (graphify/export.py, validate.py, extract.py, read 2026-12-15): the version is
+ * the integer `graph.schema_version` (1) next to `graph.graphify_version`; nodes carry `id`, `label` ("name()",
+ * ".method()"), `source_file` (a path as scanned) and `source_location` ("L12"); edges carry `source`, `target`,
+ * `relation`, `confidence` and `source_file`, with the true direction restored.
  *  - EXTRACTED -> `resolved`, INFERRED -> `inferred`, AMBIGUOUS (or anything else) -> `ambiguous`. The last two
  *    keep a symbol out of "certain".
  *  - Edges from a file changed after the graph was written are skipped; our own parse already covers that file.
  */
 export const DEFAULT_GRAPH = "graphify-out/graph.json";
 const SUPPORTED_MAJOR = "1";
-const KINDS = { calls: "call", imports: "import", imports_from: "import", inherits: "inherit", extends: "inherit", implements: "inherit", uses: "use", references: "use", instantiates: "call" };
+// Graphify's own relations. `contains`, `method` and `defines` are structure, not references.
+const KINDS = {
+  calls: "call", indirect_call: "call",
+  imports: "import", imports_from: "import", re_exports: "import", requires: "import",
+  inherits: "inherit", implements: "inherit", mixes_in: "inherit", embeds: "inherit",
+  references: "use", references_constant: "use", uses_static_prop: "use", listened_by: "use", bound_to: "use",
+};
 const RESOLUTION = { EXTRACTED: "resolved", INFERRED: "inferred" };
 const LINE = /\d+/;
 
 const lineOf = (value) => (value === undefined ? undefined : Math.max(1, Number(LINE.exec(String(value))?.[0] ?? 1)));
-const bareName = (label) => String(label ?? "").replace(/\(\)$/, "").split(/[.:]+/).filter(Boolean).at(-1);
+const bareName = (label) => String(label ?? "").replace(/\(\)$/, "").replaceAll('"', "").split(/[.:]+/).filter(Boolean).at(-1);
 const plain = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
 
 // A graph node as a map symbol: same file, same name, nearest to the node's line.
@@ -31,7 +41,7 @@ function symbolFinder(root, symbols, graphTime) {
   // A path outside the project is an unmapped node, not an error: the graph is only data.
   const fileOf = (path) => {
     try {
-      const rel = insideRoot(root, String(path));
+      const rel = insideRoot(root, String(path).replaceAll("\\", "/"));
       return byFile.has(rel) ? rel : undefined;
     } catch {
       return undefined;

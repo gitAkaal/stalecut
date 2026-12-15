@@ -175,3 +175,11 @@ Without a `certain.json` it scores a whole-word grep baseline (zero other mentio
 ## Building the program
 
 Source is in `map/` (plain ESM JavaScript, exact dependency versions, lockfile, no install scripts). `npm run bundle` in `map/` writes `skills/stalecut/map/`: the launcher, the esbuild bundle, the WASM files and `SHA256SUMS`. `npm test` first fails if that folder differs from a fresh build, then runs the tests.
+
+## Installing, and what happens without it
+
+The Claude Code plugin ships `skills/stalecut/map/` with the skill. `install.sh` and `install.ps1` copy the whole skill folder, map included (about 8 MB, no download); `--no-map` (`-NoMap`) removes `map/` from the copy. `SKILL.md` and `reviewer.md` tell the agent to check `node --version` and to try the map; if Node is older than 22.13, `map/` is missing or a command fails, the report says "Reference map not used: <reason>" and the review or sweep follows the search procedure of `core.md` rule 6, as in 0.4.0. In a project, keep `.stalecut/` out of git, except `baseline.json`: `.stalecut/*` and `!.stalecut/baseline.json` in `.gitignore`.
+
+## Results so far
+
+On the five fixtures the map marks no `mustKeep` symbol certain (0 wrong deletions) and reaches every `deletable` one; the whole-word grep baseline makes 1 to 4 wrong deletions per fixture. Not measured yet: the plan's runs of an agent with and without the map (5 repeats per fixture), the token count of a Java sweep with cards against without, and the pinned large open-source Java and Kotlin repositories. Those need model runs and downloads that a test run in this repository does not make.

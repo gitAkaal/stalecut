@@ -26,3 +26,6 @@ Unused `strings.xml` entries (in every `values-*` locale), drawables, Gradle dep
 
 ## Hidden references (clean-up)
 `AndroidManifest.xml` (activities, services, receivers, providers), XML layouts and `res/xml`, `proguard-rules.pro` keep rules, `@Serializable`/`@SerialName` and JSON field names, Room entities and DAOs, Koin/Hilt modules, navigation routes built from strings, `@Preview` functions, `expect`/`actual` pairs (deleting one side breaks the other platform), Gradle `buildConfigField`, iOS Swift code calling shared Kotlin, DataStore/SharedPreferences keys (stored data: always **ask**).
+
+## If the reference map is available
+The map's Kotlin/Android rules cover the manifest's components, layouts and `res/xml`, data-binding and `onClick`, R8/ProGuard keep rules, `@Serializable` names, Room, Koin/Hilt, string navigation routes, `@Preview`, `expect`/`actual`, `BuildConfig` fields and stored-data keys (**ask**). Kotlin extension functions and operators bind by name only, and a file the grammar cannot parse cleanly is never **certain**.

@@ -29,3 +29,6 @@ Spring stereotypes and handlers (`@Component`, `@Service`, `@Repository`, `@Cont
 - SpotBugs with the find-sec-bugs plugin for unused fields (`URF_`, `UPM_`) and security bugs. Checkstyle or PMD with the core limits: cognitive complexity 15, cyclomatic complexity 10, method length 40, nesting 3, parameters 5, file length 400.
 - JaCoCo coverage: clean-up in code with no coverage needs tests first (core rule 6).
 - OpenRewrite `RemoveUnusedImports` is a safe mechanical remover for **certain** batches; its private-method and private-field recipes are under a source-available licence, so check yours before use. Look up current versions of all of these.
+
+## If the reference map is available
+The map's Java rules are the list above: Spring, JPA, Jackson, serialization hooks, JSP/Thymeleaf expressions, `web.xml`, MyBatis, `META-INF/services`, `Class.forName` and Lombok accessors; they also apply to Kotlin on the JVM. Pass PMD, CPD, SpotBugs, Error Prone, jdeps and JaCoCo output with `--reports`: tools corroborate **certain** and JaCoCo marks what has tests; the map never runs them. With annotation processors and no generated folder, the affected classes stay **ask**.

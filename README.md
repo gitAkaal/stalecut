@@ -103,7 +103,7 @@ git clone https://github.com/gitAkaal/stalecut
 ./stalecut/install.sh /path/to/your/project agents
 ```
 
-Then copy the lines from [snippets/instructions-snippet.md](snippets/instructions-snippet.md) into your project's `CLAUDE.md`, `AGENTS.md` or `GEMINI.md`, and restart the agent. Running the installer again needs `-Force` / `--force`, which replaces the installed copy including any rule edits.
+Then copy the lines from [snippets/instructions-snippet.md](snippets/instructions-snippet.md) into your project's `CLAUDE.md`, `AGENTS.md` or `GEMINI.md`, and restart the agent. Add `--no-map` (`-NoMap` on Windows) to leave out the [reference map](#reference-map-needs-node-2213-or-newer). Running the installer again needs `-Force` / `--force`, which replaces the installed copy including any rule edits.
 
 Only Claude Code gets a separate reviewer subagent. In the other tools the same agent writes and reviews, following the same procedure, so the separation between writer and checker is weaker there. Cursor isn't covered yet: I couldn't confirm in its docs where it loads skills from.
 
@@ -112,6 +112,12 @@ Only Claude Code gets a separate reviewer subagent. In the other tools the same 
 With the plugin the command is `/stalecut:stalecut`; with the script in Claude Code it's `/stalecut`. Add `sweep` to go over the whole project. Asking in plain words ("review my last change") works in every tool. If you run a pipeline of agents in Claude Code, put the reviewer (`stalecut:code-reviewer` with the plugin, `code-reviewer` with the script) after the coding agent and before the tests; the snippet shows how.
 
 To change a limit, install with the script and edit `skills/stalecut/references/core.md` in your project. To add a language, start from [docs/new-profile-template.md](docs/new-profile-template.md). The reviewer runs on Sonnet; change `model:` in the agent file if you want something else.
+
+## Reference map (needs Node 22.13 or newer)
+
+Searching for callers misses code that is reached through config files, framework annotations, reflection or strings, and it costs a lot of tokens on a big project. So Stalecut ships a small local program, `skills/stalecut/map/`, that parses TypeScript/JavaScript, Python, Go, Kotlin and Java, and records every symbol, every reference and every hidden reference (manifests, Spring and JPA config, keep rules, templates, routes, strings). From that it gives each unused-looking symbol a verdict: **certain** (nothing names it), **likely** (only a string or config value does), **ask** (anything unclear). The reviewer asks the map first and the model only judges the short cards of what is left, so a sweep reads far less and wrong deletions are rarer. It can also read a Graphify `graph.json` and the reports of knip, PMD, SpotBugs, JaCoCo and others, and it has a baseline mode for legacy code and a `modules --mermaid` graph. The map is optional: with no Node 22.13+, or with `--no-map`, Stalecut reviews as before and says so in the report.
+
+The program runs under Node's permission model, runs nothing from your project, and uses no network; see [SECURITY.md](SECURITY.md). Details: [docs/reference-map.md](docs/reference-map.md). Install without it (saves about 8 MB) with `--no-map` (`-NoMap` on Windows).
 
 ## Profiles
 
@@ -135,7 +141,7 @@ It's an LLM reading code, so it misses things (it missed an XSS in the benchmark
 
 Deciding that two functions do "the same job" is a judgement call. Sometimes they look alike on purpose, with a different format or a different caller, so read the reason before deleting.
 
-Code reached through string routes, reflection, config or DI can look unused. The profiles list the usual places and the sweep only deletes what it's certain about, but a pattern unique to your project can still slip past.
+Code reached through string routes, reflection, config or DI can look unused. The profiles list the usual places, the reference map looks in them for you, and the sweep only deletes what it's certain about, but a pattern unique to your project can still slip past. The map reads syntax, not types, so a name it cannot bind (an overload, an extension function, a wildcard import) is marked "ask" and never "certain". Its "no wrong deletions" result is on the fixtures in the repository, not on your code.
 
 The limits are defaults, and a 40-line function cap won't suit every codebase. Change them.
 

@@ -25,3 +25,6 @@ Framework file-based routing (`app/`, `pages/`, `routes/`), dynamic `import()` w
 - knip for unused files, exports and dependencies (its findings feed the **certain** level).
 - ESLint with `complexity` 10, `max-depth` 3, `max-lines-per-function` 40, `max-params` 5, `max-lines` 400, and `eslint-plugin-sonarjs` `cognitive-complexity` 15. Look up current versions; ESLint uses flat config.
 - `tsc --noEmit` with `noUnusedLocals` and `noUnusedParameters`.
+
+## If the reference map is available
+The map's TypeScript rules cover file-based routes, `import()` and `require` with a string, `package.json` `main`/`exports`/`bin`/scripts, framework and tooling configs, decorators and decorated models, string routes and i18n JSON keys. A name it cannot bind (`obj[name]`, a namespace used as a value, barrel re-exports) makes the symbol **ask**. Pass knip's JSON with `--reports` to corroborate **certain**.

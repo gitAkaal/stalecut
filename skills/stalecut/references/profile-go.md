@@ -26,3 +26,6 @@ Reflection (`reflect`, `encoding/json` struct tags), interfaces satisfied implic
 - `deadcode` (golang.org/x/tools/cmd/deadcode) for unreachable functions, and golangci-lint `unused`. Their findings feed the **certain** level.
 - golangci-lint v2 with `gocognit` 15, `gocyclo` 10, `funlen` 40 lines, `nestif`, `dupl`, `gosec`. Look up the current version.
 - `go vet` and `staticcheck`.
+
+## If the reference map is available
+The map's Go rules cover `main`, `init` and `Test*`, `//go:generate` and `//go:linkname`, implicit interface methods (a method set that covers an interface in the project or a known standard one is a root), template `{{.Method}}` and reflection by name. Pass `deadcode -json` with `--reports`.

@@ -26,3 +26,6 @@ Unused modules, functions, classes, imports, `requirements`/`pyproject` dependen
 - ruff with `C901` (mccabe) at 10, pylint rules `PLR0912` (too many branches) and `PLR0913` (too many arguments, max 5), and `S` (bandit security) on.
 - complexipy for cognitive complexity at 15; it also penalises nesting.
 - mypy or pyright in strict mode on new code. Look up current versions.
+
+## If the reference map is available
+The map's Python rules cover entry files, `INSTALLED_APPS` and settings strings, `urls.py` strings, `setup.py`/`setup.cfg`/`pyproject.toml` entry points, decorators, `__all__`, `getattr`/`importlib` by name, test files and fixtures, and template members. Wildcard imports and `import a.b` chains are not bound, so those names are **ask**. Pass vulture's output with `--reports`.

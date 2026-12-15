@@ -108,6 +108,12 @@
   <p>Your build and tests must pass before it starts. Code with no tests gets tests first. Deletions go in small batches, each one built and tested, and any batch that breaks something is reverted. It all lands on a separate branch, and nothing is merged or pushed for you.</p>
 </section>
 
+<section aria-labelledby="map">
+  <h2 id="map">A map, so it reads less and deletes less wrongly</h2>
+  <p>Searching for callers is slow on a big project, and it misses code that something reaches through a config file, a framework annotation or a string. If you have Node 22.13 or newer, Stalecut comes with a small local program that builds a map of your code: what is declared, who uses it, and which configs and strings name it. The reviewer asks the map first, and the model reads only short cards for the few things the map can't settle. Anything unclear is marked "ask", never deleted.</p>
+  <p>It runs nothing from your project and uses no network. Without Node, or if you install with <code>--no-map</code>, Stalecut reviews the way it did before and says so in the report.</p>
+</section>
+
 <section aria-labelledby="test">
   <h2 id="test">Does it actually catch more?</h2>
   <p>The repository has a small benchmark: a shop app and an agent-style change with nine planted problems and two traps.</p>
@@ -136,7 +142,7 @@
   <p>Stalecut is a standard Agent Skill. Copy it into your project's <code>.agents/skills</code> folder with the install script, then ask your agent to "run stalecut". In Codex you can also type <code>$stalecut</code>.</p>
   <div class="cmd"><pre><code>git clone https://github.com/gitAkaal/stalecut
 ./stalecut/install.sh /path/to/your/project agents</code></pre><button type="button" class="copy">Copy</button></div>
-  <p class="small">On Windows: <code>powershell -ExecutionPolicy Bypass -File .\stalecut\install.ps1 -Target C:\path\to\project -Tool agents</code>. Rules for TypeScript, Python, Go and Kotlin/Android are included, and the right ones are picked for each change.</p>
+  <p class="small">Add <code>--no-map</code> to skip the map (<code>-NoMap</code> on Windows). On Windows: <code>powershell -ExecutionPolicy Bypass -File .\stalecut\install.ps1 -Target C:\path\to\project -Tool agents</code>. Rules for TypeScript, Python, Go and Kotlin/Android are included, and the right ones are picked for each change.</p>
 </section>
 
 <section aria-labelledby="limits">

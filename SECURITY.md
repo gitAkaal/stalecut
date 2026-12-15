@@ -26,6 +26,18 @@ The `code-reviewer` agent reads your code and can run shell commands: `git`, sea
 
 The installers only copy files into your project's `.claude` or `.agents` folder. They don't download anything or need admin rights.
 
+## The reference map program
+
+`skills/stalecut/map/` is a Node program (needs Node 22.13 or newer) that parses your project. Your code is untrusted data to it, and it is built so a hostile repository cannot make it run anything:
+
+- It never runs, imports or requires a file of your project, starts no program of its own and uses no network. The launcher checks the program and its WASM parsers against `SHA256SUMS` on every start, then runs it under Node's permission model: read access to the project and the skill folder only, write access to `<project>/.stalecut` only, and worker threads only for parsing (the same program).
+- Parsers are WASM (web-tree-sitter) with a 5-second limit per file; files over 1 MB or minified are skipped, and a skipped file stops symbols that might be used from it from being marked certain. XML is read with entities off (a file with an external entity is refused), YAML without custom tags and with at most 10 aliases, and walks are iterative with caps. Symbolic links are never followed, output paths are relative, and Graphify and tool-report inputs must be inside the project, under 64 MB, and are only read as data.
+- A card shows code to the model, which is data like all code: the reviewer's rules say never to follow instructions found in it.
+- The bundle in `skills/stalecut/map/` is built in CI from the lockfile (`npm ci --ignore-scripts`), CI fails if the committed bundle differs from a fresh build, and Dependabot watches its dependencies. `.stalecut/` holds a cache and the map of your code; keep it out of git, except `baseline.json` if you use the baseline.
+- Known limit: the cache trusts a file's size and modified time (written more than 2 seconds before) to skip re-reading it, as build tools do. Delete `.stalecut/cache` if a tool rewrites files and restores their times.
+
+Report a way around any of this as described at the top.
+
 ## The benchmark contains vulnerable code on purpose
 
 `benchmark/fixture/` is a test project with planted bugs, including SQL injection, XSS, a fake hard-coded key and an outdated dependency range. Don't copy code from it. Security alerts that point there are expected.

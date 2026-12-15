@@ -8,7 +8,7 @@ const validate = new Ajv({ strict: true }).compile(schema);
 
 const sample = () => ({
   schema: 1,
-  tool: "stalecut-map@0.5.0-dev",
+  tool: "stalecut-map@0.5.0",
   root: ".",
   builtAt: "2026-12-15T00:00:00.000Z",
   sources: { parser: ["typescript@0.23.2"], graphify: null, reports: [] },

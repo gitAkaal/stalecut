@@ -27,7 +27,7 @@ jobs:
             const p = JSON.parse(fs.readFileSync(".claude-plugin/plugin.json", "utf8"));
             const m = JSON.parse(fs.readFileSync(".claude-plugin/marketplace.json", "utf8"));
             if (!m.owner?.name || m.plugins?.[0]?.name !== p.name || !m.plugins[0].source) process.exit(1);
-            for (const d of ["agents/code-reviewer.md", "skills/stalecut/SKILL.md", "skills/stalecut/references/reviewer.md", "skills/stalecut/references/core.md"])
+            for (const d of ["agents/code-reviewer.md", "skills/stalecut/SKILL.md", "skills/stalecut/references/reviewer.md", "skills/stalecut/references/core.md", "skills/stalecut/map/stalecut-map.mjs"])
               if (!fs.existsSync(d)) { console.error("missing " + d); process.exit(1); }
           '
 
@@ -43,6 +43,16 @@ jobs:
           ! sh install.sh "$t" agents
           sh install.sh "$t" agents --force
           ! sh install.sh "$t" cursor
+          test -f "$t/.claude/skills/stalecut/map/stalecut-map.mjs"
+          n=$(mktemp -d)
+          sh install.sh "$n" --no-map
+          test -f "$n/.claude/skills/stalecut/SKILL.md"
+          test ! -e "$n/.claude/skills/stalecut/map"
+          ! sh install.sh "$n" --no-maps
+          p=$(mktemp -d); cp -R benchmark/map-fixtures/ts/. "$p"
+          node "$t/.claude/skills/stalecut/map/stalecut-map.mjs" build --root "$p"
+          node "$t/.claude/skills/stalecut/map/stalecut-map.mjs" baseline write --root "$p"
+          node "$t/.claude/skills/stalecut/map/stalecut-map.mjs" baseline check --root "$p"
           l=$(mktemp -d); mkdir -p "$l/.claude/skills" "$l/elsewhere"; ln -s "$l/elsewhere" "$l/.claude/skills/stalecut"
           ! sh install.sh "$l" --force
 
@@ -58,6 +68,12 @@ jobs:
         run: |
           npm ci --ignore-scripts --prefix map
           npm test --prefix map
+
+      - name: Reference map on the oldest supported Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.13.0
+      - run: npm test --prefix map
 
       - name: Saved results still score as recorded
         run: |

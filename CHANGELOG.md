@@ -2,7 +2,7 @@
 
 ## Unreleased
 - Reference map, stage 1: the schema and verdict rules in `docs/reference-map.md`, and benchmark fixtures (TypeScript, Python, Go, Kotlin/Android, Spring/Lombok Java) with answer keys that list true dead code and traps. `benchmark/map-score.mjs` counts wrong deletions; a whole-word grep baseline already makes some on every fixture.
-- Reference map, stage 2: `skills/stalecut/map/` holds a local Node 22.13+ program that parses TypeScript and JavaScript with web-tree-sitter (WASM) and writes `.stalecut/map.json`; `build` and `refs` commands. It starts under Node's permission model after a checksum check and runs no repo code. Source and tests are in `map/`. Not wired into the reviewer yet.
+- Reference map, stages 2 and 3: `skills/stalecut/map/` holds a local Node 22.13+ program that parses TypeScript, JavaScript, Python and Go with web-tree-sitter (WASM) and writes `.stalecut/map.json`; `build` and `refs` commands. It starts under Node's permission model after a checksum check and runs no repo code. Source and tests are in `map/`. Not wired into the reviewer yet.
 - `main` accepts changes only through pull requests with passing checks.
 - Security pipeline: CodeQL (scripts and workflows), OpenSSF Scorecard, dependency review on pull requests, Dependabot for workflow actions. Actions pinned to commit hashes with least-privilege permissions. See SECURITY.md.
 

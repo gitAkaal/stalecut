@@ -21,7 +21,7 @@ import { createHash } from "node:crypto";
  * @property {(node) => string|null} special                  "type", "inherit" or "annotation" for a mention, else null
  * @property {(node) => object[]|null} [imports]              import bindings, which stops the walk below that node
  * @property {(node) => string|null} [exportDefault]          name made the default export by this node
- * @property {(spec: string, from: string, index) => string[]} targets   files an import names; index is { paths }
+ * @property {(spec: string, from: string, index) => string[]} targets   files an import names; index is { paths, dirs }
  * @property {(file: string, index) => string[]} scopeFiles   files sharing this file's top-level names
  */
 

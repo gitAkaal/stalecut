@@ -1,3 +1,5 @@
+import { posix } from "node:path";
+
 /**
  * Binds raw refs to symbols using syntax only:
  *  - resolved: through an import binding, a top-level declaration in the same scope (the file, or the Go package),
@@ -10,9 +12,11 @@
  */
 export function resolveRefs(files) {
   const byFile = new Map(files.map((f) => [f.path, f]));
+  const dirs = new Map();
+  for (const { path } of files) dirs.set(posix.dirname(path), [...(dirs.get(posix.dirname(path)) ?? []), path]);
   const world = {
     byFile,
-    index: { paths: new Set(byFile.keys()) },
+    index: { paths: new Set(byFile.keys()), dirs },
     tops: new Map(files.map((f) => [f.path, groupTopLevel(f.extracted.symbols)])),
     names: new Set(files.flatMap((f) => f.extracted.symbols.map((s) => s.name))),
   };
@@ -77,5 +81,7 @@ function bindTarget(binding, file, world) {
   if (binding.name === "*") return { files };
   const name = binding.name === "default" ? files.map((p) => world.byFile.get(p).extracted.defaultExport).find(Boolean) : binding.name;
   const candidates = name ? topIn(world, files, name) : [];
+  const submodule = !candidates.length && binding.alt ? adapter.targets(binding.alt, file.path, world.index) : [];
+  if (submodule.length) return { files: submodule };
   return { files, name: name ?? binding.local, symbol: candidates.length === 1 ? candidates[0] : null };
 }

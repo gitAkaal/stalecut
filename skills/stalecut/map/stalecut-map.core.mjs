@@ -4115,11 +4115,14 @@ async function createParser() {
 }
 
 // src/resolve.mjs
+import { posix } from "node:path";
 function resolveRefs(files) {
   const byFile = new Map(files.map((f) => [f.path, f]));
+  const dirs = /* @__PURE__ */ new Map();
+  for (const { path } of files) dirs.set(posix.dirname(path), [...dirs.get(posix.dirname(path)) ?? [], path]);
   const world = {
     byFile,
-    index: { paths: new Set(byFile.keys()) },
+    index: { paths: new Set(byFile.keys()), dirs },
     tops: new Map(files.map((f) => [f.path, groupTopLevel(f.extracted.symbols)])),
     names: new Set(files.flatMap((f) => f.extracted.symbols.map((s) => s.name)))
   };
@@ -4174,6 +4177,8 @@ function bindTarget(binding, file, world) {
   if (binding.name === "*") return { files };
   const name2 = binding.name === "default" ? files.map((p) => world.byFile.get(p).extracted.defaultExport).find(Boolean) : binding.name;
   const candidates = name2 ? topIn(world, files, name2) : [];
+  const submodule = !candidates.length && binding.alt ? adapter.targets(binding.alt, file.path, world.index) : [];
+  if (submodule.length) return { files: submodule };
   return { files, name: name2 ?? binding.local, symbol: candidates.length === 1 ? candidates[0] : null };
 }
 
@@ -4182,8 +4187,134 @@ import { createHash as createHash2 } from "node:crypto";
 import { readdirSync, readFileSync as readFileSync2 } from "node:fs";
 import { extname, join } from "node:path";
 
+// src/langs/go.mjs
+import { posix as posix2 } from "node:path";
+var DECL_PARENTS = /^(function_declaration|method_declaration|type_spec|type_alias|var_spec|const_spec|parameter_declaration|variadic_parameter_declaration|field_declaration|method_elem|type_parameter_declaration)$/;
+var TYPE_KINDS = { struct_type: "class", interface_type: "interface" };
+function declaration(kind, name2, outer, path, extra = {}) {
+  const text = name2.text;
+  const roots = [];
+  if (kind === "function" && (text === "main" || text === "init")) roots.push("entry point");
+  if (kind === "function" && path.endsWith("_test.go") && /^(Test|Benchmark|Example|Fuzz)/.test(text)) roots.push("test entry");
+  return { kind, name: name2, outer, roots, visibility: /^[A-Z]/.test(text) ? "public" : "private", ...extra };
+}
+function topDecl(node, path) {
+  const name2 = node.childForFieldName("name");
+  switch (node.type) {
+    case "function_declaration":
+      return [declaration("function", name2, node, path)];
+    case "method_declaration": {
+      const receiver = node.childForFieldName("receiver").descendantsOfType("type_identifier")[0];
+      return [declaration("method", name2, node, path, { prefix: receiver?.text, skip: receiver ? [receiver] : [] })];
+    }
+    case "type_spec":
+    case "type_alias": {
+      const kind = TYPE_KINDS[node.childForFieldName("type")?.type] ?? "type";
+      return [declaration(kind, name2, node.parent.namedChildCount === 1 ? node.parent : node, path)];
+    }
+    case "var_spec":
+    case "const_spec": {
+      const outer = node.parent.type.endsWith("_declaration") ? node.parent : node;
+      return node.childrenForFieldName("name").map((n) => declaration("variable", n, outer, path));
+    }
+    default:
+      return [];
+  }
+}
+function importBindings(node) {
+  if (node.type !== "import_declaration") return null;
+  return node.descendantsOfType("import_spec").flatMap((spec) => {
+    const path = spec.childForFieldName("path").text.slice(1, -1);
+    const alias = spec.childForFieldName("name")?.text;
+    if (alias === "_" || alias === ".") return [];
+    const segments = path.split("/");
+    const last = /^v\d+$/.test(segments.at(-1)) ? segments.at(-2) : segments.at(-1);
+    return [{ local: alias ?? last, name: "*", spec: path }];
+  });
+}
+var go_default = {
+  identTypes: /* @__PURE__ */ new Set(["identifier", "type_identifier", "field_identifier"]),
+  access: { type: "selector_expression", member: "field", object: "operand" },
+  calls: { call_expression: "function" },
+  declare: (node, level, path) => level === "top" ? topDecl(node, path) : [],
+  isDeclName: (parent, field) => field === "name" && DECL_PARENTS.test(parent),
+  special: (node) => node.type === "type_identifier" ? "type" : null,
+  imports: importBindings,
+  targets(spec, _from, { dirs }) {
+    const matches = [...dirs.keys()].filter((dir) => dir !== "." && (spec === dir || spec.endsWith(`/${dir}`)));
+    const best = matches.sort((a, b) => b.length - a.length)[0];
+    return best ? dirs.get(best).filter((p) => !p.endsWith("_test.go")) : [];
+  },
+  scopeFiles: (file, { dirs }) => dirs.get(posix2.dirname(file))
+};
+
+// src/langs/python.mjs
+import { posix as posix3 } from "node:path";
+var DECL_PARENTS2 = /^(function_definition|class_definition|keyword_argument|default_parameter|typed_default_parameter)$/;
+var isDunder = (name2) => /^__\w+__$/.test(name2);
+function declaration2(kind, name2, outer, scope = false) {
+  const text = name2.text;
+  return [{
+    kind,
+    name: name2,
+    outer,
+    scope,
+    visibility: text.startsWith("_") && !isDunder(text) ? "private" : "public",
+    roots: isDunder(text) ? ["dunder"] : []
+  }];
+}
+function importBindings2(node) {
+  if (node.type === "import_statement") {
+    return node.childrenForFieldName("name").map((part) => {
+      const alias = part.childForFieldName("alias");
+      const module2 = (part.type === "aliased_import" ? part.childForFieldName("name") : part).text;
+      return { local: alias?.text ?? module2.split(".")[0], name: "*", spec: alias ? module2 : module2.split(".")[0] };
+    });
+  }
+  if (node.type !== "import_from_statement") return null;
+  const spec = node.childForFieldName("module_name").text;
+  return node.childrenForFieldName("name").map((part) => {
+    const name2 = (part.type === "aliased_import" ? part.childForFieldName("name") : part).text;
+    return { local: part.childForFieldName("alias")?.text ?? name2, name: name2, spec, alt: spec.endsWith(".") ? spec + name2 : `${spec}.${name2}` };
+  });
+}
+var python_default = {
+  identTypes: /* @__PURE__ */ new Set(["identifier"]),
+  access: { type: "attribute", member: "attribute", object: "object" },
+  calls: { call: "function" },
+  declare(node, level) {
+    if (level === "inner") return [];
+    const outer = node.parent?.type === "decorated_definition" ? node.parent : node;
+    if (node.type === "function_definition") return declaration2(level === "class" ? "method" : "function", node.childForFieldName("name"), outer);
+    if (node.type === "class_definition") return declaration2("class", node.childForFieldName("name"), outer, true);
+    const left = node.childForFieldName("left");
+    if (node.type !== "assignment" || node.parent.type !== "expression_statement" || left?.type !== "identifier") return [];
+    return declaration2(level === "class" ? "field" : "variable", left, node.parent);
+  },
+  isDeclName: (parent, field) => field === "name" && DECL_PARENTS2.test(parent),
+  special(node) {
+    const parent = node.parent;
+    if (parent?.type === "argument_list" && parent.parent?.type === "class_definition") return "inherit";
+    for (let up = parent, depth = 0; up && depth < 3; up = up.parent, depth++) {
+      if (up.type === "decorator") return "annotation";
+      if (up.type === "type") return "type";
+    }
+    return null;
+  },
+  imports: importBindings2,
+  targets(spec, from, { paths }) {
+    const dots = spec.match(/^\.*/)[0].length;
+    let base = dots ? posix3.dirname(from) : "";
+    for (let i2 = 1; i2 < dots; i2++) base = posix3.dirname(base);
+    const stem = posix3.join(base, ...spec.slice(dots).split(".").filter(Boolean));
+    const found = [`${stem}.py`, `${stem}/__init__.py`].find((p) => paths.has(p));
+    return found ? [found] : [];
+  },
+  scopeFiles: (file) => [file]
+};
+
 // src/langs/typescript.mjs
-import { posix } from "node:path";
+import { posix as posix4 } from "node:path";
 var TOP = {
   function_declaration: "function",
   generator_function_declaration: "function",
@@ -4196,7 +4327,7 @@ var TOP = {
 var MEMBERS = { method_definition: "method", public_field_definition: "field", field_definition: "field" };
 var NAMES = /* @__PURE__ */ new Set(["identifier", "type_identifier", "property_identifier", "private_property_identifier"]);
 var FUNCTION_VALUES = /* @__PURE__ */ new Set(["arrow_function", "function_expression", "generator_function"]);
-var DECL_PARENTS = /* @__PURE__ */ new Set([
+var DECL_PARENTS3 = /* @__PURE__ */ new Set([
   ...Object.keys(TOP),
   ...Object.keys(MEMBERS),
   "variable_declarator",
@@ -4211,7 +4342,7 @@ var DECL_PARENTS = /* @__PURE__ */ new Set([
 var INHERIT = /* @__PURE__ */ new Set(["extends_clause", "implements_clause", "extends_type_clause", "class_heritage"]);
 var EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
 var exported = (node) => node.parent?.type === "export_statement" ? node.parent : node;
-function topDecl(node) {
+function topDecl2(node) {
   if (TOP[node.type]) {
     const outer2 = exported(node);
     return [{ kind: TOP[node.type], name: node.childForFieldName("name"), outer: outer2, scope: TOP[node.type] === "class", visibility: outer2 === node ? "private" : "public" }];
@@ -4236,7 +4367,7 @@ function specifiers(clause, spec, bound) {
     return { local: bound ? (s.childForFieldName("alias") ?? s.childForFieldName("name")).text : null, name: name2, spec };
   });
 }
-function importBindings(node) {
+function importBindings3(node) {
   const source = node.childForFieldName("source");
   if (!source || node.type !== "import_statement" && node.type !== "export_statement") return null;
   const spec = source.text.slice(1, -1);
@@ -4255,10 +4386,10 @@ var typescript_default = {
   access: { type: "member_expression", member: "property", object: "object" },
   calls: { call_expression: "function", new_expression: "constructor" },
   declare(node, level) {
-    if (level === "top") return topDecl(node);
+    if (level === "top") return topDecl2(node);
     return level === "class" && MEMBERS[node.type] ? memberDecl(node) : [];
   },
-  isDeclName: (parent, field) => field === "name" && DECL_PARENTS.has(parent) || field === "alias" || field === "pattern" && /_parameter$/.test(parent) || field === "parameter" && (parent === "arrow_function" || parent === "catch_clause"),
+  isDeclName: (parent, field) => field === "name" && DECL_PARENTS3.has(parent) || field === "alias" || field === "pattern" && /_parameter$/.test(parent) || field === "parameter" && (parent === "arrow_function" || parent === "catch_clause"),
   special(node) {
     for (let up = node.parent, depth = 0; up && depth < 3; up = up.parent, depth++) {
       if (INHERIT.has(up.type)) return "inherit";
@@ -4266,7 +4397,7 @@ var typescript_default = {
     }
     return node.type === "type_identifier" ? "type" : null;
   },
-  imports: importBindings,
+  imports: importBindings3,
   exportDefault(node) {
     if (node.type !== "export_statement" || !node.children.some((c) => c.type === "default")) return null;
     const target = node.childForFieldName("declaration") ?? node.childForFieldName("value");
@@ -4274,7 +4405,7 @@ var typescript_default = {
   },
   targets(spec, from, { paths }) {
     if (!spec.startsWith(".")) return [];
-    const base = posix.join(posix.dirname(from), spec);
+    const base = posix4.join(posix4.dirname(from), spec);
     const stem = base.replace(/\.[mc]?[jt]sx?$/, "");
     const found = [base, ...EXTENSIONS.map((e) => stem + e), ...EXTENSIONS.map((e) => `${stem}/index${e}`)].find((p) => paths.has(p));
     return found ? [found] : [];
@@ -4286,7 +4417,9 @@ var typescript_default = {
 var LANGS = [
   { name: "typescript", code: "ts", exts: [".ts", ".mts", ".cts"], pkg: "tree-sitter-typescript", wasm: "tree-sitter-typescript.wasm", adapter: typescript_default },
   { name: "tsx", code: "ts", exts: [".tsx"], pkg: "tree-sitter-typescript", wasm: "tree-sitter-tsx.wasm", adapter: typescript_default },
-  { name: "javascript", code: "js", exts: [".js", ".jsx", ".mjs", ".cjs"], pkg: "tree-sitter-javascript", wasm: "tree-sitter-javascript.wasm", adapter: typescript_default }
+  { name: "javascript", code: "js", exts: [".js", ".jsx", ".mjs", ".cjs"], pkg: "tree-sitter-javascript", wasm: "tree-sitter-javascript.wasm", adapter: typescript_default },
+  { name: "python", code: "py", exts: [".py"], pkg: "tree-sitter-python", wasm: "tree-sitter-python.wasm", adapter: python_default },
+  { name: "go", code: "go", exts: [".go"], pkg: "tree-sitter-go", wasm: "tree-sitter-go.wasm", adapter: go_default }
 ];
 
 // src/scan.mjs
@@ -4354,7 +4487,9 @@ var package_default = {
     esbuild: "0.28.2"
   },
   dependencies: {
+    "tree-sitter-go": "0.25.0",
     "tree-sitter-javascript": "0.25.0",
+    "tree-sitter-python": "0.25.0",
     "tree-sitter-typescript": "0.23.2",
     "web-tree-sitter": "0.27.3"
   }

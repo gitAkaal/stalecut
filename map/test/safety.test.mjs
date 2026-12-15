@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { buildFixture, buildMap, project, run, skillMap, tempDir } from "./helpers.mjs";
 
 test("files with syntax errors are marked and keep their symbols", () => {
-  const map = buildMap(project({ "a.ts": "export function ok() { return 1; }\nfunction broken( {\n", "b.js": "const = ;\n" }));
+  const map = buildMap(project({ "a.ts": "export function ok() { return 1; }\nfunction broken( {\n", "b.py": "def f(:\n" }));
   assert.deepEqual(map.files.map((f) => f.status), ["errors", "errors"]);
   assert.ok(map.symbols.some((s) => s.name === "ok"));
 });

@@ -7,7 +7,7 @@ import { buildFixture, buildMap, codeRefs, fixture, project } from "./helpers.mj
 const schema = JSON.parse(readFileSync(new URL("../../docs/reference-map.schema.json", import.meta.url), "utf8"));
 const validate = new Ajv({ strict: true }).compile(schema);
 
-for (const name of ["ts"]) {
+for (const name of ["ts", "python", "go"]) {
   const { map } = buildFixture(name);
   const key = JSON.parse(readFileSync(`${fixture(name)}answer-key.json`, "utf8"));
   const symbol = (id) => map.symbols.find((s) => s.id === id);
@@ -49,14 +49,31 @@ test("ts: members are bound by name only", () => {
   assert.deepEqual([save.kind, save.resolution, save.to], ["call", "name", null]);
 });
 
+test("python: relative imports and module imports resolve", () => {
+  const { map } = buildFixture("python");
+  assert.ok(resolvedTo(map, "app/main.py", "slugify", "py:app/util.py#slugify"));
+  assert.ok(resolvedTo(map, "app/main.py", "Note", "py:app/models.py#Note"));
+  assert.ok(map.refs.some((r) => r.name === "on_create" && r.to === null), "module used as a value");
+  assert.deepEqual(map.symbols.find((s) => s.id === "py:app/models.py#Note.__repr__").roots, ["dunder"]);
+});
+
+test("go: package-level and cross-package refs resolve; entry points are roots", () => {
+  const { map } = buildFixture("go");
+  assert.ok(resolvedTo(map, "main.go", "Run", "go:internal/server/server.go#Run"));
+  assert.ok(resolvedTo(map, "internal/server/server_test.go", "Run", "go:internal/server/server.go#Run"));
+  const roots = (id) => map.symbols.find((s) => s.id === id).roots;
+  assert.deepEqual(roots("go:main.go#main"), ["entry point"]);
+  assert.deepEqual(roots("go:internal/server/server_test.go#TestRun"), ["test entry"]);
+});
+
 test("a function that only calls itself is still unused", () => {
   const map = buildMap(project({ "a.ts": "function loop(n: number): number { return loop(n - 1); }\nexport const keep = 1;\n" }));
   assert.deepEqual(map.refs, []);
 });
 
 test("duplicate names in one file get distinct ids", () => {
-  const map = buildMap(project({ "a.js": "function f() {}\nfunction f() {}\n" }));
-  assert.deepEqual(map.symbols.map((s) => s.id), ["js:a.js#f", "js:a.js#f~2"]);
+  const map = buildMap(project({ "a.py": "def f(): pass\ndef f(): pass\n" }));
+  assert.deepEqual(map.symbols.map((s) => s.id), ["py:a.py#f", "py:a.py#f~2"]);
 });
 
 test("a call binds to the declaration in its own file, not to a same-named one elsewhere", () => {

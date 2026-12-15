@@ -58,7 +58,7 @@ The launcher (`stalecut-map.mjs`) checks the SHA-256 of the program (`stalecut-m
 
 | Command | Does |
 |---|---|
-| `build` | parses every supported file (TypeScript, TSX and JavaScript so far) and writes `.stalecut/map.json` |
+| `build` | parses every supported file (TypeScript, TSX, JavaScript, Python, Go so far) and writes `.stalecut/map.json` |
 | `refs <symbol-id\|file:line>` | one card for a symbol (the innermost one at `file:line`) |
 
 Later stages add `update`, `unused`, `modules`, `baseline` and `cards`.

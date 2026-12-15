@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { readInput, writeStore } from "./inputs.mjs";
 import { twinPairs, unused } from "./queue.mjs";
 
 /**
@@ -36,13 +37,13 @@ export function currentFindings(map) {
 /** Stores the current findings. The file has no dates or line numbers, so it only changes when the findings do. */
 export function writeBaseline(root, map) {
   const items = currentFindings(map).map(({ fingerprint, key, rule, module, symbol, size }) => ({ fingerprint, key, rule, module, symbol, size }));
-  writeFileSync(join(root, FILE), `${JSON.stringify({ schema: 1, items }, null, 1)}\n`);
+  writeStore(root, FILE, `${JSON.stringify({ schema: 1, items }, null, 1)}\n`);
   return items.length;
 }
 
 function readBaseline(root) {
   if (!existsSync(join(root, FILE))) throw new Error(`No ${FILE} here. Run \`baseline write\` first.`);
-  const data = JSON.parse(readFileSync(join(root, FILE), "utf8"));
+  const data = JSON.parse(readInput(root, FILE).text);
   if (data.schema !== 1 || !Array.isArray(data.items)) throw new Error(`${FILE} is not a schema 1 baseline. Run \`baseline write\` again.`);
   return data.items;
 }

@@ -1,21 +1,96 @@
-import { readFileSync, statSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
+import { closeSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { isAbsolute, join, relative, resolve } from "node:path";
+import { createHash } from "node:crypto";
 
-/** Largest report or graph file the map reads. Larger files are refused, not truncated. */
+/** Largest report, graph or store file the map reads. Larger files are refused, not truncated. */
 export const MAX_INPUT_BYTES = 64 * 1024 * 1024;
+/** What `.stalecut/.gitignore` holds: the store stays out of commits, except the baseline. */
+const GITIGNORE = "*\n!baseline.json\n";
+const STORE = ".stalecut";
+const CHUNK = 1024 * 1024;
 
-/** `path` made relative to `root` with `/`, or an error when it points outside the root. Inputs never come from outside the project. */
+const outside = (rel) => rel.startsWith("..") || isAbsolute(rel);
+const lstatOrNull = (path) => {
+  try {
+    return lstatSync(path);
+  } catch {
+    return null;
+  }
+};
+
+/** `path` made relative to `root` with `/`, or an error when it points outside the root (by name; see `regularFile` for links). */
 export function insideRoot(root, path) {
-  const full = resolve(root, path);
-  const rel = relative(resolve(root), full);
-  if (rel.startsWith("..") || isAbsolute(rel)) throw new Error(`${path} is outside the project root`);
+  const rel = relative(resolve(root), resolve(root, path));
+  if (outside(rel)) throw new Error(`${path} is outside the project root`);
   return rel.split("\\").join("/") || ".";
 }
 
-/** Reads a report or graph file as text, with the size cap. */
-export function readInput(root, path) {
+/**
+ * A regular file under `root`: never a link, a pipe or a device, and its real path stays inside the real root.
+ * @returns {{rel: string, full: string, size: number}}
+ */
+export function regularFile(root, path) {
   const rel = insideRoot(root, path);
-  const size = statSync(resolve(root, rel)).size;
-  if (size > MAX_INPUT_BYTES) throw new Error(`${rel} is ${size} bytes; the limit is ${MAX_INPUT_BYTES}`);
-  return { path: rel, text: readFileSync(resolve(root, rel), "utf8") };
+  const full = resolve(root, rel);
+  if (outside(relative(realpathSync(root), realpathSync(full)))) throw new Error(`${rel} is outside the project root`);
+  const stat = lstatSync(full);
+  if (!stat.isFile()) throw new Error(`${rel} is a link or not a regular file`);
+  return { rel, full, size: stat.size };
+}
+
+/** The same for a folder: a real directory inside the root, not a link. */
+export function regularDir(root, path) {
+  const rel = insideRoot(root, path);
+  const full = resolve(root, rel);
+  if (outside(relative(realpathSync(root), realpathSync(full)))) throw new Error(`${rel} is outside the project root`);
+  if (!lstatSync(full).isDirectory()) throw new Error(`${rel} is a link or not a directory`);
+  return rel;
+}
+
+/** Reads a regular file of the project or of `.stalecut/`, with the size cap. */
+export function readBytes(root, path, limit = MAX_INPUT_BYTES) {
+  const { rel, full, size } = regularFile(root, path);
+  if (size > limit) throw new Error(`${rel} is ${size} bytes; the limit is ${limit}`);
+  return { path: rel, bytes: readFileSync(full) };
+}
+
+/** The same as text. */
+export function readInput(root, path, limit) {
+  const { path: rel, bytes } = readBytes(root, path, limit);
+  return { path: rel, text: bytes.toString("utf8") };
+}
+
+/** SHA-256 of a file, read in chunks so a huge file never has to fit in memory. */
+export function hashFile(full) {
+  const hash = createHash("sha256");
+  const buffer = Buffer.alloc(CHUNK);
+  const fd = openSync(full, "r");
+  try {
+    for (let n = readSync(fd, buffer, 0, CHUNK, null); n > 0; n = readSync(fd, buffer, 0, CHUNK, null)) hash.update(buffer.subarray(0, n));
+  } finally {
+    closeSync(fd);
+  }
+  return hash.digest("hex");
+}
+
+/**
+ * Makes sure `.stalecut/` is a real directory (never a link, so nothing is written or deleted through it), that its
+ * `cache` and `map` folders are not links either, and that it carries a `.gitignore`.
+ */
+export function ensureStore(root) {
+  const dir = join(root, STORE);
+  const found = lstatOrNull(dir);
+  if (found && !found.isDirectory()) throw new Error(`${STORE} is a link or not a directory. Remove it and run again.`);
+  mkdirSync(dir, { recursive: true });
+  for (const sub of ["cache", "map"]) {
+    if (lstatOrNull(join(dir, sub))?.isSymbolicLink()) throw new Error(`${STORE}/${sub} is a link. Remove it and run again.`);
+  }
+  if (!lstatOrNull(join(dir, ".gitignore"))) writeFileSync(join(dir, ".gitignore"), GITIGNORE, { flag: "wx" });
+}
+
+/** Writes a file under `.stalecut/`: an existing file or link is removed first, so the write never goes through a link. */
+export function writeStore(root, rel, data) {
+  const full = join(root, rel);
+  rmSync(full, { force: true });
+  writeFileSync(full, data, { flag: "wx" });
 }

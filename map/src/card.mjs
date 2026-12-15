@@ -1,5 +1,4 @@
-import { readFileSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
+import { readInput } from "./inputs.mjs";
 import { FAMILY } from "./verdict.mjs";
 
 const BODY_LINES = 40;
@@ -17,12 +16,7 @@ export function findSymbol(map, query) {
     .sort((a, b) => a.span[1] - a.span[0] - (b.span[1] - b.span[0]))[0];
 }
 
-function sourceLines(root, file) {
-  const full = resolve(root, file);
-  const rel = relative(resolve(root), full);
-  if (rel.startsWith("..") || isAbsolute(rel)) throw new Error(`${file} is outside the root`);
-  return readFileSync(full, "utf8").split(/\r?\n/);
-}
+const sourceLines = (root, file) => readInput(root, file).text.split(/\r?\n/);
 
 function cap(lines) {
   if (lines.length <= BODY_LINES) return lines;

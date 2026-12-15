@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,3 +49,11 @@ export function buildMap(root) {
 
 /** Ids the map marks certain. */
 export const certainIds = (map) => map.verdicts.filter((v) => v.level === "certain").map((v) => v.symbol);
+
+/** A directory link: a junction on Windows (no privilege needed), a symlink elsewhere. */
+export function link(target, path) {
+  symlinkSync(target, path, process.platform === "win32" ? "junction" : "dir");
+}
+
+/** The program without the launcher, so the core's own checks are tested alone. */
+export const core = join(skillMap, "stalecut-map.core.mjs");

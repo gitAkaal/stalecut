@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { readInput, writeStore } from "./inputs.mjs";
 
 /**
  * The sweep's memory, `.stalecut/sweep-state.json`: what was decided about each symbol (`keep`, `delete` or `skip`)
@@ -12,7 +13,7 @@ const DECISIONS = ["keep", "delete", "skip"];
 /** The saved decisions as { symbol: { decision, sha256 } }; none when there is no state. */
 export function readDecisions(root) {
   if (!existsSync(join(root, FILE))) return {};
-  const state = JSON.parse(readFileSync(join(root, FILE), "utf8"));
+  const state = JSON.parse(readInput(root, FILE).text);
   if (state.schema !== 1 || typeof state.decisions !== "object") throw new Error(`${FILE} is not a schema 1 sweep state. Delete it to start the sweep again.`);
   return state.decisions;
 }
@@ -41,6 +42,6 @@ export function settled(decisions, map) {
 export function writeDecisions(root, decisions, map) {
   const ids = new Set(map.symbols.map((s) => s.id));
   const kept = Object.fromEntries(Object.entries(decisions).filter(([id]) => ids.has(id)).sort(([a], [b]) => (a < b ? -1 : 1)));
-  writeFileSync(join(root, FILE), `${JSON.stringify({ schema: 1, decisions: kept }, null, 1)}\n`);
+  writeStore(root, FILE, `${JSON.stringify({ schema: 1, decisions: kept }, null, 1)}\n`);
   return kept;
 }

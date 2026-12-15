@@ -7366,15 +7366,87 @@ var require_dist = __commonJS({
 });
 
 // src/cli.mjs
-import { readFileSync as readFileSync9 } from "node:fs";
-import { resolve as resolve4 } from "node:path";
+import { readFileSync as readFileSync5, realpathSync as realpathSync2 } from "node:fs";
+import { resolve as resolve3 } from "node:path";
 import { parseArgs } from "node:util";
 import { isMainThread } from "node:worker_threads";
 
 // src/baseline.mjs
+import { createHash as createHash2 } from "node:crypto";
+import { existsSync } from "node:fs";
+import { join as join2 } from "node:path";
+
+// src/inputs.mjs
+import { closeSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync as readFileSync2, writeFileSync } from "node:fs";
-import { join } from "node:path";
+var MAX_INPUT_BYTES = 64 * 1024 * 1024;
+var GITIGNORE = "*\n!baseline.json\n";
+var STORE = ".stalecut";
+var CHUNK = 1024 * 1024;
+var outside = (rel) => rel.startsWith("..") || isAbsolute(rel);
+var lstatOrNull = (path) => {
+  try {
+    return lstatSync(path);
+  } catch {
+    return null;
+  }
+};
+function insideRoot(root, path) {
+  const rel = relative(resolve(root), resolve(root, path));
+  if (outside(rel)) throw new Error(`${path} is outside the project root`);
+  return rel.split("\\").join("/") || ".";
+}
+function regularFile(root, path) {
+  const rel = insideRoot(root, path);
+  const full = resolve(root, rel);
+  if (outside(relative(realpathSync(root), realpathSync(full)))) throw new Error(`${rel} is outside the project root`);
+  const stat = lstatSync(full);
+  if (!stat.isFile()) throw new Error(`${rel} is a link or not a regular file`);
+  return { rel, full, size: stat.size };
+}
+function regularDir(root, path) {
+  const rel = insideRoot(root, path);
+  const full = resolve(root, rel);
+  if (outside(relative(realpathSync(root), realpathSync(full)))) throw new Error(`${rel} is outside the project root`);
+  if (!lstatSync(full).isDirectory()) throw new Error(`${rel} is a link or not a directory`);
+  return rel;
+}
+function readBytes(root, path, limit = MAX_INPUT_BYTES) {
+  const { rel, full, size: size2 } = regularFile(root, path);
+  if (size2 > limit) throw new Error(`${rel} is ${size2} bytes; the limit is ${limit}`);
+  return { path: rel, bytes: readFileSync(full) };
+}
+function readInput(root, path, limit) {
+  const { path: rel, bytes } = readBytes(root, path, limit);
+  return { path: rel, text: bytes.toString("utf8") };
+}
+function hashFile(full) {
+  const hash = createHash("sha256");
+  const buffer = Buffer.alloc(CHUNK);
+  const fd = openSync(full, "r");
+  try {
+    for (let n = readSync(fd, buffer, 0, CHUNK, null); n > 0; n = readSync(fd, buffer, 0, CHUNK, null)) hash.update(buffer.subarray(0, n));
+  } finally {
+    closeSync(fd);
+  }
+  return hash.digest("hex");
+}
+function ensureStore(root) {
+  const dir = join(root, STORE);
+  const found = lstatOrNull(dir);
+  if (found && !found.isDirectory()) throw new Error(`${STORE} is a link or not a directory. Remove it and run again.`);
+  mkdirSync(dir, { recursive: true });
+  for (const sub of ["cache", "map"]) {
+    if (lstatOrNull(join(dir, sub))?.isSymbolicLink()) throw new Error(`${STORE}/${sub} is a link. Remove it and run again.`);
+  }
+  if (!lstatOrNull(join(dir, ".gitignore"))) writeFileSync(join(dir, ".gitignore"), GITIGNORE, { flag: "wx" });
+}
+function writeStore(root, rel, data) {
+  const full = join(root, rel);
+  rmSync(full, { force: true });
+  writeFileSync(full, data, { flag: "wx" });
+}
 
 // src/module-graph.mjs
 var LABEL_OUT = /[^\w./:@ -]/g;
@@ -7511,10 +7583,6 @@ function bindTarget(binding, file, world) {
   return { files, name: name2 ?? binding.local, symbol: candidates.length === 1 ? candidates[0] : null };
 }
 
-// src/card.mjs
-import { readFileSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
-
 // src/verdict.mjs
 var FAMILY = { kotlin: "jvm", java: "jvm", typescript: "js", tsx: "js", javascript: "js", python: "py", go: "go" };
 var SECURITY = /auth|crypt|passw|secret|token|credential|permission|session|login|csrf|sanitiz|jwt|signature|keystore|certificate|cipher|hmac/i;
@@ -7614,12 +7682,7 @@ function findSymbol(map, query) {
   const [, file, line] = found;
   return map.symbols.filter((s) => s.file === file && s.span[0] <= Number(line) && Number(line) <= s.span[1]).sort((a, b) => a.span[1] - a.span[0] - (b.span[1] - b.span[0]))[0];
 }
-function sourceLines(root, file) {
-  const full = resolve(root, file);
-  const rel = relative(resolve(root), full);
-  if (rel.startsWith("..") || isAbsolute(rel)) throw new Error(`${file} is outside the root`);
-  return readFileSync(full, "utf8").split(/\r?\n/);
-}
+var sourceLines = (root, file) => readInput(root, file).text.split(/\r?\n/);
 function cap(lines2) {
   if (lines2.length <= BODY_LINES) return lines2;
   const tail = BODY_LINES / 2 - 1;
@@ -7701,9 +7764,9 @@ function cardQueue(root, map, budget, { dir = null, settled: settled2 = /* @__PU
 }
 
 // src/baseline.mjs
-var FILE = join(".stalecut", "baseline.json");
+var FILE = join2(".stalecut", "baseline.json");
 var NO_MODULE = "(root)";
-var sha = (text2) => createHash("sha256").update(text2).digest("hex").slice(0, 16);
+var sha = (text2) => createHash2("sha256").update(text2).digest("hex").slice(0, 16);
 var nameOf = (id) => `${id.slice(0, id.indexOf(":"))}:#${id.slice(id.indexOf("#") + 1)}`;
 function currentFindings(map) {
   const symbols = new Map(map.symbols.map((s) => [s.id, s]));
@@ -7727,13 +7790,13 @@ function currentFindings(map) {
 }
 function writeBaseline(root, map) {
   const items = currentFindings(map).map(({ fingerprint, key, rule, module: module2, symbol, size: size2 }) => ({ fingerprint, key, rule, module: module2, symbol, size: size2 }));
-  writeFileSync(join(root, FILE), `${JSON.stringify({ schema: 1, items }, null, 1)}
+  writeStore(root, FILE, `${JSON.stringify({ schema: 1, items }, null, 1)}
 `);
   return items.length;
 }
 function readBaseline(root) {
-  if (!existsSync(join(root, FILE))) throw new Error(`No ${FILE} here. Run \`baseline write\` first.`);
-  const data = JSON.parse(readFileSync2(join(root, FILE), "utf8"));
+  if (!existsSync(join2(root, FILE))) throw new Error(`No ${FILE} here. Run \`baseline write\` first.`);
+  const data = JSON.parse(readInput(root, FILE).text);
   if (data.schema !== 1 || !Array.isArray(data.items)) throw new Error(`${FILE} is not a schema 1 baseline. Run \`baseline write\` again.`);
   return data.items;
 }
@@ -12934,11 +12997,11 @@ var BUILD_FILES = {
 var isBuildFile = (path) => Object.hasOwn(BUILD_FILES, posix2.basename(path));
 
 // src/cache.mjs
-import { createHash as createHash2 } from "node:crypto";
-import { mkdirSync, readFileSync as readFileSync3, readdirSync, renameSync, rmSync, writeFileSync as writeFileSync2 } from "node:fs";
+import { createHash as createHash3 } from "node:crypto";
+import { mkdirSync as mkdirSync2, readFileSync as readFileSync2, readdirSync, renameSync, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { join as join2 } from "node:path";
+import { join as join3 } from "node:path";
 
 // package.json
 var package_default = {
@@ -12976,67 +13039,49 @@ var package_default = {
 
 // src/cache.mjs
 var RACY_MS = 2e3;
-var dirOf = (root) => join2(root, ".stalecut", "cache");
-var sha256 = (bytes) => createHash2("sha256").update(bytes).digest("hex");
+var CACHE = join3(".stalecut", "cache");
+var dirOf = (root) => join3(root, CACHE);
+var sha256 = (bytes) => createHash3("sha256").update(bytes).digest("hex");
 var build;
-var buildId = () => build ??= sha256(sha256(readFileSync3(fileURLToPath(import.meta.url))) + JSON.stringify(package_default.dependencies));
+var buildId = () => build ??= sha256(sha256(readFileSync2(fileURLToPath(import.meta.url))) + JSON.stringify(package_default.dependencies));
 var keyOf = (path, sha2) => sha256(`${buildId()}\0${path}\0${sha2}`);
-var fileOf = (root, key) => join2(dirOf(root), key.slice(0, 2), `${key}.gz`);
+var entryPath = (key) => join3(CACHE, key.slice(0, 2), `${key}.gz`);
 function readEntry(root, path, sha2) {
   try {
-    return JSON.parse(gunzipSync(readFileSync3(fileOf(root, keyOf(path, sha2)))));
+    return JSON.parse(gunzipSync(readBytes(root, entryPath(keyOf(path, sha2))).bytes));
   } catch {
     return null;
   }
 }
 function writeEntry(root, path, sha2, entry) {
-  const file = fileOf(root, keyOf(path, sha2));
-  mkdirSync(join2(file, ".."), { recursive: true });
+  const file = join3(root, entryPath(keyOf(path, sha2)));
+  mkdirSync2(join3(file, ".."), { recursive: true });
   const temp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}`;
-  writeFileSync2(temp, gzipSync(JSON.stringify(entry), { level: 1 }));
+  writeFileSync2(temp, gzipSync(JSON.stringify(entry), { level: 1 }), { flag: "wx" });
   renameSync(temp, file);
 }
 function pruneEntries(root, used) {
   const keep = new Set([...used].map(([path, sha2]) => `${keyOf(path, sha2)}.gz`));
   for (const bucket of readdirSync(dirOf(root), { withFileTypes: true }).filter((e) => e.isDirectory())) {
-    for (const name2 of readdirSync(join2(dirOf(root), bucket.name)).filter((n) => !keep.has(n))) rmSync(join2(dirOf(root), bucket.name, name2), { force: true });
+    for (const name2 of readdirSync(join3(dirOf(root), bucket.name)).filter((n) => !keep.has(n))) rmSync2(join3(dirOf(root), bucket.name, name2), { force: true });
   }
 }
 function readIndex(root) {
   try {
-    return JSON.parse(readFileSync3(join2(dirOf(root), "index.json"), "utf8"));
+    return JSON.parse(readInput(root, join3(CACHE, "index.json")).text);
   } catch {
     return { at: 0, files: {} };
   }
 }
 function writeIndex(root, files) {
-  mkdirSync(dirOf(root), { recursive: true });
-  writeFileSync2(join2(dirOf(root), "index.json"), JSON.stringify({ at: Date.now(), files }));
+  mkdirSync2(dirOf(root), { recursive: true });
+  writeStore(root, join3(CACHE, "index.json"), JSON.stringify({ at: Date.now(), files }));
 }
 var isSettled = (index, mtimeMs) => mtimeMs < index.at - RACY_MS;
 
 // src/graphify.mjs
-import { existsSync as existsSync2, statSync as statSync2 } from "node:fs";
-import { resolve as resolve3 } from "node:path";
-
-// src/inputs.mjs
-import { readFileSync as readFileSync4, statSync } from "node:fs";
-import { isAbsolute as isAbsolute2, relative as relative2, resolve as resolve2 } from "node:path";
-var MAX_INPUT_BYTES = 64 * 1024 * 1024;
-function insideRoot(root, path) {
-  const full = resolve2(root, path);
-  const rel = relative2(resolve2(root), full);
-  if (rel.startsWith("..") || isAbsolute2(rel)) throw new Error(`${path} is outside the project root`);
-  return rel.split("\\").join("/") || ".";
-}
-function readInput(root, path) {
-  const rel = insideRoot(root, path);
-  const size2 = statSync(resolve2(root, rel)).size;
-  if (size2 > MAX_INPUT_BYTES) throw new Error(`${rel} is ${size2} bytes; the limit is ${MAX_INPUT_BYTES}`);
-  return { path: rel, text: readFileSync4(resolve2(root, rel), "utf8") };
-}
-
-// src/graphify.mjs
+import { existsSync as existsSync2, statSync } from "node:fs";
+import { resolve as resolve2 } from "node:path";
 var DEFAULT_GRAPH = "graphify-out/graph.json";
 var SUPPORTED_MAJOR = "1";
 var KINDS = {
@@ -13066,10 +13111,10 @@ function symbolFinder(root, symbols, graphTime) {
   for (const s of symbols) byFile.set(s.file, [...byFile.get(s.file) ?? [], s]);
   const fresh = /* @__PURE__ */ new Map();
   const isFresh = (file) => {
-    if (!fresh.has(file)) fresh.set(file, statSync2(resolve3(root, file)).mtimeMs <= graphTime);
+    if (!fresh.has(file)) fresh.set(file, statSync(resolve2(root, file)).mtimeMs <= graphTime);
     return fresh.get(file);
   };
-  const fileOf2 = (path) => {
+  const fileOf = (path) => {
     try {
       const rel = insideRoot(root, String(path).replaceAll("\\", "/"));
       return byFile.has(rel) ? rel : void 0;
@@ -13078,7 +13123,7 @@ function symbolFinder(root, symbols, graphTime) {
     }
   };
   return (node) => {
-    const file = fileOf2(node.source_file);
+    const file = fileOf(node.source_file);
     if (!file || !isFresh(file)) return { file: void 0 };
     const line = lineOf(node.source_location);
     const name2 = bareName(node.label);
@@ -13102,7 +13147,7 @@ function readGraphify(root, path, symbols, parserRefs) {
     console.error(`stalecut-map: ${rel} has schema_version ${JSON.stringify(version)}; this tool reads ${SUPPORTED_MAJOR}.x. Ignoring the graph.`);
     return null;
   }
-  const find = symbolFinder(root, symbols, statSync2(resolve3(root, rel)).mtimeMs);
+  const find = symbolFinder(root, symbols, statSync(resolve2(root, rel)).mtimeMs);
   const nodes = new Map((Array.isArray(data.nodes) ? data.nodes : []).map((n) => [plain2(n).id, find(plain2(n))]));
   const known = new Set(parserRefs.filter((r) => r.resolution === "resolved").map((r) => `${r.from}\0${r.to}`));
   const edges = data.links ?? data.edges;
@@ -13111,24 +13156,24 @@ function readGraphify(root, path, symbols, parserRefs) {
 }
 function graphPath(root, named) {
   if (named) return named;
-  return existsSync2(resolve3(root, DEFAULT_GRAPH)) ? DEFAULT_GRAPH : null;
+  return existsSync2(resolve2(root, DEFAULT_GRAPH)) ? DEFAULT_GRAPH : null;
 }
 
 // src/hidden/engine.mjs
 import { posix as posix7 } from "node:path";
 
 // src/scan.mjs
-import { createHash as createHash4 } from "node:crypto";
-import { readdirSync as readdirSync2, readFileSync as readFileSync5 } from "node:fs";
-import { extname, join as join3 } from "node:path";
+import { createHash as createHash5 } from "node:crypto";
+import { readFileSync as readFileSync3, readdirSync as readdirSync2 } from "node:fs";
+import { extname, join as join4 } from "node:path";
 
 // src/langs/go.mjs
 import { posix as posix3 } from "node:path";
 
 // src/extract.mjs
-import { createHash as createHash3 } from "node:crypto";
+import { createHash as createHash4 } from "node:crypto";
 var MAX_STRING = 200;
-var sha2562 = (text2) => createHash3("sha256").update(text2).digest("hex");
+var sha2562 = (text2) => createHash4("sha256").update(text2).digest("hex");
 var fieldAccess = (type, member, object) => (node) => node.type === type ? { member: node.childForFieldName(member), object: node.childForFieldName(object) } : null;
 var fieldCallee = (fields) => (node) => fields[node.type] ? node.childForFieldName(fields[node.type]) : null;
 function accessOf(node, access) {
@@ -13710,10 +13755,10 @@ var byExt = new Map(LANGS.flatMap((lang) => lang.exts.map((ext) => [ext, lang]))
 function listFiles(root, wants = () => false) {
   const found = [];
   const walk = (rel, generatedOnly) => {
-    for (const entry of readdirSync2(join3(root, rel), { withFileTypes: true })) {
-      if (entry.isSymbolicLink()) continue;
+    for (const entry of readdirSync2(join4(root, rel), { withFileTypes: true })) {
       const path = rel ? `${rel}/${entry.name}` : entry.name;
       if (generatedOnly && !(entry.isDirectory() && entry.name.startsWith("generated"))) continue;
+      if (!entry.isDirectory() && !entry.isFile()) continue;
       if (entry.isDirectory()) {
         if (BUILD_OUTPUT.has(entry.name)) walk(path, true);
         else if (!SKIP_DIRS.has(entry.name)) walk(path, false);
@@ -13728,9 +13773,10 @@ function listFiles(root, wants = () => false) {
   return found.sort((a, b) => a.path < b.path ? -1 : 1);
 }
 function readSource(root, path) {
-  const bytes = readFileSync5(join3(root, path));
-  const sha2563 = createHash4("sha256").update(bytes).digest("hex");
-  if (bytes.length > MAX_BYTES) return { sha256: sha2563, skipped: "size" };
+  const { full, size: size2 } = regularFile(root, path);
+  if (size2 > MAX_BYTES) return { sha256: hashFile(full), skipped: "size" };
+  const bytes = readFileSync3(full);
+  const sha2563 = createHash5("sha256").update(bytes).digest("hex");
   const text2 = bytes.toString("utf8");
   return text2.length / text2.split("\n").length > MINIFIED_LINE ? { sha256: sha2563, skipped: "minified" } : { sha256: sha2563, text: text2 };
 }
@@ -14063,10 +14109,10 @@ function makeBinder(symbols, parsed) {
   };
   const filesFor = (raw, from) => {
     let value = stemOf(raw.replace(/^(classpath\*?:|file:)/, "")).replace(/\/index$/, "");
-    const relative3 = value.startsWith(".") ? posix6.join(posix6.dirname(from), value) : value.replace(/^\/+/, "");
-    const first = relative3.split("/");
-    const wanted = [relative3, OUTPUT_DIRS.has(first[0]) ? first.slice(1).join("/") : null].filter(Boolean);
-    if (/[*?]/.test(relative3)) {
+    const relative2 = value.startsWith(".") ? posix6.join(posix6.dirname(from), value) : value.replace(/^\/+/, "");
+    const first = relative2.split("/");
+    const wanted = [relative2, OUTPUT_DIRS.has(first[0]) ? first.slice(1).join("/") : null].filter(Boolean);
+    if (/[*?]/.test(relative2)) {
       const tests = wanted.map((w) => globToRegExp(`**/${w}`));
       return { files: [...stems.entries()].filter(([stem]) => tests.some((t) => t.test(stem))).flatMap(([, paths2]) => paths2), match: "pattern" };
     }
@@ -14238,8 +14284,8 @@ function declaredEdges(found) {
 }
 var deepest = (found, file) => found.filter((m) => BUILDS_FOR[file.lang]?.includes(m.build) && within(m.path, file.path)).sort((a, b) => b.path.length - a.path.length)[0];
 function importEdges(files, symbols, refs2, moduleOf) {
-  const fileOf2 = new Map(symbols.map((s) => [s.id, s.file]));
-  return refs2.filter((r) => r.resolution === "resolved" && r.to).map((r) => [moduleOf.get(r.file), moduleOf.get(fileOf2.get(r.to)), "imports"]).filter(([from, to]) => from && to && from !== to);
+  const fileOf = new Map(symbols.map((s) => [s.id, s.file]));
+  return refs2.filter((r) => r.resolution === "resolved" && r.to).map((r) => [moduleOf.get(r.file), moduleOf.get(fileOf.get(r.to)), "imports"]).filter(([from, to]) => from && to && from !== to);
 }
 function moduleRecords(found, edges) {
   const best = /* @__PURE__ */ new Map();
@@ -14270,10 +14316,10 @@ import { availableParallelism } from "node:os";
 import { Worker, parentPort } from "node:worker_threads";
 
 // src/job.mjs
-import { statSync as statSync3 } from "node:fs";
-import { join as join4 } from "node:path";
+import { lstatSync as lstatSync2 } from "node:fs";
+import { join as join5 } from "node:path";
 var statOf = (root, path) => {
-  const { mtimeMs, size: size2 } = statSync3(join4(root, path));
+  const { mtimeMs, size: size2 } = lstatSync2(join5(root, path));
   return [mtimeMs, size2];
 };
 async function parseJob(job, parse2) {
@@ -14300,7 +14346,7 @@ async function parseEntry(lang, path, source, parse2) {
 }
 
 // src/parser.mjs
-import { readFileSync as readFileSync6 } from "node:fs";
+import { readFileSync as readFileSync4 } from "node:fs";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 
 // node_modules/web-tree-sitter/web-tree-sitter.js
@@ -15897,13 +15943,13 @@ async function Module2(moduleArg = {}) {
       }
       readAsync = /* @__PURE__ */ __name(async (url) => {
         if (isFileURI(url)) {
-          return new Promise((resolve5, reject) => {
+          return new Promise((resolve4, reject) => {
             var xhr = new XMLHttpRequest();
             xhr.open("GET", url, true);
             xhr.responseType = "arraybuffer";
             xhr.onload = () => {
               if (xhr.status == 200 || xhr.status == 0 && xhr.response) {
-                resolve5(xhr.response);
+                resolve4(xhr.response);
                 return;
               }
               reject(xhr.status);
@@ -16099,9 +16145,9 @@ async function Module2(moduleArg = {}) {
     __name(receiveInstantiationResult, "receiveInstantiationResult");
     var info2 = getWasmImports();
     if (Module["instantiateWasm"]) {
-      return new Promise((resolve5, reject) => {
+      return new Promise((resolve4, reject) => {
         Module["instantiateWasm"](info2, (mod, inst) => {
-          resolve5(receiveInstance(mod, inst));
+          resolve4(receiveInstance(mod, inst));
         });
       });
     }
@@ -17434,8 +17480,8 @@ async function Module2(moduleArg = {}) {
   if (runtimeInitialized) {
     moduleRtn = Module;
   } else {
-    moduleRtn = new Promise((resolve5, reject) => {
-      readyPromiseResolve = resolve5;
+    moduleRtn = new Promise((resolve4, reject) => {
+      readyPromiseResolve = resolve4;
       readyPromiseReject = reject;
     });
   }
@@ -18330,7 +18376,7 @@ async function createParser() {
   const parserFor = async (lang) => {
     if (!parsers.has(lang.name)) {
       const parser = new Parser();
-      parser.setLanguage(await Language.load(readFileSync6(wasmPath(lang.wasm))));
+      parser.setLanguage(await Language.load(readFileSync4(wasmPath(lang.wasm))));
       parsers.set(lang.name, parser);
     }
     return parsers.get(lang.name);
@@ -18351,12 +18397,12 @@ function runJobs(jobs) {
   const size2 = Math.max(1, Math.min(availableParallelism() - 1, Math.ceil(jobs.length / FILES_PER_WORKER)));
   const results = [];
   let next = 0;
-  return new Promise((resolve5, reject) => {
+  return new Promise((resolve4, reject) => {
     const workers = [];
     const finish = (error) => {
       workers.forEach((w) => w.terminate());
       if (error) reject(error);
-      else resolve5(results);
+      else resolve4(results);
     };
     const feed = (worker) => {
       if (next < jobs.length) worker.postMessage(jobs.slice(next, next += BATCH));
@@ -18390,7 +18436,7 @@ async function serveJobs() {
 
 // src/reports/index.mjs
 import { readdirSync as readdirSync3 } from "node:fs";
-import { extname as extname2, join as join5, posix as posix10 } from "node:path";
+import { extname as extname2, join as join6, posix as posix10 } from "node:path";
 
 // src/reports/json-tools.mjs
 var plain3 = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
@@ -18454,7 +18500,7 @@ function makeLocator(files, symbols) {
   for (const f of files) byBase.set(posix9.basename(f.path), [...byBase.get(posix9.basename(f.path)) ?? [], f.path]);
   const byFile = /* @__PURE__ */ new Map();
   for (const s of symbols) byFile.set(s.file, [...byFile.get(s.file) ?? [], s]);
-  const fileOf2 = (path) => {
+  const fileOf = (path) => {
     const n = normal(String(path));
     const fits = (byBase.get(posix9.basename(n)) ?? []).filter((p) => p === n || n.endsWith(`/${p}`) || p.endsWith(`/${n}`));
     return fits.length === 1 ? fits[0] : void 0;
@@ -18462,7 +18508,7 @@ function makeLocator(files, symbols) {
   const inFile = (file) => byFile.get(file) ?? [];
   const around = (file, line) => inFile(file).filter((s) => s.span[0] <= line && line <= s.span[1]).sort((a, b) => size(a) - size(b));
   return {
-    fileOf: fileOf2,
+    fileOf,
     inFile,
     /** The symbol a finding is about: same name, whose span holds the line, of a kind the rule allows. */
     named: (file, line, name2, rule) => around(file, line).find((s) => s.name === name2 && (!KINDS_BY_RULE[rule] || KINDS_BY_RULE[rule].includes(s.kind))),
@@ -18536,14 +18582,14 @@ var TEXT_PARSERS = [vulture, errorProne, jdeps];
 function listReports(root, dir) {
   const found = [];
   const walk = (rel, depth) => {
-    for (const entry of readdirSync3(join5(root, rel), { withFileTypes: true })) {
+    for (const entry of readdirSync3(join6(root, rel), { withFileTypes: true })) {
       const path = posix10.join(rel, entry.name);
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory() && depth < MAX_DEPTH) walk(path, depth + 1);
       else if (entry.isFile() && EXTENSIONS2.has(extname2(entry.name))) found.push(path);
     }
   };
-  walk(insideRoot(root, dir), 0);
+  walk(regularDir(root, dir), 0);
   return found.sort().slice(0, MAX_FILES);
 }
 function readReport(root, path) {
@@ -18696,13 +18742,13 @@ async function buildMap(root, { graphify = null, reports = null, only = null } =
 }
 
 // src/sweep.mjs
-import { existsSync as existsSync3, readFileSync as readFileSync7, writeFileSync as writeFileSync3 } from "node:fs";
-import { join as join6 } from "node:path";
-var FILE2 = join6(".stalecut", "sweep-state.json");
+import { existsSync as existsSync3 } from "node:fs";
+import { join as join7 } from "node:path";
+var FILE2 = join7(".stalecut", "sweep-state.json");
 var DECISIONS = ["keep", "delete", "skip"];
 function readDecisions(root) {
-  if (!existsSync3(join6(root, FILE2))) return {};
-  const state = JSON.parse(readFileSync7(join6(root, FILE2), "utf8"));
+  if (!existsSync3(join7(root, FILE2))) return {};
+  const state = JSON.parse(readInput(root, FILE2).text);
   if (state.schema !== 1 || typeof state.decisions !== "object") throw new Error(`${FILE2} is not a schema 1 sweep state. Delete it to start the sweep again.`);
   return state.decisions;
 }
@@ -18725,67 +18771,65 @@ function settled(decisions, map) {
 function writeDecisions(root, decisions, map) {
   const ids = new Set(map.symbols.map((s) => s.id));
   const kept = Object.fromEntries(Object.entries(decisions).filter(([id]) => ids.has(id)).sort(([a], [b]) => a < b ? -1 : 1));
-  writeFileSync3(join6(root, FILE2), `${JSON.stringify({ schema: 1, decisions: kept }, null, 1)}
+  writeStore(root, FILE2, `${JSON.stringify({ schema: 1, decisions: kept }, null, 1)}
 `);
   return kept;
 }
 
 // src/store.mjs
-import { closeSync, existsSync as existsSync4, mkdirSync as mkdirSync2, openSync, readFileSync as readFileSync8, readSync, rmSync as rmSync2, writeFileSync as writeFileSync4, writeSync } from "node:fs";
+import { closeSync as closeSync2, existsSync as existsSync4, mkdirSync as mkdirSync3, openSync as openSync2, readSync as readSync2, rmSync as rmSync3, writeSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
-import { join as join7 } from "node:path";
+import { join as join8 } from "node:path";
 var SHARD_FILES = 5e4;
 var LISTS = ["files", "symbols", "refs", "hidden", "modules", "findings", "verdicts"];
 var LINES_PER_WRITE = 2e3;
 var CHUNK_BYTES = 8 * 1024 * 1024;
-var paths = (root) => ({ single: join7(root, ".stalecut", "map.json"), dir: join7(root, ".stalecut", "map") });
-function writeLines(file, records) {
-  const fd = openSync(file, "w");
+var paths = { single: join8(".stalecut", "map.json"), dir: join8(".stalecut", "map") };
+function writeLines(root, rel, records) {
+  const fd = openSync2(join8(root, rel), "wx");
   try {
     for (let i2 = 0; i2 < records.length; i2 += LINES_PER_WRITE) {
       writeSync(fd, `${records.slice(i2, i2 + LINES_PER_WRITE).map((r) => JSON.stringify(r)).join("\n")}
 `);
     }
   } finally {
-    closeSync(fd);
+    closeSync2(fd);
   }
 }
-function* readLines(file) {
-  const fd = openSync(file, "r");
+function* readLines(root, rel) {
+  const fd = openSync2(regularFile(root, rel).full, "r");
   const decoder = new StringDecoder("utf8");
   const buffer = Buffer.alloc(CHUNK_BYTES);
   let rest = "";
   try {
-    for (let n = readSync(fd, buffer, 0, CHUNK_BYTES, null); n > 0; n = readSync(fd, buffer, 0, CHUNK_BYTES, null)) {
+    for (let n = readSync2(fd, buffer, 0, CHUNK_BYTES, null); n > 0; n = readSync2(fd, buffer, 0, CHUNK_BYTES, null)) {
       const lines2 = (rest + decoder.write(buffer.subarray(0, n))).split("\n");
       rest = lines2.pop();
       for (const line of lines2) yield JSON.parse(line);
     }
   } finally {
-    closeSync(fd);
+    closeSync2(fd);
   }
   if (rest) yield JSON.parse(rest);
 }
 function saveMap(root, map, shard) {
-  const where = paths(root);
   const sharded = shard || map.files.length > SHARD_FILES;
-  rmSync2(where.single, { force: true });
-  rmSync2(where.dir, { recursive: true, force: true });
+  rmSync3(join8(root, paths.single), { force: true });
+  rmSync3(join8(root, paths.dir), { recursive: true, force: true });
   if (!sharded) {
-    writeFileSync4(where.single, JSON.stringify(map));
+    writeStore(root, paths.single, JSON.stringify(map));
     return ".stalecut/map.json";
   }
-  mkdirSync2(where.dir, { recursive: true });
+  mkdirSync3(join8(root, paths.dir), { recursive: true });
   const meta = Object.fromEntries(Object.entries(map).filter(([key]) => !LISTS.includes(key)));
-  writeFileSync4(join7(where.dir, "meta.json"), JSON.stringify(meta));
-  for (const list2 of LISTS) writeLines(join7(where.dir, `${list2}.jsonl`), map[list2]);
+  writeStore(root, join8(paths.dir, "meta.json"), JSON.stringify(meta));
+  for (const list2 of LISTS) writeLines(root, join8(paths.dir, `${list2}.jsonl`), map[list2]);
   return ".stalecut/map/";
 }
 function loadMap(root) {
-  const where = paths(root);
-  const sharded = existsSync4(join7(where.dir, "meta.json"));
-  if (!sharded && !existsSync4(where.single)) throw new Error("No .stalecut/map.json here. Run the build command first.");
-  const map = sharded ? { ...JSON.parse(readFileSync8(join7(where.dir, "meta.json"), "utf8")), ...Object.fromEntries(LISTS.map((list2) => [list2, [...readLines(join7(where.dir, `${list2}.jsonl`))]])) } : JSON.parse(readFileSync8(where.single, "utf8"));
+  const sharded = existsSync4(join8(root, paths.dir, "meta.json"));
+  if (!sharded && !existsSync4(join8(root, paths.single))) throw new Error("No .stalecut/map.json here. Run the build command first.");
+  const map = sharded ? { ...JSON.parse(readInput(root, join8(paths.dir, "meta.json")).text), ...Object.fromEntries(LISTS.map((list2) => [list2, [...readLines(root, join8(paths.dir, `${list2}.jsonl`))]])) } : JSON.parse(readInput(root, paths.single).text);
   if (map.schema !== 1) throw new Error(`The map has schema ${map.schema}; this tool reads schema 1. Run build again.`);
   return map;
 }
@@ -18812,7 +18856,7 @@ Verdicts: ${Object.entries(levels).map(([l, n]) => `${n} ${l}`).join(", ")}`;
 }
 function changedFiles(root, values) {
   if (!values.files && !values.stdin) throw new Error(USAGE);
-  const list2 = values.stdin ? readFileSync9(0, "utf8").split(/\r?\n/) : values.files.split(",");
+  const list2 = values.stdin ? readFileSync5(0, "utf8").split(/\r?\n/) : values.files.split(",");
   return new Set(list2.map((p) => p.trim()).filter(Boolean).map((p) => insideRoot(root, p)));
 }
 function refs(root, query) {
@@ -18871,7 +18915,8 @@ async function main(argv) {
       options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" }, graphify: { type: "string" }, reports: { type: "string" }, mermaid: { type: "boolean" }, shard: { type: "boolean" }, stdin: { type: "boolean" }, dir: { type: "string" }, resume: { type: "boolean" }, keep: { type: "string", multiple: true }, delete: { type: "string", multiple: true }, skip: { type: "string", multiple: true } }
     });
     const [command, query] = positionals;
-    const root = resolve4(values.root);
+    const root = realpathSync2(resolve3(values.root));
+    ensureStore(root);
     const run2 = {
       build: () => build2(root, values),
       update: () => build2(root, values, changedFiles(root, values)),

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { isMainThread } from "node:worker_threads";
@@ -6,7 +6,7 @@ import { checkBaseline, writeBaseline } from "./baseline.mjs";
 import { buildMap } from "./build.mjs";
 import { cardText, findSymbol, makeCard } from "./card.mjs";
 import { graphPath } from "./graphify.mjs";
-import { insideRoot } from "./inputs.mjs";
+import { ensureStore, insideRoot } from "./inputs.mjs";
 import { analyseModules, mermaid } from "./module-graph.mjs";
 import { serveJobs } from "./pool.mjs";
 import { cardQueue, unused } from "./queue.mjs";
@@ -102,7 +102,8 @@ export async function main(argv) {
       options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" }, graphify: { type: "string" }, reports: { type: "string" }, mermaid: { type: "boolean" }, shard: { type: "boolean" }, stdin: { type: "boolean" }, dir: { type: "string" }, resume: { type: "boolean" }, keep: { type: "string", multiple: true }, delete: { type: "string", multiple: true }, skip: { type: "string", multiple: true } },
     });
     const [command, query] = positionals;
-    const root = resolve(values.root);
+    const root = realpathSync(resolve(values.root));
+    ensureStore(root);
     const run = {
       build: () => build(root, values),
       update: () => build(root, values, changedFiles(root, values)),

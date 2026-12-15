@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { readEntry, writeEntry } from "./cache.mjs";
 import { extract } from "./extract.mjs";
@@ -6,7 +6,7 @@ import { LANGS } from "./langs.mjs";
 import { readSource } from "./scan.mjs";
 
 const statOf = (root, path) => {
-  const { mtimeMs, size } = statSync(join(root, path));
+  const { mtimeMs, size } = lstatSync(join(root, path));
   return [mtimeMs, size];
 };
 

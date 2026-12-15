@@ -1,6 +1,6 @@
 import { readdirSync } from "node:fs";
 import { extname, join, posix } from "node:path";
-import { insideRoot, readInput } from "../inputs.mjs";
+import { readInput, regularDir } from "../inputs.mjs";
 import { classifyJson } from "./json-tools.mjs";
 import { makeLocator } from "./locate.mjs";
 import { errorProne, jdeps, vulture } from "./text-tools.mjs";
@@ -27,7 +27,7 @@ function listReports(root, dir) {
       else if (entry.isFile() && EXTENSIONS.has(extname(entry.name))) found.push(path);
     }
   };
-  walk(insideRoot(root, dir), 0);
+  walk(regularDir(root, dir), 0);
   return found.sort().slice(0, MAX_FILES);
 }
 

@@ -52,7 +52,7 @@ jobs:
           p=$(mktemp -d); cp -R benchmark/map-fixtures/ts/. "$p"
           node "$t/.claude/skills/stalecut/map/stalecut-map.mjs" build --root "$p"
           node "$t/.claude/skills/stalecut/map/stalecut-map.mjs" baseline write --root "$p"
-          node "$t/.claude/skills/stalecut/map/stalecut-map.mjs" baseline check --root "$p"
+          node "$t/.claude/skills/stalecut/map/stalecut-map.mjs" baseline check --baseline .stalecut/baseline.json --root "$p"
           l=$(mktemp -d); mkdir -p "$l/.claude/skills" "$l/elsewhere"; ln -s "$l/elsewhere" "$l/.claude/skills/stalecut"
           ! sh install.sh "$l" --force
 
@@ -72,7 +72,7 @@ jobs:
       - name: Reference map on the oldest supported Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22.13.0
+          node-version: 22.22.0
       - run: npm test --prefix map
 
       - name: Saved results still score as recorded

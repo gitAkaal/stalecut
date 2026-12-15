@@ -41,21 +41,21 @@ var require_identity = __commonJS({
     "use strict";
     var ALIAS = /* @__PURE__ */ Symbol.for("yaml.alias");
     var DOC = /* @__PURE__ */ Symbol.for("yaml.document");
-    var MAP = /* @__PURE__ */ Symbol.for("yaml.map");
+    var MAP2 = /* @__PURE__ */ Symbol.for("yaml.map");
     var PAIR = /* @__PURE__ */ Symbol.for("yaml.pair");
     var SCALAR = /* @__PURE__ */ Symbol.for("yaml.scalar");
     var SEQ = /* @__PURE__ */ Symbol.for("yaml.seq");
     var NODE_TYPE = /* @__PURE__ */ Symbol.for("yaml.node.type");
     var isAlias = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === ALIAS;
     var isDocument = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === DOC;
-    var isMap = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === MAP;
+    var isMap = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === MAP2;
     var isPair = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === PAIR;
     var isScalar = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SCALAR;
     var isSeq = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SEQ;
     function isCollection(node) {
       if (node && typeof node === "object")
         switch (node[NODE_TYPE]) {
-          case MAP:
+          case MAP2:
           case SEQ:
             return true;
         }
@@ -65,7 +65,7 @@ var require_identity = __commonJS({
       if (node && typeof node === "object")
         switch (node[NODE_TYPE]) {
           case ALIAS:
-          case MAP:
+          case MAP2:
           case SCALAR:
           case SEQ:
             return true;
@@ -75,7 +75,7 @@ var require_identity = __commonJS({
     var hasAnchor = (node) => (isScalar(node) || isCollection(node)) && !!node.anchor;
     exports2.ALIAS = ALIAS;
     exports2.DOC = DOC;
-    exports2.MAP = MAP;
+    exports2.MAP = MAP2;
     exports2.NODE_TYPE = NODE_TYPE;
     exports2.PAIR = PAIR;
     exports2.SCALAR = SCALAR;
@@ -112,17 +112,17 @@ var require_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    function visit_(key, node, visitor, path) {
-      const ctrl = callVisitor(key, node, visitor, path);
+    function visit_(key, node, visitor, path2) {
+      const ctrl = callVisitor(key, node, visitor, path2);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path, ctrl);
-        return visit_(key, ctrl, visitor, path);
+        replaceNode(key, path2, ctrl);
+        return visit_(key, ctrl, visitor, path2);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path = Object.freeze(path.concat(node));
+          path2 = Object.freeze(path2.concat(node));
           for (let i2 = 0; i2 < node.items.length; ++i2) {
-            const ci = visit_(i2, node.items[i2], visitor, path);
+            const ci = visit_(i2, node.items[i2], visitor, path2);
             if (typeof ci === "number")
               i2 = ci - 1;
             else if (ci === BREAK)
@@ -133,13 +133,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path = Object.freeze(path.concat(node));
-          const ck = visit_("key", node.key, visitor, path);
+          path2 = Object.freeze(path2.concat(node));
+          const ck = visit_("key", node.key, visitor, path2);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = visit_("value", node.value, visitor, path);
+          const cv = visit_("value", node.value, visitor, path2);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -160,17 +160,17 @@ var require_visit = __commonJS({
     visitAsync.BREAK = BREAK;
     visitAsync.SKIP = SKIP;
     visitAsync.REMOVE = REMOVE;
-    async function visitAsync_(key, node, visitor, path) {
-      const ctrl = await callVisitor(key, node, visitor, path);
+    async function visitAsync_(key, node, visitor, path2) {
+      const ctrl = await callVisitor(key, node, visitor, path2);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path, ctrl);
-        return visitAsync_(key, ctrl, visitor, path);
+        replaceNode(key, path2, ctrl);
+        return visitAsync_(key, ctrl, visitor, path2);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path = Object.freeze(path.concat(node));
+          path2 = Object.freeze(path2.concat(node));
           for (let i2 = 0; i2 < node.items.length; ++i2) {
-            const ci = await visitAsync_(i2, node.items[i2], visitor, path);
+            const ci = await visitAsync_(i2, node.items[i2], visitor, path2);
             if (typeof ci === "number")
               i2 = ci - 1;
             else if (ci === BREAK)
@@ -181,13 +181,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path = Object.freeze(path.concat(node));
-          const ck = await visitAsync_("key", node.key, visitor, path);
+          path2 = Object.freeze(path2.concat(node));
+          const ck = await visitAsync_("key", node.key, visitor, path2);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = await visitAsync_("value", node.value, visitor, path);
+          const cv = await visitAsync_("value", node.value, visitor, path2);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -214,23 +214,23 @@ var require_visit = __commonJS({
       }
       return visitor;
     }
-    function callVisitor(key, node, visitor, path) {
+    function callVisitor(key, node, visitor, path2) {
       if (typeof visitor === "function")
-        return visitor(key, node, path);
+        return visitor(key, node, path2);
       if (identity.isMap(node))
-        return visitor.Map?.(key, node, path);
+        return visitor.Map?.(key, node, path2);
       if (identity.isSeq(node))
-        return visitor.Seq?.(key, node, path);
+        return visitor.Seq?.(key, node, path2);
       if (identity.isPair(node))
-        return visitor.Pair?.(key, node, path);
+        return visitor.Pair?.(key, node, path2);
       if (identity.isScalar(node))
-        return visitor.Scalar?.(key, node, path);
+        return visitor.Scalar?.(key, node, path2);
       if (identity.isAlias(node))
-        return visitor.Alias?.(key, node, path);
+        return visitor.Alias?.(key, node, path2);
       return void 0;
     }
-    function replaceNode(key, path, node) {
-      const parent = path[path.length - 1];
+    function replaceNode(key, path2, node) {
+      const parent = path2[path2.length - 1];
       if (identity.isCollection(parent)) {
         parent.items[key] = node;
       } else if (identity.isPair(parent)) {
@@ -302,13 +302,13 @@ var require_directives = __commonJS({
        * @param onError - May be called even if the action was successful
        * @returns `true` on success
        */
-      add(line, onError) {
+      add(line2, onError) {
         if (this.atNextDocument) {
           this.yaml = { explicit: _Directives.defaultYaml.explicit, version: "1.1" };
           this.tags = Object.assign({}, _Directives.defaultTags);
           this.atNextDocument = false;
         }
-        const parts2 = line.trim().split(/[ \t]+/);
+        const parts2 = line2.trim().split(/[ \t]+/);
         const name2 = parts2.shift();
         switch (name2) {
           case "%TAG": {
@@ -471,9 +471,9 @@ var require_anchors = __commonJS({
          */
         setAnchors: () => {
           for (const source of aliasObjects) {
-            const ref = sourceObjects.get(source);
-            if (typeof ref === "object" && ref.anchor && (identity.isScalar(ref.node) || identity.isCollection(ref.node))) {
-              ref.node.anchor = ref.anchor;
+            const ref2 = sourceObjects.get(source);
+            if (typeof ref2 === "object" && ref2.anchor && (identity.isScalar(ref2.node) || identity.isCollection(ref2.node))) {
+              ref2.node.anchor = ref2.anchor;
             } else {
               const error = new Error("Failed to resolve repeated object (this should not happen)");
               error.source = source;
@@ -792,15 +792,15 @@ var require_createNode = __commonJS({
         value = value.valueOf();
       }
       const { aliasDuplicateObjects, onAnchor, onTagObj, schema, sourceObjects } = ctx;
-      let ref = void 0;
+      let ref2 = void 0;
       if (aliasDuplicateObjects && value && typeof value === "object") {
-        ref = sourceObjects.get(value);
-        if (ref) {
-          ref.anchor ?? (ref.anchor = onAnchor(value));
-          return new Alias.Alias(ref.anchor);
+        ref2 = sourceObjects.get(value);
+        if (ref2) {
+          ref2.anchor ?? (ref2.anchor = onAnchor(value));
+          return new Alias.Alias(ref2.anchor);
         } else {
-          ref = { anchor: null, node: null };
-          sourceObjects.set(value, ref);
+          ref2 = { anchor: null, node: null };
+          sourceObjects.set(value, ref2);
         }
       }
       if (tagName?.startsWith("!!"))
@@ -812,8 +812,8 @@ var require_createNode = __commonJS({
         }
         if (!value || typeof value !== "object") {
           const node2 = new Scalar.Scalar(value);
-          if (ref)
-            ref.node = node2;
+          if (ref2)
+            ref2.node = node2;
           return node2;
         }
         tagObj = value instanceof Map ? schema[identity.MAP] : Symbol.iterator in Object(value) ? schema[identity.SEQ] : schema[identity.MAP];
@@ -827,8 +827,8 @@ var require_createNode = __commonJS({
         node.tag = tagName;
       else if (!tagObj.default)
         node.tag = tagObj.tag;
-      if (ref)
-        ref.node = node;
+      if (ref2)
+        ref2.node = node;
       return node;
     }
     exports2.createNode = createNode;
@@ -842,10 +842,10 @@ var require_Collection = __commonJS({
     var createNode = require_createNode();
     var identity = require_identity();
     var Node2 = require_Node();
-    function collectionFromPath(schema, path, value) {
+    function collectionFromPath(schema, path2, value) {
       let v = value;
-      for (let i2 = path.length - 1; i2 >= 0; --i2) {
-        const k = path[i2];
+      for (let i2 = path2.length - 1; i2 >= 0; --i2) {
+        const k = path2[i2];
         if (typeof k === "number" && Number.isInteger(k) && k >= 0) {
           const a = [];
           a[k] = v;
@@ -864,7 +864,7 @@ var require_Collection = __commonJS({
         sourceObjects: /* @__PURE__ */ new Map()
       });
     }
-    var isEmptyPath = (path) => path == null || typeof path === "object" && !!path[Symbol.iterator]().next().done;
+    var isEmptyPath = (path2) => path2 == null || typeof path2 === "object" && !!path2[Symbol.iterator]().next().done;
     var Collection = class extends Node2.NodeBase {
       constructor(type, schema) {
         super(type);
@@ -894,11 +894,11 @@ var require_Collection = __commonJS({
        * be a Pair instance or a `{ key, value }` object, which may not have a key
        * that already exists in the map.
        */
-      addIn(path, value) {
-        if (isEmptyPath(path))
+      addIn(path2, value) {
+        if (isEmptyPath(path2))
           this.add(value);
         else {
-          const [key, ...rest] = path;
+          const [key, ...rest] = path2;
           const node = this.get(key, true);
           if (identity.isCollection(node))
             node.addIn(rest, value);
@@ -912,8 +912,8 @@ var require_Collection = __commonJS({
        * Removes a value from the collection.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path) {
-        const [key, ...rest] = path;
+      deleteIn(path2) {
+        const [key, ...rest] = path2;
         if (rest.length === 0)
           return this.delete(key);
         const node = this.get(key, true);
@@ -927,8 +927,8 @@ var require_Collection = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path, keepScalar) {
-        const [key, ...rest] = path;
+      getIn(path2, keepScalar) {
+        const [key, ...rest] = path2;
         const node = this.get(key, true);
         if (rest.length === 0)
           return !keepScalar && identity.isScalar(node) ? node.value : node;
@@ -946,8 +946,8 @@ var require_Collection = __commonJS({
       /**
        * Checks if the collection includes a value with the key `key`.
        */
-      hasIn(path) {
-        const [key, ...rest] = path;
+      hasIn(path2) {
+        const [key, ...rest] = path2;
         if (rest.length === 0)
           return this.has(key);
         const node = this.get(key, true);
@@ -957,8 +957,8 @@ var require_Collection = __commonJS({
        * Sets a value in this collection. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path, value) {
-        const [key, ...rest] = path;
+      setIn(path2, value) {
+        const [key, ...rest] = path2;
         if (rest.length === 0) {
           this.set(key, value);
         } else {
@@ -982,13 +982,13 @@ var require_Collection = __commonJS({
 var require_stringifyComment = __commonJS({
   "node_modules/yaml/dist/stringify/stringifyComment.js"(exports2) {
     "use strict";
-    var stringifyComment = (str) => str.replace(/^(?!$)(?: $)?/gm, "#");
+    var stringifyComment = (str2) => str2.replace(/^(?!$)(?: $)?/gm, "#");
     function indentComment(comment, indent) {
       if (/^\n+$/.test(comment))
         return comment.substring(1);
       return indent ? comment.replace(/^(?! *$)/gm, indent) : comment;
     }
-    var lineComment = (str, indent, comment) => str.endsWith("\n") ? indentComment(comment, indent) : comment.includes("\n") ? "\n" + indentComment(comment, indent) : (str.endsWith(" ") ? "" : " ") + comment;
+    var lineComment = (str2, indent, comment) => str2.endsWith("\n") ? indentComment(comment, indent) : comment.includes("\n") ? "\n" + indentComment(comment, indent) : (str2.endsWith(" ") ? "" : " ") + comment;
     exports2.indentComment = indentComment;
     exports2.lineComment = lineComment;
     exports2.stringifyComment = stringifyComment;
@@ -1142,16 +1142,16 @@ var require_stringifyString = __commonJS({
       lineWidth: ctx.options.lineWidth,
       minContentWidth: ctx.options.minContentWidth
     });
-    var containsDocumentMarker = (str) => /^(%|---|\.\.\.)/m.test(str);
-    function lineLengthOverLimit(str, lineWidth, indentLength) {
+    var containsDocumentMarker = (str2) => /^(%|---|\.\.\.)/m.test(str2);
+    function lineLengthOverLimit(str2, lineWidth, indentLength) {
       if (!lineWidth || lineWidth < 0)
         return false;
       const limit = lineWidth - indentLength;
-      const strLen = str.length;
+      const strLen = str2.length;
       if (strLen <= limit)
         return false;
       for (let i2 = 0, start2 = 0; i2 < strLen; ++i2) {
-        if (str[i2] === "\n") {
+        if (str2[i2] === "\n") {
           if (i2 - start2 > limit)
             return true;
           start2 = i2 + 1;
@@ -1168,11 +1168,11 @@ var require_stringifyString = __commonJS({
       const { implicitKey } = ctx;
       const minMultiLineLength = ctx.options.doubleQuotedMinMultiLineLength;
       const indent = ctx.indent || (containsDocumentMarker(value) ? "  " : "");
-      let str = "";
+      let str2 = "";
       let start2 = 0;
       for (let i2 = 0, ch = json[i2]; ch; ch = json[++i2]) {
         if (ch === " " && json[i2 + 1] === "\\" && json[i2 + 2] === "n") {
-          str += json.slice(start2, i2) + "\\ ";
+          str2 += json.slice(start2, i2) + "\\ ";
           i2 += 1;
           start2 = i2;
           ch = "\\";
@@ -1181,38 +1181,38 @@ var require_stringifyString = __commonJS({
           switch (json[i2 + 1]) {
             case "u":
               {
-                str += json.slice(start2, i2);
+                str2 += json.slice(start2, i2);
                 const code = json.substr(i2 + 2, 4);
                 switch (code) {
                   case "0000":
-                    str += "\\0";
+                    str2 += "\\0";
                     break;
                   case "0007":
-                    str += "\\a";
+                    str2 += "\\a";
                     break;
                   case "000b":
-                    str += "\\v";
+                    str2 += "\\v";
                     break;
                   case "001b":
-                    str += "\\e";
+                    str2 += "\\e";
                     break;
                   case "0085":
-                    str += "\\N";
+                    str2 += "\\N";
                     break;
                   case "00a0":
-                    str += "\\_";
+                    str2 += "\\_";
                     break;
                   case "2028":
-                    str += "\\L";
+                    str2 += "\\L";
                     break;
                   case "2029":
-                    str += "\\P";
+                    str2 += "\\P";
                     break;
                   default:
                     if (code.substr(0, 2) === "00")
-                      str += "\\x" + code.substr(2);
+                      str2 += "\\x" + code.substr(2);
                     else
-                      str += json.substr(i2, 6);
+                      str2 += json.substr(i2, 6);
                 }
                 i2 += 5;
                 start2 = i2 + 1;
@@ -1222,14 +1222,14 @@ var require_stringifyString = __commonJS({
               if (implicitKey || json[i2 + 2] === '"' || json.length < minMultiLineLength) {
                 i2 += 1;
               } else {
-                str += json.slice(start2, i2) + "\n\n";
+                str2 += json.slice(start2, i2) + "\n\n";
                 while (json[i2 + 2] === "\\" && json[i2 + 3] === "n" && json[i2 + 4] !== '"') {
-                  str += "\n";
+                  str2 += "\n";
                   i2 += 2;
                 }
-                str += indent;
+                str2 += indent;
                 if (json[i2 + 2] === " ")
-                  str += "\\";
+                  str2 += "\\";
                 i2 += 1;
                 start2 = i2 + 1;
               }
@@ -1238,8 +1238,8 @@ var require_stringifyString = __commonJS({
               i2 += 1;
           }
       }
-      str = start2 ? str + json.slice(start2) : json;
-      return implicitKey ? str : foldFlowLines.foldFlowLines(str, indent, foldFlowLines.FOLD_QUOTED, getFoldOptions(ctx, false));
+      str2 = start2 ? str2 + json.slice(start2) : json;
+      return implicitKey ? str2 : foldFlowLines.foldFlowLines(str2, indent, foldFlowLines.FOLD_QUOTED, getFoldOptions(ctx, false));
     }
     function singleQuotedString(value, ctx) {
       if (ctx.options.singleQuote === false || ctx.implicitKey && value.includes("\n") || /[ \t]\n|\n[ \t]/.test(value))
@@ -1367,15 +1367,15 @@ ${indent}${start2}${value}${end}`;
           return quotedString(value, ctx);
         }
       }
-      const str = value.replace(/\n+/g, `$&
+      const str2 = value.replace(/\n+/g, `$&
 ${indent}`);
       if (actualString) {
-        const test = (tag) => tag.default && tag.tag !== "tag:yaml.org,2002:str" && tag.test?.test(str);
+        const test = (tag) => tag.default && tag.tag !== "tag:yaml.org,2002:str" && tag.test?.test(str2);
         const { compat, tags } = ctx.doc.schema;
         if (tags.some(test) || compat?.some(test))
           return quotedString(value, ctx);
       }
-      return implicitKey ? str : foldFlowLines.foldFlowLines(str, indent, foldFlowLines.FOLD_FLOW, getFoldOptions(ctx, false));
+      return implicitKey ? str2 : foldFlowLines.foldFlowLines(str2, indent, foldFlowLines.FOLD_FLOW, getFoldOptions(ctx, false));
     }
     function stringifyString(item, ctx, onComment, onChompKeep) {
       const { implicitKey, inFlow } = ctx;
@@ -1423,7 +1423,7 @@ var require_stringify = __commonJS({
     var stringifyComment = require_stringifyComment();
     var stringifyString = require_stringifyString();
     function createStringifyContext(doc, options) {
-      const opt = Object.assign({
+      const opt2 = Object.assign({
         blockQuote: true,
         commentString: stringifyComment.stringifyComment,
         defaultKeyType: null,
@@ -1444,7 +1444,7 @@ var require_stringify = __commonJS({
         verifyAliasOrder: true
       }, doc.schema.toStringOptions, options);
       let inFlow;
-      switch (opt.collectionStyle) {
+      switch (opt2.collectionStyle) {
         case "block":
           inFlow = false;
           break;
@@ -1457,11 +1457,11 @@ var require_stringify = __commonJS({
       return {
         anchors: /* @__PURE__ */ new Set(),
         doc,
-        flowCollectionPadding: opt.flowCollectionPadding ? " " : "",
+        flowCollectionPadding: opt2.flowCollectionPadding ? " " : "",
         indent: "",
-        indentStep: typeof opt.indent === "number" ? " ".repeat(opt.indent) : "  ",
+        indentStep: typeof opt2.indent === "number" ? " ".repeat(opt2.indent) : "  ",
         inFlow,
-        options: opt
+        options: opt2
       };
     }
     function getTagObject(tags, item) {
@@ -1527,11 +1527,11 @@ var require_stringify = __commonJS({
       const props = stringifyProps(node, tagObj, ctx);
       if (props.length > 0)
         ctx.indentAtStart = (ctx.indentAtStart ?? 0) + props.length + 1;
-      const str = typeof tagObj.stringify === "function" ? tagObj.stringify(node, ctx, onComment, onChompKeep) : identity.isScalar(node) ? stringifyString.stringifyString(node, ctx, onComment, onChompKeep) : node.toString(ctx, onComment, onChompKeep);
+      const str2 = typeof tagObj.stringify === "function" ? tagObj.stringify(node, ctx, onComment, onChompKeep) : identity.isScalar(node) ? stringifyString.stringifyString(node, ctx, onComment, onChompKeep) : node.toString(ctx, onComment, onChompKeep);
       if (!props)
-        return str;
-      return identity.isScalar(node) || str[0] === "{" || str[0] === "[" ? `${props} ${str}` : `${props}
-${ctx.indent}${str}`;
+        return str2;
+      return identity.isScalar(node) || str2[0] === "{" || str2[0] === "[" ? `${props} ${str2}` : `${props}
+${ctx.indent}${str2}`;
     }
     exports2.createStringifyContext = createStringifyContext;
     exports2.stringify = stringify2;
@@ -1566,8 +1566,8 @@ var require_stringifyPair = __commonJS({
       });
       let keyCommentDone = false;
       let chompKeep = false;
-      let str = stringify2.stringify(key, ctx, () => keyCommentDone = true, () => chompKeep = true);
-      if (!explicitKey && !ctx.inFlow && str.length > 1024) {
+      let str2 = stringify2.stringify(key, ctx, () => keyCommentDone = true, () => chompKeep = true);
+      if (!explicitKey && !ctx.inFlow && str2.length > 1024) {
         if (simpleKeys)
           throw new Error("With simple keys, single line scalar must not span more than 1024 characters");
         explicitKey = true;
@@ -1576,27 +1576,27 @@ var require_stringifyPair = __commonJS({
         if (allNullValues || value == null) {
           if (keyCommentDone && onComment)
             onComment();
-          return str === "" ? "?" : explicitKey ? `? ${str}` : str;
+          return str2 === "" ? "?" : explicitKey ? `? ${str2}` : str2;
         }
       } else if (allNullValues && !simpleKeys || value == null && explicitKey) {
-        str = `? ${str}`;
+        str2 = `? ${str2}`;
         if (keyComment && !keyCommentDone) {
-          str += stringifyComment.lineComment(str, ctx.indent, commentString(keyComment));
+          str2 += stringifyComment.lineComment(str2, ctx.indent, commentString(keyComment));
         } else if (chompKeep && onChompKeep)
           onChompKeep();
-        return str;
+        return str2;
       }
       if (keyCommentDone)
         keyComment = null;
       if (explicitKey) {
         if (keyComment)
-          str += stringifyComment.lineComment(str, ctx.indent, commentString(keyComment));
-        str = `? ${str}
+          str2 += stringifyComment.lineComment(str2, ctx.indent, commentString(keyComment));
+        str2 = `? ${str2}
 ${indent}:`;
       } else {
-        str = `${str}:`;
+        str2 = `${str2}:`;
         if (keyComment)
-          str += stringifyComment.lineComment(str, ctx.indent, commentString(keyComment));
+          str2 += stringifyComment.lineComment(str2, ctx.indent, commentString(keyComment));
       }
       let vsb, vcb, valueComment;
       if (identity.isNode(value)) {
@@ -1612,7 +1612,7 @@ ${indent}:`;
       }
       ctx.implicitKey = false;
       if (!explicitKey && !keyComment && identity.isScalar(value))
-        ctx.indentAtStart = str.length + 1;
+        ctx.indentAtStart = str2.length + 1;
       chompKeep = false;
       if (!indentSeq && indentStep.length >= 2 && !ctx.inFlow && !explicitKey && identity.isSeq(value) && !value.flow && !value.tag && !value.anchor) {
         ctx.indent = ctx.indent.substring(2);
@@ -1656,16 +1656,16 @@ ${ctx.indent}`;
       } else if (valueStr === "" || valueStr[0] === "\n") {
         ws = "";
       }
-      str += ws + valueStr;
+      str2 += ws + valueStr;
       if (ctx.inFlow) {
         if (valueCommentDone && onComment)
           onComment();
       } else if (valueComment && !valueCommentDone) {
-        str += stringifyComment.lineComment(str, ctx.indent, commentString(valueComment));
+        str2 += stringifyComment.lineComment(str2, ctx.indent, commentString(valueComment));
       } else if (chompKeep && onChompKeep) {
         onChompKeep();
       }
-      return str;
+      return str2;
     }
     exports2.stringifyPair = stringifyPair;
   }
@@ -1892,31 +1892,31 @@ var require_stringifyCollection = __commonJS({
           }
         }
         chompKeep = false;
-        let str2 = stringify2.stringify(item, itemCtx, () => comment2 = null, () => chompKeep = true);
+        let str3 = stringify2.stringify(item, itemCtx, () => comment2 = null, () => chompKeep = true);
         if (comment2)
-          str2 += stringifyComment.lineComment(str2, itemIndent, commentString(comment2));
+          str3 += stringifyComment.lineComment(str3, itemIndent, commentString(comment2));
         if (chompKeep && comment2)
           chompKeep = false;
-        lines2.push(blockItemPrefix + str2);
+        lines2.push(blockItemPrefix + str3);
       }
-      let str;
+      let str2;
       if (lines2.length === 0) {
-        str = flowChars.start + flowChars.end;
+        str2 = flowChars.start + flowChars.end;
       } else {
-        str = lines2[0];
+        str2 = lines2[0];
         for (let i2 = 1; i2 < lines2.length; ++i2) {
-          const line = lines2[i2];
-          str += line ? `
-${indent}${line}` : "\n";
+          const line2 = lines2[i2];
+          str2 += line2 ? `
+${indent}${line2}` : "\n";
         }
       }
       if (comment) {
-        str += "\n" + stringifyComment.indentComment(commentString(comment), indent);
+        str2 += "\n" + stringifyComment.indentComment(commentString(comment), indent);
         if (onComment)
           onComment();
       } else if (chompKeep && onChompKeep)
         onChompKeep();
-      return str;
+      return str2;
     }
     function stringifyFlowCollection({ items }, ctx, { flowChars, itemIndent }) {
       const { indent, indentStep, flowCollectionPadding: fcPadding, options: { commentString } } = ctx;
@@ -1959,21 +1959,21 @@ ${indent}${line}` : "\n";
         }
         if (comment)
           reqNewline = true;
-        let str = stringify2.stringify(item, itemCtx, () => comment = null);
-        reqNewline || (reqNewline = lines2.length > linesAtValue || str.includes("\n"));
+        let str2 = stringify2.stringify(item, itemCtx, () => comment = null);
+        reqNewline || (reqNewline = lines2.length > linesAtValue || str2.includes("\n"));
         if (i2 < items.length - 1) {
-          str += ",";
+          str2 += ",";
         } else if (ctx.options.trailingComma) {
           if (ctx.options.lineWidth > 0) {
-            reqNewline || (reqNewline = lines2.reduce((sum, line) => sum + line.length + 2, 2) + (str.length + 2) > ctx.options.lineWidth);
+            reqNewline || (reqNewline = lines2.reduce((sum, line2) => sum + line2.length + 2, 2) + (str2.length + 2) > ctx.options.lineWidth);
           }
           if (reqNewline) {
-            str += ",";
+            str2 += ",";
           }
         }
         if (comment)
-          str += stringifyComment.lineComment(str, itemIndent, commentString(comment));
-        lines2.push(str);
+          str2 += stringifyComment.lineComment(str2, itemIndent, commentString(comment));
+        lines2.push(str2);
         linesAtValue = lines2.length;
       }
       const { start: start2, end } = flowChars;
@@ -1981,15 +1981,15 @@ ${indent}${line}` : "\n";
         return start2 + end;
       } else {
         if (!reqNewline) {
-          const len = lines2.reduce((sum, line) => sum + line.length + 2, 2);
+          const len = lines2.reduce((sum, line2) => sum + line2.length + 2, 2);
           reqNewline = ctx.options.lineWidth > 0 && len > ctx.options.lineWidth;
         }
         if (reqNewline) {
-          let str = start2;
-          for (const line of lines2)
-            str += line ? `
-${indentStep}${indent}${line}` : "\n";
-          return `${str}
+          let str2 = start2;
+          for (const line2 of lines2)
+            str2 += line2 ? `
+${indentStep}${indent}${line2}` : "\n";
+          return `${str2}
 ${indent}${end}`;
         } else {
           return `${start2}${fcPadding}${lines2.join(" ")}${fcPadding}${end}`;
@@ -2321,7 +2321,7 @@ var require_string = __commonJS({
       identify: (value) => typeof value === "string",
       default: true,
       tag: "tag:yaml.org,2002:str",
-      resolve: (str) => str,
+      resolve: (str2) => str2,
       stringify(item, ctx, onComment, onChompKeep) {
         ctx = Object.assign({ actualString: true }, ctx);
         return stringifyString.stringifyString(item, ctx, onComment, onChompKeep);
@@ -2359,7 +2359,7 @@ var require_bool = __commonJS({
       default: true,
       tag: "tag:yaml.org,2002:bool",
       test: /^(?:[Tt]rue|TRUE|[Ff]alse|FALSE)$/,
-      resolve: (str) => new Scalar.Scalar(str[0] === "t" || str[0] === "T"),
+      resolve: (str2) => new Scalar.Scalar(str2[0] === "t" || str2[0] === "T"),
       stringify({ source, value }, ctx) {
         if (source && boolTag.test.test(source)) {
           const sv = source[0] === "t" || source[0] === "T";
@@ -2411,7 +2411,7 @@ var require_float = __commonJS({
       default: true,
       tag: "tag:yaml.org,2002:float",
       test: /^(?:[-+]?\.(?:inf|Inf|INF)|\.nan|\.NaN|\.NAN)$/,
-      resolve: (str) => str.slice(-3).toLowerCase() === "nan" ? NaN : str[0] === "-" ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY,
+      resolve: (str2) => str2.slice(-3).toLowerCase() === "nan" ? NaN : str2[0] === "-" ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY,
       stringify: stringifyNumber.stringifyNumber
     };
     var floatExp = {
@@ -2420,7 +2420,7 @@ var require_float = __commonJS({
       tag: "tag:yaml.org,2002:float",
       format: "EXP",
       test: /^[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)[eE][-+]?[0-9]+$/,
-      resolve: (str) => parseFloat(str),
+      resolve: (str2) => parseFloat(str2),
       stringify(node) {
         const num = Number(node.value);
         return isFinite(num) ? num.toExponential() : stringifyNumber.stringifyNumber(node);
@@ -2431,11 +2431,11 @@ var require_float = __commonJS({
       default: true,
       tag: "tag:yaml.org,2002:float",
       test: /^[-+]?(?:\.[0-9]+|[0-9]+\.[0-9]*)$/,
-      resolve(str) {
-        const node = new Scalar.Scalar(parseFloat(str));
-        const dot = str.indexOf(".");
-        if (dot !== -1 && str[str.length - 1] === "0")
-          node.minFractionDigits = str.length - dot - 1;
+      resolve(str2) {
+        const node = new Scalar.Scalar(parseFloat(str2));
+        const dot = str2.indexOf(".");
+        if (dot !== -1 && str2[str2.length - 1] === "0")
+          node.minFractionDigits = str2.length - dot - 1;
         return node;
       },
       stringify: stringifyNumber.stringifyNumber
@@ -2452,7 +2452,7 @@ var require_int = __commonJS({
     "use strict";
     var stringifyNumber = require_stringifyNumber();
     var intIdentify = (value) => typeof value === "bigint" || Number.isInteger(value);
-    var intResolve = (str, offset, radix, { intAsBigInt }) => intAsBigInt ? BigInt(str) : parseInt(str.substring(offset), radix);
+    var intResolve = (str2, offset, radix, { intAsBigInt }) => intAsBigInt ? BigInt(str2) : parseInt(str2.substring(offset), radix);
     function intStringify(node, radix, prefix) {
       const { value } = node;
       if (intIdentify(value) && value >= 0)
@@ -2465,15 +2465,15 @@ var require_int = __commonJS({
       tag: "tag:yaml.org,2002:int",
       format: "OCT",
       test: /^0o[0-7]+$/,
-      resolve: (str, _onError, opt) => intResolve(str, 2, 8, opt),
+      resolve: (str2, _onError, opt2) => intResolve(str2, 2, 8, opt2),
       stringify: (node) => intStringify(node, 8, "0o")
     };
-    var int = {
+    var int2 = {
       identify: intIdentify,
       default: true,
       tag: "tag:yaml.org,2002:int",
       test: /^[-+]?[0-9]+$/,
-      resolve: (str, _onError, opt) => intResolve(str, 0, 10, opt),
+      resolve: (str2, _onError, opt2) => intResolve(str2, 0, 10, opt2),
       stringify: stringifyNumber.stringifyNumber
     };
     var intHex = {
@@ -2482,10 +2482,10 @@ var require_int = __commonJS({
       tag: "tag:yaml.org,2002:int",
       format: "HEX",
       test: /^0x[0-9a-fA-F]+$/,
-      resolve: (str, _onError, opt) => intResolve(str, 2, 16, opt),
+      resolve: (str2, _onError, opt2) => intResolve(str2, 2, 16, opt2),
       stringify: (node) => intStringify(node, 16, "0x")
     };
-    exports2.int = int;
+    exports2.int = int2;
     exports2.intHex = intHex;
     exports2.intOct = intOct;
   }
@@ -2501,16 +2501,16 @@ var require_schema = __commonJS({
     var string = require_string();
     var bool = require_bool();
     var float = require_float();
-    var int = require_int();
+    var int2 = require_int();
     var schema = [
       map.map,
       seq.seq,
       string.string,
       _null.nullTag,
       bool.boolTag,
-      int.intOct,
-      int.int,
-      int.intHex,
+      int2.intOct,
+      int2.int,
+      int2.intHex,
       float.floatNaN,
       float.floatExp,
       float.float
@@ -2535,7 +2535,7 @@ var require_schema2 = __commonJS({
         identify: (value) => typeof value === "string",
         default: true,
         tag: "tag:yaml.org,2002:str",
-        resolve: (str) => str,
+        resolve: (str2) => str2,
         stringify: stringifyJSON
       },
       {
@@ -2552,7 +2552,7 @@ var require_schema2 = __commonJS({
         default: true,
         tag: "tag:yaml.org,2002:bool",
         test: /^true$|^false$/,
-        resolve: (str) => str === "true",
+        resolve: (str2) => str2 === "true",
         stringify: stringifyJSON
       },
       {
@@ -2560,7 +2560,7 @@ var require_schema2 = __commonJS({
         default: true,
         tag: "tag:yaml.org,2002:int",
         test: /^-?(?:0|[1-9][0-9]*)$/,
-        resolve: (str, _onError, { intAsBigInt }) => intAsBigInt ? BigInt(str) : parseInt(str, 10),
+        resolve: (str2, _onError, { intAsBigInt }) => intAsBigInt ? BigInt(str2) : parseInt(str2, 10),
         stringify: ({ value }) => intIdentify(value) ? value.toString() : JSON.stringify(value)
       },
       {
@@ -2568,7 +2568,7 @@ var require_schema2 = __commonJS({
         default: true,
         tag: "tag:yaml.org,2002:float",
         test: /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]*)?(?:[eE][-+]?[0-9]+)?$/,
-        resolve: (str) => parseFloat(str),
+        resolve: (str2) => parseFloat(str2),
         stringify: stringifyJSON
       }
     ];
@@ -2576,9 +2576,9 @@ var require_schema2 = __commonJS({
       default: true,
       tag: "",
       test: /^/,
-      resolve(str, onError) {
-        onError(`Unresolved plain scalar ${JSON.stringify(str)}`);
-        return str;
+      resolve(str2, onError) {
+        onError(`Unresolved plain scalar ${JSON.stringify(str2)}`);
+        return str2;
       }
     };
     var schema = [map.map, seq.seq].concat(jsonScalars, jsonError);
@@ -2610,10 +2610,10 @@ var require_binary = __commonJS({
         if (typeof node_buffer.Buffer === "function") {
           return node_buffer.Buffer.from(src, "base64");
         } else if (typeof atob === "function") {
-          const str = atob(src.replace(/[\n\r]/g, ""));
-          const buffer = new Uint8Array(str.length);
-          for (let i2 = 0; i2 < str.length; ++i2)
-            buffer[i2] = str.charCodeAt(i2);
+          const str2 = atob(src.replace(/[\n\r]/g, ""));
+          const buffer = new Uint8Array(str2.length);
+          for (let i2 = 0; i2 < str2.length; ++i2)
+            buffer[i2] = str2.charCodeAt(i2);
           return buffer;
         } else {
           onError("This environment does not support reading binary tags; either Buffer or atob is required");
@@ -2624,28 +2624,28 @@ var require_binary = __commonJS({
         if (!value)
           return "";
         const buf = value;
-        let str;
+        let str2;
         if (typeof node_buffer.Buffer === "function") {
-          str = buf instanceof node_buffer.Buffer ? buf.toString("base64") : node_buffer.Buffer.from(buf.buffer).toString("base64");
+          str2 = buf instanceof node_buffer.Buffer ? buf.toString("base64") : node_buffer.Buffer.from(buf.buffer).toString("base64");
         } else if (typeof btoa === "function") {
           let s = "";
           for (let i2 = 0; i2 < buf.length; ++i2)
             s += String.fromCharCode(buf[i2]);
-          str = btoa(s);
+          str2 = btoa(s);
         } else {
           throw new Error("This environment does not support writing binary tags; either Buffer or btoa is required");
         }
         type ?? (type = Scalar.Scalar.BLOCK_LITERAL);
         if (type !== Scalar.Scalar.QUOTE_DOUBLE) {
           const lineWidth = Math.max(ctx.options.lineWidth - ctx.indent.length, ctx.options.minContentWidth);
-          const n = Math.ceil(str.length / lineWidth);
+          const n = Math.ceil(str2.length / lineWidth);
           const lines2 = new Array(n);
           for (let i2 = 0, o = 0; i2 < n; ++i2, o += lineWidth) {
-            lines2[i2] = str.substr(o, lineWidth);
+            lines2[i2] = str2.substr(o, lineWidth);
           }
-          str = lines2.join(type === Scalar.Scalar.BLOCK_LITERAL ? "\n" : " ");
+          str2 = lines2.join(type === Scalar.Scalar.BLOCK_LITERAL ? "\n" : " ");
         }
-        return stringifyString.stringifyString({ comment, type, value: str }, ctx, onComment, onChompKeep);
+        return stringifyString.stringifyString({ comment, type, value: str2 }, ctx, onComment, onChompKeep);
       }
     };
     exports2.binary = binary2;
@@ -2851,7 +2851,7 @@ var require_float2 = __commonJS({
       default: true,
       tag: "tag:yaml.org,2002:float",
       test: /^(?:[-+]?\.(?:inf|Inf|INF)|\.nan|\.NaN|\.NAN)$/,
-      resolve: (str) => str.slice(-3).toLowerCase() === "nan" ? NaN : str[0] === "-" ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY,
+      resolve: (str2) => str2.slice(-3).toLowerCase() === "nan" ? NaN : str2[0] === "-" ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY,
       stringify: stringifyNumber.stringifyNumber
     };
     var floatExp = {
@@ -2860,7 +2860,7 @@ var require_float2 = __commonJS({
       tag: "tag:yaml.org,2002:float",
       format: "EXP",
       test: /^[-+]?(?:[0-9][0-9_]*)?(?:\.[0-9_]*)?[eE][-+]?[0-9]+$/,
-      resolve: (str) => parseFloat(str.replace(/_/g, "")),
+      resolve: (str2) => parseFloat(str2.replace(/_/g, "")),
       stringify(node) {
         const num = Number(node.value);
         return isFinite(num) ? num.toExponential() : stringifyNumber.stringifyNumber(node);
@@ -2871,11 +2871,11 @@ var require_float2 = __commonJS({
       default: true,
       tag: "tag:yaml.org,2002:float",
       test: /^[-+]?(?:[0-9][0-9_]*)?\.[0-9_]*$/,
-      resolve(str) {
-        const node = new Scalar.Scalar(parseFloat(str.replace(/_/g, "")));
-        const dot = str.indexOf(".");
+      resolve(str2) {
+        const node = new Scalar.Scalar(parseFloat(str2.replace(/_/g, "")));
+        const dot = str2.indexOf(".");
         if (dot !== -1) {
-          const f = str.substring(dot + 1).replace(/_/g, "");
+          const f = str2.substring(dot + 1).replace(/_/g, "");
           if (f[f.length - 1] === "0")
             node.minFractionDigits = f.length;
         }
@@ -2895,34 +2895,34 @@ var require_int2 = __commonJS({
     "use strict";
     var stringifyNumber = require_stringifyNumber();
     var intIdentify = (value) => typeof value === "bigint" || Number.isInteger(value);
-    function intResolve(str, offset, radix, { intAsBigInt }) {
-      const sign = str[0];
+    function intResolve(str2, offset, radix, { intAsBigInt }) {
+      const sign = str2[0];
       if (sign === "-" || sign === "+")
         offset += 1;
-      str = str.substring(offset).replace(/_/g, "");
+      str2 = str2.substring(offset).replace(/_/g, "");
       if (intAsBigInt) {
         switch (radix) {
           case 2:
-            str = `0b${str}`;
+            str2 = `0b${str2}`;
             break;
           case 8:
-            str = `0o${str}`;
+            str2 = `0o${str2}`;
             break;
           case 16:
-            str = `0x${str}`;
+            str2 = `0x${str2}`;
             break;
         }
-        const n2 = BigInt(str);
+        const n2 = BigInt(str2);
         return sign === "-" ? BigInt(-1) * n2 : n2;
       }
-      const n = parseInt(str, radix);
+      const n = parseInt(str2, radix);
       return sign === "-" ? -1 * n : n;
     }
     function intStringify(node, radix, prefix) {
       const { value } = node;
       if (intIdentify(value)) {
-        const str = value.toString(radix);
-        return value < 0 ? "-" + prefix + str.substr(1) : prefix + str;
+        const str2 = value.toString(radix);
+        return value < 0 ? "-" + prefix + str2.substr(1) : prefix + str2;
       }
       return stringifyNumber.stringifyNumber(node);
     }
@@ -2932,7 +2932,7 @@ var require_int2 = __commonJS({
       tag: "tag:yaml.org,2002:int",
       format: "BIN",
       test: /^[-+]?0b[0-1_]+$/,
-      resolve: (str, _onError, opt) => intResolve(str, 2, 2, opt),
+      resolve: (str2, _onError, opt2) => intResolve(str2, 2, 2, opt2),
       stringify: (node) => intStringify(node, 2, "0b")
     };
     var intOct = {
@@ -2941,15 +2941,15 @@ var require_int2 = __commonJS({
       tag: "tag:yaml.org,2002:int",
       format: "OCT",
       test: /^[-+]?0[0-7_]+$/,
-      resolve: (str, _onError, opt) => intResolve(str, 1, 8, opt),
+      resolve: (str2, _onError, opt2) => intResolve(str2, 1, 8, opt2),
       stringify: (node) => intStringify(node, 8, "0")
     };
-    var int = {
+    var int2 = {
       identify: intIdentify,
       default: true,
       tag: "tag:yaml.org,2002:int",
       test: /^[-+]?[0-9][0-9_]*$/,
-      resolve: (str, _onError, opt) => intResolve(str, 0, 10, opt),
+      resolve: (str2, _onError, opt2) => intResolve(str2, 0, 10, opt2),
       stringify: stringifyNumber.stringifyNumber
     };
     var intHex = {
@@ -2958,10 +2958,10 @@ var require_int2 = __commonJS({
       tag: "tag:yaml.org,2002:int",
       format: "HEX",
       test: /^[-+]?0x[0-9a-fA-F_]+$/,
-      resolve: (str, _onError, opt) => intResolve(str, 2, 16, opt),
+      resolve: (str2, _onError, opt2) => intResolve(str2, 2, 16, opt2),
       stringify: (node) => intStringify(node, 16, "0x")
     };
-    exports2.int = int;
+    exports2.int = int2;
     exports2.intBin = intBin;
     exports2.intHex = intHex;
     exports2.intOct = intOct;
@@ -3062,9 +3062,9 @@ var require_timestamp = __commonJS({
   "node_modules/yaml/dist/schema/yaml-1.1/timestamp.js"(exports2) {
     "use strict";
     var stringifyNumber = require_stringifyNumber();
-    function parseSexagesimal(str, asBigInt) {
-      const sign = str[0];
-      const parts2 = sign === "-" || sign === "+" ? str.substring(1) : str;
+    function parseSexagesimal(str2, asBigInt) {
+      const sign = str2[0];
+      const parts2 = sign === "-" || sign === "+" ? str2.substring(1) : str2;
       const num = (n) => asBigInt ? BigInt(n) : Number(n);
       const res = parts2.replace(/_/g, "").split(":").reduce((res2, p) => res2 * num(60) + num(p), num(0));
       return sign === "-" ? num(-1) * res : res;
@@ -3101,7 +3101,7 @@ var require_timestamp = __commonJS({
       tag: "tag:yaml.org,2002:int",
       format: "TIME",
       test: /^[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+$/,
-      resolve: (str, _onError, { intAsBigInt }) => parseSexagesimal(str, intAsBigInt),
+      resolve: (str2, _onError, { intAsBigInt }) => parseSexagesimal(str2, intAsBigInt),
       stringify: stringifySexagesimal
     };
     var floatTime = {
@@ -3110,7 +3110,7 @@ var require_timestamp = __commonJS({
       tag: "tag:yaml.org,2002:float",
       format: "TIME",
       test: /^[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+\.[0-9_]*$/,
-      resolve: (str) => parseSexagesimal(str, false),
+      resolve: (str2) => parseSexagesimal(str2, false),
       stringify: stringifySexagesimal
     };
     var timestamp = {
@@ -3121,8 +3121,8 @@ var require_timestamp = __commonJS({
       // may be omitted altogether, resulting in a date format. In such a case, the time part is
       // assumed to be 00:00:00Z (start of day, UTC).
       test: RegExp("^([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})(?:(?:t|T|[ \\t]+)([0-9]{1,2}):([0-9]{1,2}):([0-9]{1,2}(\\.[0-9]+)?)(?:[ \\t]*(Z|[-+][012]?[0-9](?::[0-9]{2})?))?)?$"),
-      resolve(str) {
-        const match = str.match(timestamp.test);
+      resolve(str2) {
+        const match = str2.match(timestamp.test);
         if (!match)
           throw new Error("!!timestamp expects a date, starting with yyyy-mm-dd");
         const [, year, month, day, hour, minute, second] = match.map(Number);
@@ -3156,7 +3156,7 @@ var require_schema3 = __commonJS({
     var binary2 = require_binary();
     var bool = require_bool2();
     var float = require_float2();
-    var int = require_int2();
+    var int2 = require_int2();
     var merge = require_merge();
     var omap = require_omap();
     var pairs = require_pairs();
@@ -3169,10 +3169,10 @@ var require_schema3 = __commonJS({
       _null.nullTag,
       bool.trueTag,
       bool.falseTag,
-      int.intBin,
-      int.intOct,
-      int.int,
-      int.intHex,
+      int2.intBin,
+      int2.intOct,
+      int2.int,
+      int2.intHex,
       float.floatNaN,
       float.floatExp,
       float.float,
@@ -3199,7 +3199,7 @@ var require_tags = __commonJS({
     var string = require_string();
     var bool = require_bool();
     var float = require_float();
-    var int = require_int();
+    var int2 = require_int();
     var schema = require_schema();
     var schema$1 = require_schema2();
     var binary2 = require_binary();
@@ -3223,9 +3223,9 @@ var require_tags = __commonJS({
       floatExp: float.floatExp,
       floatNaN: float.floatNaN,
       floatTime: timestamp.floatTime,
-      int: int.int,
-      intHex: int.intHex,
-      intOct: int.intOct,
+      int: int2.int,
+      intHex: int2.intHex,
+      intOct: int2.intOct,
       intTime: timestamp.intTime,
       map: map.map,
       merge: merge.merge,
@@ -3424,7 +3424,7 @@ var require_Document = __commonJS({
           options = replacer;
           replacer = void 0;
         }
-        const opt = Object.assign({
+        const opt2 = Object.assign({
           intAsBigInt: false,
           keepSourceTokens: false,
           logLevel: "warn",
@@ -3434,8 +3434,8 @@ var require_Document = __commonJS({
           uniqueKeys: true,
           version: "1.2"
         }, options);
-        this.options = opt;
-        let { version } = opt;
+        this.options = opt2;
+        let { version } = opt2;
         if (options?._directives) {
           this.directives = options._directives.atDocument();
           if (this.directives.yaml.explicit)
@@ -3473,9 +3473,9 @@ var require_Document = __commonJS({
           this.contents.add(value);
       }
       /** Adds a value to the document. */
-      addIn(path, value) {
+      addIn(path2, value) {
         if (assertCollection(this.contents))
-          this.contents.addIn(path, value);
+          this.contents.addIn(path2, value);
       }
       /**
        * Create a new `Alias` node, ensuring that the target `node` has the required anchor.
@@ -3550,14 +3550,14 @@ var require_Document = __commonJS({
        * Removes a value from the document.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path) {
-        if (Collection.isEmptyPath(path)) {
+      deleteIn(path2) {
+        if (Collection.isEmptyPath(path2)) {
           if (this.contents == null)
             return false;
           this.contents = null;
           return true;
         }
-        return assertCollection(this.contents) ? this.contents.deleteIn(path) : false;
+        return assertCollection(this.contents) ? this.contents.deleteIn(path2) : false;
       }
       /**
        * Returns item at `key`, or `undefined` if not found. By default unwraps
@@ -3572,10 +3572,10 @@ var require_Document = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path, keepScalar) {
-        if (Collection.isEmptyPath(path))
+      getIn(path2, keepScalar) {
+        if (Collection.isEmptyPath(path2))
           return !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents;
-        return identity.isCollection(this.contents) ? this.contents.getIn(path, keepScalar) : void 0;
+        return identity.isCollection(this.contents) ? this.contents.getIn(path2, keepScalar) : void 0;
       }
       /**
        * Checks if the document includes a value with the key `key`.
@@ -3586,10 +3586,10 @@ var require_Document = __commonJS({
       /**
        * Checks if the document includes a value at `path`.
        */
-      hasIn(path) {
-        if (Collection.isEmptyPath(path))
+      hasIn(path2) {
+        if (Collection.isEmptyPath(path2))
           return this.contents !== void 0;
-        return identity.isCollection(this.contents) ? this.contents.hasIn(path) : false;
+        return identity.isCollection(this.contents) ? this.contents.hasIn(path2) : false;
       }
       /**
        * Sets a value in this document. For `!!set`, `value` needs to be a
@@ -3606,13 +3606,13 @@ var require_Document = __commonJS({
        * Sets a value in this document. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path, value) {
-        if (Collection.isEmptyPath(path)) {
+      setIn(path2, value) {
+        if (Collection.isEmptyPath(path2)) {
           this.contents = value;
         } else if (this.contents == null) {
-          this.contents = Collection.collectionFromPath(this.schema, Array.from(path), value);
+          this.contents = Collection.collectionFromPath(this.schema, Array.from(path2), value);
         } else if (assertCollection(this.contents)) {
-          this.contents.setIn(path, value);
+          this.contents.setIn(path2, value);
         }
       }
       /**
@@ -3625,14 +3625,14 @@ var require_Document = __commonJS({
       setSchema(version, options = {}) {
         if (typeof version === "number")
           version = String(version);
-        let opt;
+        let opt2;
         switch (version) {
           case "1.1":
             if (this.directives)
               this.directives.yaml.version = "1.1";
             else
               this.directives = new directives.Directives({ version: "1.1" });
-            opt = { resolveKnownTags: false, schema: "yaml-1.1" };
+            opt2 = { resolveKnownTags: false, schema: "yaml-1.1" };
             break;
           case "1.2":
           case "next":
@@ -3640,12 +3640,12 @@ var require_Document = __commonJS({
               this.directives.yaml.version = version;
             else
               this.directives = new directives.Directives({ version });
-            opt = { resolveKnownTags: true, schema: "core" };
+            opt2 = { resolveKnownTags: true, schema: "core" };
             break;
           case null:
             if (this.directives)
               delete this.directives;
-            opt = null;
+            opt2 = null;
             break;
           default: {
             const sv = JSON.stringify(version);
@@ -3654,8 +3654,8 @@ var require_Document = __commonJS({
         }
         if (options.schema instanceof Object)
           this.schema = options.schema;
-        else if (opt)
-          this.schema = new Schema.Schema(Object.assign(opt, options));
+        else if (opt2)
+          this.schema = new Schema.Schema(Object.assign(opt2, options));
         else
           throw new Error(`With a null YAML version, the { schema: Schema } option is required`);
       }
@@ -3731,10 +3731,10 @@ var require_errors = __commonJS({
       if (error.pos[0] === -1)
         return;
       error.linePos = error.pos.map((pos) => lc.linePos(pos));
-      const { line, col } = error.linePos[0];
-      error.message += ` at line ${line}, column ${col}`;
+      const { line: line2, col } = error.linePos[0];
+      error.message += ` at line ${line2}, column ${col}`;
       let ci = col - 1;
-      let lineStr = src.substring(lc.lineStarts[line - 1], lc.lineStarts[line]).replace(/[\n\r]+$/, "");
+      let lineStr = src.substring(lc.lineStarts[line2 - 1], lc.lineStarts[line2]).replace(/[\n\r]+$/, "");
       if (ci >= 60 && lineStr.length > 80) {
         const trimStart = Math.min(ci - 39, lineStr.length - 79);
         lineStr = "\u2026" + lineStr.substring(trimStart);
@@ -3742,8 +3742,8 @@ var require_errors = __commonJS({
       }
       if (lineStr.length > 80)
         lineStr = lineStr.substring(0, 79) + "\u2026";
-      if (line > 1 && /^ *$/.test(lineStr.substring(0, ci))) {
-        let prev = src.substring(lc.lineStarts[line - 2], lc.lineStarts[line - 1]);
+      if (line2 > 1 && /^ *$/.test(lineStr.substring(0, ci))) {
+        let prev = src.substring(lc.lineStarts[line2 - 2], lc.lineStarts[line2 - 1]);
         if (prev.length > 80)
           prev = prev.substring(0, 79) + "\u2026\n";
         lineStr = prev + lineStr;
@@ -3751,7 +3751,7 @@ var require_errors = __commonJS({
       if (/[^ ]/.test(lineStr)) {
         let count = 1;
         const end = error.linePos[1];
-        if (end?.line === line && end.col > col) {
+        if (end?.line === line2 && end.col > col) {
           count = Math.max(1, Math.min(end.col - col, 80 - ci));
         }
         const pointer = " ".repeat(ci) + "^".repeat(count);
@@ -4700,8 +4700,8 @@ var require_resolve_flow_scalar = __commonJS({
       return unfoldLines(source.slice(1, -1)).replace(/''/g, "'");
     }
     function unfoldLines(source) {
-      const line = /(.*?)\r?\n/sy;
-      let match = line.exec(source);
+      const line2 = /(.*?)\r?\n/sy;
+      let match = line2.exec(source);
       if (!match)
         return source;
       let trimEnd, trimBoth;
@@ -4714,8 +4714,8 @@ var require_resolve_flow_scalar = __commonJS({
       }
       let res = match[1].replace(trimEnd, "");
       let sep2 = " ";
-      let pos = line.lastIndex;
-      while (match = line.exec(source)) {
+      let pos = line2.lastIndex;
+      while (match = line2.exec(source)) {
         const lm = match[1].replace(trimBoth, "");
         if (lm === "") {
           if (sep2 === "\n")
@@ -4726,7 +4726,7 @@ var require_resolve_flow_scalar = __commonJS({
           res += sep2 + lm;
           sep2 = " ";
         }
-        pos = line.lastIndex;
+        pos = line2.lastIndex;
       }
       const last2 = /[ \t]*(.*)/sy;
       last2.lastIndex = pos;
@@ -5573,9 +5573,9 @@ var require_cst_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    visit.itemAtPath = (cst, path) => {
+    visit.itemAtPath = (cst, path2) => {
       let item = cst;
-      for (const [field, index] of path) {
+      for (const [field, index] of path2) {
         const tok = item?.[field];
         if (tok && "items" in tok) {
           item = tok.items[index];
@@ -5584,23 +5584,23 @@ var require_cst_visit = __commonJS({
       }
       return item;
     };
-    visit.parentCollection = (cst, path) => {
-      const parent = visit.itemAtPath(cst, path.slice(0, -1));
-      const field = path[path.length - 1][0];
+    visit.parentCollection = (cst, path2) => {
+      const parent = visit.itemAtPath(cst, path2.slice(0, -1));
+      const field = path2[path2.length - 1][0];
       const coll = parent?.[field];
       if (coll && "items" in coll)
         return coll;
       throw new Error("Parent collection not found");
     };
-    function _visit(path, item, visitor) {
-      let ctrl = visitor(item, path);
+    function _visit(path2, item, visitor) {
+      let ctrl = visitor(item, path2);
       if (typeof ctrl === "symbol")
         return ctrl;
       for (const field of ["key", "value"]) {
         const token = item[field];
         if (token && "items" in token) {
           for (let i2 = 0; i2 < token.items.length; ++i2) {
-            const ci = _visit(Object.freeze(path.concat([[field, i2]])), token.items[i2], visitor);
+            const ci = _visit(Object.freeze(path2.concat([[field, i2]])), token.items[i2], visitor);
             if (typeof ci === "number")
               i2 = ci - 1;
             else if (ci === BREAK)
@@ -5611,10 +5611,10 @@ var require_cst_visit = __commonJS({
             }
           }
           if (typeof ctrl === "function" && field === "key")
-            ctrl = ctrl(item, path);
+            ctrl = ctrl(item, path2);
         }
       }
-      return typeof ctrl === "function" ? ctrl(item, path) : ctrl;
+      return typeof ctrl === "function" ? ctrl(item, path2) : ctrl;
     }
     exports2.visit = visit;
   }
@@ -5856,40 +5856,40 @@ var require_lexer = __commonJS({
         }
       }
       *parseStream() {
-        let line = this.getLine();
-        if (line === null)
+        let line2 = this.getLine();
+        if (line2 === null)
           return this.setNext("stream");
-        if (line[0] === cst.BOM) {
+        if (line2[0] === cst.BOM) {
           yield* this.pushCount(1);
-          line = line.substring(1);
+          line2 = line2.substring(1);
         }
-        if (line[0] === "%") {
-          let dirEnd = line.length;
-          let cs = line.indexOf("#");
+        if (line2[0] === "%") {
+          let dirEnd = line2.length;
+          let cs = line2.indexOf("#");
           while (cs !== -1) {
-            const ch = line[cs - 1];
+            const ch = line2[cs - 1];
             if (ch === " " || ch === "	") {
               dirEnd = cs - 1;
               break;
             } else {
-              cs = line.indexOf("#", cs + 1);
+              cs = line2.indexOf("#", cs + 1);
             }
           }
           while (true) {
-            const ch = line[dirEnd - 1];
+            const ch = line2[dirEnd - 1];
             if (ch === " " || ch === "	")
               dirEnd -= 1;
             else
               break;
           }
           const n = (yield* this.pushCount(dirEnd)) + (yield* this.pushSpaces(true));
-          yield* this.pushCount(line.length - n);
+          yield* this.pushCount(line2.length - n);
           this.pushNewline();
           return "stream";
         }
         if (this.atLineEnd()) {
           const sp = yield* this.pushSpaces(true);
-          yield* this.pushCount(line.length - sp);
+          yield* this.pushCount(line2.length - sp);
           yield* this.pushNewline();
           return "stream";
         }
@@ -5930,13 +5930,13 @@ var require_lexer = __commonJS({
       }
       *parseDocument() {
         yield* this.pushSpaces(true);
-        const line = this.getLine();
-        if (line === null)
+        const line2 = this.getLine();
+        if (line2 === null)
           return this.setNext("doc");
         let n = yield* this.pushIndicators();
-        switch (line[n]) {
+        switch (line2[n]) {
           case "#":
-            yield* this.pushCount(line.length - n);
+            yield* this.pushCount(line2.length - n);
           // fallthrough
           case void 0:
             yield* this.pushNewline();
@@ -5961,7 +5961,7 @@ var require_lexer = __commonJS({
           case ">":
             n += yield* this.parseBlockScalarHeader();
             n += yield* this.pushSpaces(true);
-            yield* this.pushCount(line.length - n);
+            yield* this.pushCount(line2.length - n);
             yield* this.pushNewline();
             return yield* this.parseBlockScalar();
           default:
@@ -5981,11 +5981,11 @@ var require_lexer = __commonJS({
           }
           sp += yield* this.pushSpaces(true);
         } while (nl + sp > 0);
-        const line = this.getLine();
-        if (line === null)
+        const line2 = this.getLine();
+        if (line2 === null)
           return this.setNext("flow");
-        if (indent !== -1 && indent < this.indentNext && line[0] !== "#" || indent === 0 && (line.startsWith("---") || line.startsWith("...")) && isEmpty(line[3])) {
-          const atFlowEndMarker = indent === this.indentNext - 1 && this.flowLevel === 1 && (line[0] === "]" || line[0] === "}");
+        if (indent !== -1 && indent < this.indentNext && line2[0] !== "#" || indent === 0 && (line2.startsWith("---") || line2.startsWith("...")) && isEmpty(line2[3])) {
+          const atFlowEndMarker = indent === this.indentNext - 1 && this.flowLevel === 1 && (line2[0] === "]" || line2[0] === "}");
           if (!atFlowEndMarker) {
             this.flowLevel = 0;
             yield cst.FLOW_END;
@@ -5993,17 +5993,17 @@ var require_lexer = __commonJS({
           }
         }
         let n = 0;
-        while (line[n] === ",") {
+        while (line2[n] === ",") {
           n += yield* this.pushCount(1);
           n += yield* this.pushSpaces(true);
           this.flowKey = false;
         }
         n += yield* this.pushIndicators();
-        switch (line[n]) {
+        switch (line2[n]) {
           case void 0:
             return "flow";
           case "#":
-            yield* this.pushCount(line.length - n);
+            yield* this.pushCount(line2.length - n);
             return "flow";
           case "{":
           case "[":
@@ -6349,15 +6349,15 @@ var require_parser = __commonJS({
     var node_process = __require("process");
     var cst = require_cst();
     var lexer = require_lexer();
-    function includesToken(list2, type) {
-      for (let i2 = 0; i2 < list2.length; ++i2)
-        if (list2[i2].type === type)
+    function includesToken(list3, type) {
+      for (let i2 = 0; i2 < list3.length; ++i2)
+        if (list3[i2].type === type)
           return true;
       return false;
     }
-    function findNonEmptyIndex(list2) {
-      for (let i2 = 0; i2 < list2.length; ++i2) {
-        switch (list2[i2].type) {
+    function findNonEmptyIndex(list3) {
+      for (let i2 = 0; i2 < list3.length; ++i2) {
+        switch (list3[i2].type) {
           case "space":
           case "comment":
           case "newline":
@@ -7366,14 +7366,13 @@ var require_dist = __commonJS({
 });
 
 // src/cli.mjs
-import { readFileSync as readFileSync5, realpathSync as realpathSync2 } from "node:fs";
-import { resolve as resolve3 } from "node:path";
+import { readFileSync as readFileSync5, realpathSync as realpathSync2, rmSync as rmSync4 } from "node:fs";
+import { join as join9, resolve as resolve3 } from "node:path";
 import { parseArgs } from "node:util";
 import { isMainThread } from "node:worker_threads";
 
 // src/baseline.mjs
 import { createHash as createHash2 } from "node:crypto";
-import { existsSync } from "node:fs";
 import { join as join2 } from "node:path";
 
 // src/inputs.mjs
@@ -7385,52 +7384,52 @@ var GITIGNORE = "*\n!baseline.json\n";
 var STORE = ".stalecut";
 var CHUNK = 1024 * 1024;
 var outside = (rel) => rel.startsWith("..") || isAbsolute(rel);
-var lstatOrNull = (path) => {
+var lstatOrNull = (path2) => {
   try {
-    return lstatSync(path);
+    return lstatSync(path2);
   } catch {
     return null;
   }
 };
-function insideRoot(root, path) {
-  const rel = relative(resolve(root), resolve(root, path));
-  if (outside(rel)) throw new Error(`${path} is outside the project root`);
+function insideRoot(root, path2) {
+  const rel = relative(resolve(root), resolve(root, path2));
+  if (outside(rel)) throw new Error(`${path2} is outside the project root`);
   return rel.split("\\").join("/") || ".";
 }
-function regularFile(root, path) {
-  const rel = insideRoot(root, path);
+function regularFile(root, path2) {
+  const rel = insideRoot(root, path2);
   const full = resolve(root, rel);
   if (outside(relative(realpathSync(root), realpathSync(full)))) throw new Error(`${rel} is outside the project root`);
   const stat = lstatSync(full);
   if (!stat.isFile()) throw new Error(`${rel} is a link or not a regular file`);
   return { rel, full, size: stat.size };
 }
-function regularDir(root, path) {
-  const rel = insideRoot(root, path);
+function regularDir(root, path2) {
+  const rel = insideRoot(root, path2);
   const full = resolve(root, rel);
   if (outside(relative(realpathSync(root), realpathSync(full)))) throw new Error(`${rel} is outside the project root`);
   if (!lstatSync(full).isDirectory()) throw new Error(`${rel} is a link or not a directory`);
   return rel;
 }
-function readBytes(root, path, limit = MAX_INPUT_BYTES) {
-  const { rel, full, size: size2 } = regularFile(root, path);
+function readBytes(root, path2, limit = MAX_INPUT_BYTES) {
+  const { rel, full, size: size2 } = regularFile(root, path2);
   if (size2 > limit) throw new Error(`${rel} is ${size2} bytes; the limit is ${limit}`);
   return { path: rel, bytes: readFileSync(full) };
 }
-function readInput(root, path, limit) {
-  const { path: rel, bytes } = readBytes(root, path, limit);
+function readInput(root, path2, limit) {
+  const { path: rel, bytes } = readBytes(root, path2, limit);
   return { path: rel, text: bytes.toString("utf8") };
 }
 function hashFile(full) {
-  const hash = createHash("sha256");
+  const hash2 = createHash("sha256");
   const buffer = Buffer.alloc(CHUNK);
   const fd = openSync(full, "r");
   try {
-    for (let n = readSync(fd, buffer, 0, CHUNK, null); n > 0; n = readSync(fd, buffer, 0, CHUNK, null)) hash.update(buffer.subarray(0, n));
+    for (let n = readSync(fd, buffer, 0, CHUNK, null); n > 0; n = readSync(fd, buffer, 0, CHUNK, null)) hash2.update(buffer.subarray(0, n));
   } finally {
     closeSync(fd);
   }
-  return hash.digest("hex");
+  return hash2.digest("hex");
 }
 function ensureStore(root) {
   const dir = join(root, STORE);
@@ -7450,8 +7449,8 @@ function writeStore(root, rel, data) {
 
 // src/module-graph.mjs
 var LABEL_OUT = /[^\w./:@ -]/g;
-function analyseModules(modules) {
-  const deps = new Map(modules.map((m) => [m.id, m.deps]));
+function analyseModules(modules2) {
+  const deps = new Map(modules2.map((m) => [m.id, m.deps]));
   const index = /* @__PURE__ */ new Map();
   const low = /* @__PURE__ */ new Map();
   const onStack = /* @__PURE__ */ new Set();
@@ -7475,15 +7474,15 @@ function analyseModules(modules) {
     if (group.length > 1) cycles.push(group.sort());
   };
   for (const id of deps.keys()) if (!index.has(id)) visit(id);
-  const needed = new Set(modules.flatMap((m) => m.deps));
-  return { cycles: cycles.sort(), leaves: modules.filter((m) => !needed.has(m.id)).map((m) => m.id) };
+  const needed = new Set(modules2.flatMap((m) => m.deps));
+  return { cycles: cycles.sort(), leaves: modules2.filter((m) => !needed.has(m.id)).map((m) => m.id) };
 }
-function mermaid(modules) {
-  const { cycles, leaves } = analyseModules(modules);
-  const names = new Map(modules.map((m, i2) => [m.id, `m${i2}`]));
+function mermaid(modules2) {
+  const { cycles, leaves } = analyseModules(modules2);
+  const names = new Map(modules2.map((m, i2) => [m.id, `m${i2}`]));
   const together = (a, b) => cycles.some((c) => c.includes(a) && c.includes(b));
-  const lines2 = ["flowchart LR", ...modules.map((m) => `  ${names.get(m.id)}["${m.id.replace(LABEL_OUT, "_")}${leaves.includes(m.id) ? " (leaf)" : ""}"]`)];
-  const edges = modules.flatMap((m) => m.deps.filter((d) => names.has(d)).map((d) => [m.id, d]));
+  const lines2 = ["flowchart LR", ...modules2.map((m) => `  ${names.get(m.id)}["${m.id.replace(LABEL_OUT, "_")}${leaves.includes(m.id) ? " (leaf)" : ""}"]`)];
+  const edges = modules2.flatMap((m) => m.deps.filter((d) => names.has(d)).map((d) => [m.id, d]));
   lines2.push(...edges.map(([from, to]) => `  ${names.get(from)} --> ${names.get(to)}`));
   const red = edges.flatMap(([from, to], i2) => together(from, to) ? [i2] : []);
   lines2.push("  classDef leaf fill:#e8f5e9,stroke:#2e7d32", "  classDef cycle stroke:#d00,stroke-width:3px");
@@ -7495,30 +7494,30 @@ function mermaid(modules) {
 
 // src/resolve.mjs
 import { posix } from "node:path";
-function resolveRefs(files) {
-  const byFile = new Map(files.map((f) => [f.path, f]));
+function resolveRefs(files2) {
+  const byFile = new Map(files2.map((f) => [f.path, f]));
   const world = {
     byFile,
-    index: makeIndex(files),
-    tops: new Map(files.map((f) => [f.path, groupTopLevel(f.extracted.symbols)])),
-    names: new Set(files.flatMap((f) => f.extracted.symbols.map((s) => s.name)))
+    index: makeIndex(files2),
+    tops: new Map(files2.map((f) => [f.path, groupTopLevel(f.extracted.symbols)])),
+    names: new Set(files2.flatMap((f) => f.extracted.symbols.map((s) => s.name)))
   };
-  return files.flatMap((file) => resolveFile(file, world));
+  return files2.flatMap((file) => resolveFile(file, world));
 }
-function makeIndex(files) {
+function makeIndex(files2) {
   const dirs = /* @__PURE__ */ new Map();
   const namespaces = /* @__PURE__ */ new Map();
   const nsOf = /* @__PURE__ */ new Map();
-  const add = (map, key, path) => (map.get(key) ?? map.set(key, []).get(key)).push(path);
-  for (const { path, extracted } of files) {
-    add(dirs, posix.dirname(path), path);
-    if (!extracted.namespace) continue;
-    nsOf.set(path, extracted.namespace);
-    add(namespaces, extracted.namespace, path);
+  const add = (map, key, path2) => (map.get(key) ?? map.set(key, []).get(key)).push(path2);
+  for (const { path: path2, extracted: extracted2 } of files2) {
+    add(dirs, posix.dirname(path2), path2);
+    if (!extracted2.namespace) continue;
+    nsOf.set(path2, extracted2.namespace);
+    add(namespaces, extracted2.namespace, path2);
   }
-  return { paths: new Set(files.map((f) => f.path)), dirs, namespaces, nsOf };
+  return { paths: new Set(files2.map((f) => f.path)), dirs, namespaces, nsOf };
 }
-var isTopLevel = (symbol) => !symbol.id.split("#")[1].includes(".");
+var isTopLevel = (symbol2) => !symbol2.id.split("#")[1].includes(".");
 function groupTopLevel(symbols) {
   const byName = /* @__PURE__ */ new Map();
   for (const s of symbols) {
@@ -7530,8 +7529,8 @@ var indexed = /* @__PURE__ */ new WeakMap();
 function topIn(world, paths2, name2) {
   if (!indexed.has(paths2)) {
     const byName = /* @__PURE__ */ new Map();
-    for (const path of paths2) {
-      for (const [key, symbols] of world.tops.get(path) ?? []) byName.set(key, [...byName.get(key) ?? [], ...symbols]);
+    for (const path2 of paths2) {
+      for (const [key, symbols] of world.tops.get(path2) ?? []) byName.set(key, [...byName.get(key) ?? [], ...symbols]);
     }
     indexed.set(paths2, byName);
   }
@@ -7554,12 +7553,12 @@ function mentions(raw, bound, scope, world) {
   return pick(raw.member ? [] : topIn(world, scope, raw.name));
 }
 function resolveFile(file, world) {
-  const refs2 = [];
+  const refs3 = [];
   const bindings = /* @__PURE__ */ new Map();
   const add = (partial) => {
-    const ref = { from: null, to: null, kind: "use", file: file.path, resolution: "name", source: "parser", ...partial };
-    const selfRef = ref.to !== null && ref.to === ref.from;
-    if (!selfRef && (ref.to || world.names.has(ref.name))) refs2.push(ref);
+    const ref2 = { from: null, to: null, kind: "use", file: file.path, resolution: "name", source: "parser", ...partial };
+    const selfRef = ref2.to !== null && ref2.to === ref2.from;
+    if (!selfRef && (ref2.to || world.names.has(ref2.name))) refs3.push(ref2);
   };
   for (const binding of file.extracted.bindings) {
     const target = bindTarget(binding, file, world);
@@ -7570,17 +7569,17 @@ function resolveFile(file, world) {
   for (const raw of file.extracted.refs) {
     mentions(raw, bindings.get(raw.member ? raw.qualifier : raw.name), scope, world).forEach(add);
   }
-  return refs2;
+  return refs3;
 }
 function bindTarget(binding, file, world) {
   const { adapter } = file.lang;
-  const files = adapter.targets(binding.spec, file.path, world.index);
-  if (binding.name === "*") return { files };
-  const name2 = binding.name === "default" ? files.map((p) => world.byFile.get(p).extracted.defaultExport).find(Boolean) : binding.name;
-  const candidates = name2 ? topIn(world, files, name2) : [];
+  const files2 = adapter.targets(binding.spec, file.path, world.index);
+  if (binding.name === "*") return { files: files2 };
+  const name2 = binding.name === "default" ? files2.map((p) => world.byFile.get(p).extracted.defaultExport).find(Boolean) : binding.name;
+  const candidates = name2 ? topIn(world, files2, name2) : [];
   const submodule = !candidates.length && binding.alt ? adapter.targets(binding.alt, file.path, world.index) : [];
   if (submodule.length) return { files: submodule };
-  return { files, name: name2 ?? binding.local, symbol: candidates.length === 1 ? candidates[0] : null };
+  return { files: files2, name: name2 ?? binding.local, symbol: candidates.length === 1 ? candidates[0] : null };
 }
 
 // src/verdict.mjs
@@ -7591,7 +7590,7 @@ var SHOWN = 3;
 var familyOf = (ctx, file) => FAMILY[ctx.status.get(file).lang];
 var nameKey = (family, name2) => `${family}\0${name2}`;
 var place = (r) => `${r.file}:${r.line}`;
-var listed = (refs2, total) => refs2.slice(0, SHOWN).map(place).join(", ") + (total > SHOWN ? `, +${total - SHOWN} more` : "");
+var listed = (refs3, total) => refs3.slice(0, SHOWN).map(place).join(", ") + (total > SHOWN ? `, +${total - SHOWN} more` : "");
 var push = (map, key, value) => (map.get(key) ?? map.set(key, []).get(key)).push(value);
 function makeContext(map) {
   const ctx = { status: new Map(map.files.map((f) => [f.path, f])), byName: /* @__PURE__ */ new Map(), byId: new Map(map.symbols.map((s) => [s.id, s])), refsFrom: /* @__PURE__ */ new Map(), refsTo: /* @__PURE__ */ new Map(), nameRefs: /* @__PURE__ */ new Map(), hiddenTo: /* @__PURE__ */ new Map(), hiddenName: /* @__PURE__ */ new Map(), security: /* @__PURE__ */ new Map(), usedIn: /* @__PURE__ */ new Set() };
@@ -7624,7 +7623,6 @@ function intrinsic(s, ctx) {
   return { ask, likely };
 }
 var staysOnItsOwn = ({ ask, likely }) => ask.length + likely.length > 0;
-var targets = (r, ctx) => r.to ? [r.to] : (ctx.byName.get(nameKey(familyOf(ctx, r.file), r.name)) ?? []).map((s) => s.id);
 var fromLive = (r, live, ctx) => r.from ? live.has(r.from) : r.kind !== "import" || !ctx.usedIn.has(`${r.file}\0${r.name}`);
 function liveSet(map, ctx, own) {
   const live = /* @__PURE__ */ new Set();
@@ -7635,8 +7633,15 @@ function liveSet(map, ctx, own) {
     queue.push(id);
   };
   map.symbols.filter((s) => staysOnItsOwn(own.get(s.id))).forEach((s) => mark(s.id));
-  map.refs.filter((r) => !r.from && fromLive(r, live, ctx)).forEach((r) => targets(r, ctx).forEach(mark));
-  while (queue.length) ctx.refsFrom.get(queue.pop())?.forEach((r) => targets(r, ctx).forEach(mark));
+  const reached = /* @__PURE__ */ new Set();
+  const reach = (r) => {
+    if (r.to) return mark(r.to);
+    const key = nameKey(familyOf(ctx, r.file), r.name);
+    if (!reached.has(key)) ctx.byName.get(key)?.forEach((s) => mark(s.id));
+    reached.add(key);
+  };
+  map.refs.filter((r) => !r.from && fromLive(r, live, ctx)).forEach(reach);
+  while (queue.length) ctx.refsFrom.get(queue.pop())?.forEach(reach);
   return live;
 }
 function sharedNameRefs(ctx, live) {
@@ -7679,8 +7684,8 @@ var MAX_TEXT = 160;
 function findSymbol(map, query) {
   const found = /^(.+):(\d+)$/.exec(query);
   if (query.includes("#") || !found) return map.symbols.find((s) => s.id === query);
-  const [, file, line] = found;
-  return map.symbols.filter((s) => s.file === file && s.span[0] <= Number(line) && Number(line) <= s.span[1]).sort((a, b) => a.span[1] - a.span[0] - (b.span[1] - b.span[0]))[0];
+  const [, file, line2] = found;
+  return map.symbols.filter((s) => s.file === file && s.span[0] <= Number(line2) && Number(line2) <= s.span[1]).sort((a, b) => a.span[1] - a.span[0] - (b.span[1] - b.span[0]))[0];
 }
 var sourceLines = (root, file) => readInput(root, file).text.split(/\r?\n/);
 function cap(lines2) {
@@ -7688,30 +7693,30 @@ function cap(lines2) {
   const tail = BODY_LINES / 2 - 1;
   return [...lines2.slice(0, BODY_LINES / 2), `... ${lines2.length - BODY_LINES + 1} lines elided ...`, ...lines2.slice(-tail)];
 }
-function makeCard(root, map, symbol) {
-  const lines2 = sourceLines(root, symbol.file).slice(symbol.span[0] - 1, symbol.span[1]);
+function makeCard(root, map, symbol2) {
+  const lines2 = sourceLines(root, symbol2.file).slice(symbol2.span[0] - 1, symbol2.span[1]);
   const family = new Map(map.files.map((f) => [f.path, FAMILY[f.lang]]));
-  const named = (x) => x.to === null && x.name === symbol.name && family.get(x.file) === family.get(symbol.file);
-  const mine = map.refs.filter((r) => r.to === symbol.id || named(r));
+  const named = (x) => x.to === null && x.name === symbol2.name && family.get(x.file) === family.get(symbol2.file);
+  const mine = map.refs.filter((r) => r.to === symbol2.id || named(r));
   const cache = /* @__PURE__ */ new Map();
   const lineAt = (r) => {
     if (!cache.has(r.file)) cache.set(r.file, sourceLines(root, r.file));
     return (cache.get(r.file)[r.line - 1] ?? "").trim().slice(0, MAX_TEXT);
   };
-  const refs2 = mine.slice(0, MAX_REFS).map((r) => ({ file: r.file, line: r.line, kind: r.kind, resolution: r.resolution, source: r.source, text: lineAt(r) }));
-  const hidden = map.hidden.filter((h) => h.to === symbol.id || h.to === null && h.name === symbol.name).slice(0, MAX_HIDDEN).map((h) => ({ file: h.file, line: h.line, via: h.via, match: h.match, text: lineAt(h) }));
-  const findings = map.findings.filter((f) => f.symbol === symbol.id);
-  const verdict = map.verdicts.find((v) => v.symbol === symbol.id) ?? null;
-  const { id, name: name2, kind, file, span, visibility, roots } = symbol;
-  return { symbol: { id, name: name2, kind, file, span, visibility, roots }, signature: lines2[0].trim(), body: cap(lines2).join("\n"), refs: refs2, refsTotal: mine.length, hidden, findings, verdict };
+  const refs3 = mine.slice(0, MAX_REFS).map((r) => ({ file: r.file, line: r.line, kind: r.kind, resolution: r.resolution, source: r.source, text: lineAt(r) }));
+  const hidden2 = map.hidden.filter((h) => h.to === symbol2.id || h.to === null && h.name === symbol2.name).slice(0, MAX_HIDDEN).map((h) => ({ file: h.file, line: h.line, via: h.via, match: h.match, text: lineAt(h) }));
+  const findings2 = map.findings.filter((f) => f.symbol === symbol2.id);
+  const verdict = map.verdicts.find((v) => v.symbol === symbol2.id) ?? null;
+  const { id, name: name2, kind, file, span: span2, visibility, roots } = symbol2;
+  return { symbol: { id, name: name2, kind, file, span: span2, visibility, roots }, signature: lines2[0].trim(), body: cap(lines2).join("\n"), refs: refs3, refsTotal: mine.length, hidden: hidden2, findings: findings2, verdict };
 }
-function cardText({ symbol: s, body: body2, refs: refs2, refsTotal, hidden, findings, verdict }) {
+function cardText({ symbol: s, body: body2, refs: refs3, refsTotal, hidden: hidden2, findings: findings2, verdict }) {
   const head = `${s.id}  ${s.kind}  ${s.file}:${s.span[0]}-${s.span[1]}  ${s.visibility}${s.roots.length ? `  roots: ${s.roots.join(", ")}` : ""}`;
-  const list2 = refs2.map((r) => `  ${r.file}:${r.line}  ${r.kind}  ${r.resolution}  ${r.text}`);
-  const named = hidden.map((h) => `  ${h.file}:${h.line}  ${h.via}  ${h.match}  ${h.text}`);
-  const reported = findings.map((f) => `  ${f.tool}  ${f.rule}  ${f.file}:${f.line}  ${f.detail}`);
+  const list3 = refs3.map((r) => `  ${r.file}:${r.line}  ${r.kind}  ${r.resolution}  ${r.text}`);
+  const named = hidden2.map((h) => `  ${h.file}:${h.line}  ${h.via}  ${h.match}  ${h.text}`);
+  const reported = findings2.map((f) => `  ${f.tool}  ${f.rule}  ${f.file}:${f.line}  ${f.detail}`);
   const verdictLines = verdict ? [`verdict: ${verdict.level}${verdict.tools.length ? `  tools: ${verdict.tools.join(", ")}` : ""}${verdict.covered === null ? "" : `  covered: ${verdict.covered}`}`, ...verdict.reasons.map((r) => `  - ${r}`)] : [];
-  return [head, "```", body2, "```", ...verdictLines, `refs (${refsTotal}${refsTotal > refs2.length ? `, first ${refs2.length} shown` : ""}):`, ...list2, ...named.length ? ["hidden refs:", ...named] : [], ...reported.length ? ["tool findings:", ...reported] : []].join("\n");
+  return [head, "```", body2, "```", ...verdictLines, `refs (${refsTotal}${refsTotal > refs3.length ? `, first ${refs3.length} shown` : ""}):`, ...list3, ...named.length ? ["hidden refs:", ...named] : [], ...reported.length ? ["tool findings:", ...reported] : []].join("\n");
 }
 
 // src/queue.mjs
@@ -7720,10 +7725,10 @@ var TWIN_MIN_LINES = 6;
 var TWIN_KINDS = /* @__PURE__ */ new Set(["function", "method", "class"]);
 var CHARS_PER_TOKEN = 4;
 var inFolder = (dir, file) => !dir || file.startsWith(`${dir}/`);
-function unused(map, { files, module: module2, dir } = {}) {
+function unused(map, { files: files2, module: module2, dir } = {}) {
   const fileModule = new Map(map.files.map((f) => [f.path, f.module]));
   const symbols = new Map(map.symbols.map((s) => [s.id, s]));
-  return map.verdicts.filter((v) => v.level !== "used").map((v) => ({ ...v, file: symbols.get(v.symbol).file, span: symbols.get(v.symbol).span })).filter((v) => (!files || files.includes(v.file)) && (!module2 || fileModule.get(v.file) === module2) && inFolder(dir, v.file)).sort((a, b) => ORDER[a.level] - ORDER[b.level] || a.file.localeCompare(b.file) || a.span[0] - b.span[0]);
+  return map.verdicts.filter((v) => v.level !== "used").map((v) => ({ ...v, file: symbols.get(v.symbol).file, span: symbols.get(v.symbol).span })).filter((v) => (!files2 || files2.includes(v.file)) && (!module2 || fileModule.get(v.file) === module2) && inFolder(dir, v.file)).sort((a, b) => ORDER[a.level] - ORDER[b.level] || a.file.localeCompare(b.file) || a.span[0] - b.span[0]);
 }
 function twinPairs(map) {
   const groups = /* @__PURE__ */ new Map();
@@ -7743,13 +7748,12 @@ var leafRank = (map) => {
   const moduleOf = new Map(map.files.map((f) => [f.path, f.module]));
   return (file) => leaves.has(moduleOf.get(file)) ? 0 : 1;
 };
-var groupOf = (v) => ({ certain: v.covered === true ? 2 : 1, likely: 3, ask: 4 })[v.level];
+var groupOf = (v) => ({ certain: v.tools.length ? 0 : v.covered === true ? 2 : 1, likely: 3, ask: 4 })[v.level];
 function cardQueue(root, map, budget, { dir = null, settled: settled2 = /* @__PURE__ */ new Set() } = {}) {
   const byId = new Map(map.symbols.map((s) => [s.id, s]));
   const rank = leafRank(map);
   const items = unused(map, { dir }).filter((v) => !settled2.has(v.symbol)).map((v) => ({ ...v, group: groupOf(v) }));
-  const listed2 = items.filter((v) => v.level === "certain" && v.tools.length).map(({ symbol, file, tools }) => ({ symbol, file, tools }));
-  const queue = items.filter((v) => !(v.level === "certain" && v.tools.length)).sort((a, b) => a.group - b.group || rank(a.file) - rank(b.file)).map((v) => [byId.get(v.symbol)]);
+  const queue = items.sort((a, b) => a.group - b.group || rank(a.file) - rank(b.file)).map((v) => [byId.get(v.symbol)]);
   queue.push(...twinPairs(map).filter((pair) => pair.some((s) => inFolder(dir, s.file)) && !settled2.has(pair[0].id)));
   const cards2 = [];
   let tokens = 0;
@@ -7760,8 +7764,46 @@ function cardQueue(root, map, budget, { dir = null, settled: settled2 = /* @__PU
     tokens += cost;
     cards2.push(made.length > 1 ? { twins: made } : made[0]);
   }
-  return { budget, tokens, listed: listed2, cards: cards2, remaining: queue.length - cards2.length };
+  return { budget, tokens, cards: cards2, remaining: queue.length - cards2.length };
 }
+
+// src/validate.mjs
+var str = (v) => typeof v === "string";
+var int = (v) => Number.isSafeInteger(v) && v >= 0;
+var line = (v) => int(v) && v >= 1;
+var opt = (check) => (v) => v === null || check(v);
+var list = (check) => (v) => Array.isArray(v) && v.every(check);
+var oneOf = (...values) => (v) => values.includes(v);
+var shape = (spec) => (v) => v !== null && typeof v === "object" && !Array.isArray(v) && Object.entries(spec).every(([key, check]) => check(v[key]));
+var hash = (v) => str(v) && /^[0-9a-f]{64}$/.test(v);
+var path = (v) => str(v) && v !== "" && !v.includes("\\") && !v.startsWith("/") && !/^[A-Za-z]:/.test(v) && !v.split("/").includes("..");
+var span = (v) => Array.isArray(v) && v.length === 2 && line(v[0]) && line(v[1]) && v[0] <= v[1];
+var symbol = shape({ id: str, name: str, kind: str, file: path, span, visibility: oneOf("public", "private"), roots: list(str), overrides: list(str), fingerprint: str });
+var ref = shape({ from: opt(str), name: str, kind: str, line });
+var extracted = shape({ symbols: list(symbol), refs: list(ref), bindings: list(shape({})), strings: list(shape({})), annotations: list(shape({})), contracts: list(shape({})), defaultExport: opt(str), namespace: opt(str) });
+var STATUS = /^(parsed|errors|skipped:[a-z]+)$/;
+function validEntry(entry, file) {
+  return shape({ status: (s) => str(s) && STATUS.test(s), extracted: opt(extracted) })(entry) && entry.extracted === null === entry.status.startsWith("skipped") && (entry.extracted?.symbols ?? []).every((s) => s.file === file);
+}
+var validIndex = shape({ at: (v) => typeof v === "number", files: (files2) => files2 !== null && typeof files2 === "object" && Object.values(files2).every((e) => Array.isArray(e) && e.length === 4 && typeof e[0] === "number" && int(e[1]) && typeof e[2] === "number" && hash(e[3])) });
+var files = list(shape({ id: path, path, lang: str, sha256: hash, module: opt(str), status: (s) => str(s) && STATUS.test(s) }));
+var resolution = oneOf("resolved", "name", "inferred", "ambiguous");
+var refs = list(shape({ from: opt(str), to: opt(str), name: str, kind: str, file: path, line, resolution, source: oneOf("parser", "graphify") }));
+var hidden = list(shape({ to: opt(str), name: str, via: str, file: path, line, match: str }));
+var modules = list(shape({ id: str, path: str, build: str, deps: list(str), source: str }));
+var findings = list(shape({ tool: str, rule: str, kind: str, symbol: opt(str), file: path, line, detail: str }));
+var verdicts = list(shape({ symbol: str, level: oneOf("certain", "likely", "ask", "used"), reasons: list(str), tools: list(str), covered: (v) => v === null || typeof v === "boolean" }));
+var MAP = shape({ schema: (v) => v === 1, files, symbols: list(symbol), refs, hidden, modules, findings, verdicts });
+function checkMap(map) {
+  if (!MAP(map)) throw new Error("The map is not a valid schema 1 map. Run build again.");
+  const known = new Set(map.files.map((f) => f.path));
+  const ids = new Set(map.symbols.map((s) => s.id));
+  const placed = [...map.symbols, ...map.refs].every((r) => known.has(r.file));
+  const linked = map.refs.every((r) => (r.from === null || ids.has(r.from)) && (r.to === null || ids.has(r.to)));
+  if (!placed || !linked) throw new Error("The map names a file or symbol it does not contain. Run build again.");
+}
+var validBaseline = shape({ schema: (v) => v === 1, items: list(shape({ fingerprint: str, key: str, rule: str, module: str, symbol: opt(str), size: int })) });
+var validSweep = shape({ schema: (v) => v === 1, decisions: (d) => d !== null && typeof d === "object" && !Array.isArray(d) && Object.values(d).every(shape({ decision: oneOf("keep", "delete", "skip"), sha256: hash })) });
 
 // src/baseline.mjs
 var FILE = join2(".stalecut", "baseline.json");
@@ -7772,15 +7814,15 @@ function currentFindings(map) {
   const symbols = new Map(map.symbols.map((s) => [s.id, s]));
   const moduleOf = new Map(map.files.map((f) => [f.path, f.module ?? NO_MODULE]));
   const found = [];
-  const add = (rule, symbol, more, file, detail) => {
-    const key = symbol ? [rule, nameOf(symbol.id), more.map(nameOf)].flat().join("\0") : `${rule}\0${detail}`;
+  const add = (rule, symbol2, more, file, detail) => {
+    const key = symbol2 ? [rule, nameOf(symbol2.id), more.map(nameOf)].flat().join("\0") : `${rule}\0${detail}`;
     found.push({
-      fingerprint: sha(`${key}\0${symbol ? [symbol, ...more.map((m) => symbols.get(m))].map((s) => s.fingerprint).join("\0") : ""}`),
+      fingerprint: sha(`${key}\0${symbol2 ? [symbol2, ...more.map((m) => symbols.get(m))].map((s) => s.fingerprint).join("\0") : ""}`),
       key,
       rule,
-      module: moduleOf.get(symbol ? symbol.file : file) ?? NO_MODULE,
-      symbol: symbol?.id ?? null,
-      size: symbol ? symbol.span[1] - symbol.span[0] + 1 : 1
+      module: moduleOf.get(symbol2 ? symbol2.file : file) ?? NO_MODULE,
+      symbol: symbol2?.id ?? null,
+      size: symbol2 ? symbol2.span[1] - symbol2.span[0] + 1 : 1
     });
   };
   for (const v of unused(map).filter((u) => u.level !== "ask")) add("unused", symbols.get(v.symbol), [], v.file);
@@ -7789,15 +7831,14 @@ function currentFindings(map) {
   return found.sort((a, b) => a.rule + a.key + a.fingerprint < b.rule + b.key + b.fingerprint ? -1 : 1);
 }
 function writeBaseline(root, map) {
-  const items = currentFindings(map).map(({ fingerprint, key, rule, module: module2, symbol, size: size2 }) => ({ fingerprint, key, rule, module: module2, symbol, size: size2 }));
+  const items = currentFindings(map).map(({ fingerprint, key, rule, module: module2, symbol: symbol2, size: size2 }) => ({ fingerprint, key, rule, module: module2, symbol: symbol2, size: size2 }));
   writeStore(root, FILE, `${JSON.stringify({ schema: 1, items }, null, 1)}
 `);
   return items.length;
 }
-function readBaseline(root) {
-  if (!existsSync(join2(root, FILE))) throw new Error(`No ${FILE} here. Run \`baseline write\` first.`);
-  const data = JSON.parse(readInput(root, FILE).text);
-  if (data.schema !== 1 || !Array.isArray(data.items)) throw new Error(`${FILE} is not a schema 1 baseline. Run \`baseline write\` again.`);
+function readBaseline(root, file) {
+  const data = JSON.parse(readInput(root, file).text);
+  if (!validBaseline(data)) throw new Error(`${file} is not a schema 1 baseline.`);
   return data.items;
 }
 var tally = (items) => {
@@ -7805,8 +7846,8 @@ var tally = (items) => {
   for (const { module: module2, rule } of items) counts[module2] = { ...counts[module2], [rule]: (counts[module2]?.[rule] ?? 0) + 1 };
   return counts;
 };
-function checkBaseline(root, map) {
-  const base = readBaseline(root);
+function checkBaseline(root, map, file) {
+  const base = readBaseline(root, file);
   const now = currentFindings(map);
   const known = new Set(base.map((b) => b.fingerprint));
   const touched = new Map(base.filter((b) => !now.some((n) => n.fingerprint === b.fingerprint)).map((b) => [b.key, b]));
@@ -8523,29 +8564,29 @@ var EntityDecoder = class {
    * @param {string} str
    * @returns {string}
    */
-  decode(str) {
-    if (typeof str !== "string" || str.length === 0) return str;
-    if (str.indexOf("&") === -1) return str;
-    const original = str;
+  decode(str2) {
+    if (typeof str2 !== "string" || str2.length === 0) return str2;
+    if (str2.indexOf("&") === -1) return str2;
+    const original = str2;
     const chunks = [];
-    const len = str.length;
+    const len = str2.length;
     let last2 = 0;
     let i2 = 0;
     const limitExpansions = this._maxTotalExpansions > 0;
     const limitLength = this._maxExpandedLength > 0;
     const checkLimits = limitExpansions || limitLength;
     while (i2 < len) {
-      if (str.charCodeAt(i2) !== 38) {
+      if (str2.charCodeAt(i2) !== 38) {
         i2++;
         continue;
       }
       let j = i2 + 1;
-      while (j < len && str.charCodeAt(j) !== 59 && j - i2 <= 32) j++;
-      if (j >= len || str.charCodeAt(j) !== 59) {
+      while (j < len && str2.charCodeAt(j) !== 59 && j - i2 <= 32) j++;
+      if (j >= len || str2.charCodeAt(j) !== 59) {
         i2++;
         continue;
       }
-      const token = str.slice(i2 + 1, j);
+      const token = str2.slice(i2 + 1, j);
       if (token.length === 0) {
         i2++;
         continue;
@@ -8577,7 +8618,7 @@ var EntityDecoder = class {
         i2++;
         continue;
       }
-      if (i2 > last2) chunks.push(str.slice(last2, i2));
+      if (i2 > last2) chunks.push(str2.slice(last2, i2));
       chunks.push(replacement);
       last2 = j + 1;
       i2 = last2;
@@ -8603,8 +8644,8 @@ var EntityDecoder = class {
         }
       }
     }
-    if (last2 < len) chunks.push(str.slice(last2));
-    const result = chunks.length === 0 ? str : chunks.join("");
+    if (last2 < len) chunks.push(str2.slice(last2));
+    const result = chunks.length === 0 ? str2 : chunks.join("");
     return this._postCheck(result, original);
   }
   // -------------------------------------------------------------------------
@@ -8924,7 +8965,7 @@ var getRegexes = (xmlVersion = "1.0", asciiOnly = false) => {
   if (asciiOnly) return regexesAscii;
   return xmlVersion === "1.1" ? regexes11 : regexes10;
 };
-var qName = (str, { xmlVersion = "1.0", asciiOnly = false } = {}) => typeof str === "string" && getRegexes(xmlVersion, asciiOnly).qName.test(str);
+var qName = (str2, { xmlVersion = "1.0", asciiOnly = false } = {}) => typeof str2 === "string" && getRegexes(xmlVersion, asciiOnly).qName.test(str2);
 
 // node_modules/fast-xml-parser/src/xmlparser/DocTypeReader.js
 var DocTypeReader = class {
@@ -9372,13 +9413,13 @@ var CHAR_0 = 48;
 var CHAR_9 = 57;
 var CHAR_MINUS = 45;
 var MINUS_SET = /* @__PURE__ */ new Set([8722, 65293, 65123]);
-function anynum(str) {
-  if (typeof str !== "string") return str;
-  const len = str.length;
-  if (len === 0) return str;
+function anynum(str2) {
+  if (typeof str2 !== "string") return str2;
+  const len = str2.length;
+  if (len === 0) return str2;
   let firstHit = -1;
   for (let i2 = 0; i2 < len; i2++) {
-    const cc = str.charCodeAt(i2);
+    const cc = str2.charCodeAt(i2);
     if (cc >= CHAR_0 && cc <= CHAR_9 || cc === CHAR_MINUS) continue;
     if (cc < TABLE_OFFSET) {
       if (MINUS_SET.has(cc)) {
@@ -9389,7 +9430,7 @@ function anynum(str) {
     }
     if (cc >= 55296 && cc <= 56319) {
       if (i2 + 1 < len) {
-        const low = str.charCodeAt(i2 + 1);
+        const low = str2.charCodeAt(i2 + 1);
         if (low >= 56320 && low <= 57343) {
           const cp = 65536 + (cc - 55296 << 10) + (low - 56320);
           if (HIGH_MAP.has(cp)) {
@@ -9405,22 +9446,22 @@ function anynum(str) {
       break;
     }
   }
-  if (firstHit === -1) return str;
+  if (firstHit === -1) return str2;
   const chars = [];
-  if (firstHit > 0) chars.push(str.slice(0, firstHit));
+  if (firstHit > 0) chars.push(str2.slice(0, firstHit));
   for (let i2 = firstHit; i2 < len; i2++) {
-    const cc = str.charCodeAt(i2);
+    const cc = str2.charCodeAt(i2);
     if (cc >= CHAR_0 && cc <= CHAR_9 || cc === CHAR_MINUS) {
-      chars.push(str[i2]);
+      chars.push(str2[i2]);
       continue;
     }
     if (cc < TABLE_OFFSET) {
-      chars.push(MINUS_SET.has(cc) ? "-" : str[i2]);
+      chars.push(MINUS_SET.has(cc) ? "-" : str2[i2]);
       continue;
     }
     if (cc >= 55296 && cc <= 56319) {
       if (i2 + 1 < len) {
-        const low = str.charCodeAt(i2 + 1);
+        const low = str2.charCodeAt(i2 + 1);
         if (low >= 56320 && low <= 57343) {
           const cp = 65536 + (cc - 55296 << 10) + (low - 56320);
           const d2 = HIGH_MAP.get(cp);
@@ -9431,7 +9472,7 @@ function anynum(str) {
           }
         }
       }
-      chars.push(str[i2]);
+      chars.push(str2[i2]);
       continue;
     }
     if (MINUS_SET.has(cc)) {
@@ -9439,7 +9480,7 @@ function anynum(str) {
       continue;
     }
     const d = TABLE[cc - TABLE_OFFSET];
-    chars.push(d !== NOT_DIGIT ? String.fromCharCode(d + 48) : str[i2]);
+    chars.push(d !== NOT_DIGIT ? String.fromCharCode(d + 48) : str2[i2]);
   }
   return chars.join("");
 }
@@ -9462,12 +9503,12 @@ var consider = {
   // "null", "infinity" (Infinity type), "string" ("Infinity" (the string literal))
   unicode: false
 };
-function toNumber(str, options = {}) {
+function toNumber(str2, options = {}) {
   options = Object.assign({}, consider, options);
-  if (!str || typeof str !== "string") return str;
-  let trimmedStr = str.trim();
-  if (trimmedStr.length === 0) return str;
-  else if (options.skipLike !== void 0 && options.skipLike.test(trimmedStr)) return str;
+  if (!str2 || typeof str2 !== "string") return str2;
+  let trimmedStr = str2.trim();
+  if (trimmedStr.length === 0) return str2;
+  else if (options.skipLike !== void 0 && options.skipLike.test(trimmedStr)) return str2;
   else if (trimmedStr === "0") return 0;
   if (options.unicode) {
     trimmedStr = anynum_default(trimmedStr);
@@ -9481,10 +9522,10 @@ function toNumber(str, options = {}) {
     return parse_int(trimmedStr, 8);
   } else if (!isFinite(trimmedStr)) {
     const num = Number(trimmedStr);
-    if (Number.isNaN(num)) return str;
-    return handleInfinity(str, num, options);
+    if (Number.isNaN(num)) return str2;
+    return handleInfinity(str2, num, options);
   } else if (trimmedStr.includes("e") || trimmedStr.includes("E")) {
-    return resolveEnotation(str, trimmedStr, options);
+    return resolveEnotation(str2, trimmedStr, options);
   } else {
     const match = numRegex.exec(trimmedStr);
     if (match) {
@@ -9496,35 +9537,35 @@ function toNumber(str, options = {}) {
         trimmedStr[leadingZeros.length + 1] === "."
       ) : trimmedStr[leadingZeros.length] === ".";
       if (!options.leadingZeros && (leadingZeros.length > 1 || leadingZeros.length === 1 && !decimalAdjacentToLeadingZeros)) {
-        return str;
+        return str2;
       } else {
         const num = Number(trimmedStr);
         const parsedStr = String(num);
         if (num === 0) return num;
         if (parsedStr.search(/[eE]/) !== -1) {
           if (options.eNotation) return num;
-          else return str;
+          else return str2;
         } else if (trimmedStr.indexOf(".") !== -1) {
           if (parsedStr === "0") return num;
           else if (parsedStr === numTrimmedByZeros) return num;
           else if (parsedStr === `${sign}${numTrimmedByZeros}`) return num;
-          else return str;
+          else return str2;
         }
         let n = leadingZeros ? numTrimmedByZeros : trimmedStr;
         if (leadingZeros) {
-          return n === parsedStr || sign + n === parsedStr ? num : str;
+          return n === parsedStr || sign + n === parsedStr ? num : str2;
         } else {
-          return n === parsedStr || n === sign + parsedStr ? num : str;
+          return n === parsedStr || n === sign + parsedStr ? num : str2;
         }
       }
     } else {
-      return str;
+      return str2;
     }
   }
 }
 var eNotationRegx = /^([-+])?(0*)(\d*(\.\d*)?[eE][-\+]?\d+)$/;
-function resolveEnotation(str, trimmedStr, options) {
-  if (!options.eNotation) return str;
+function resolveEnotation(str2, trimmedStr, options) {
+  if (!options.eNotation) return str2;
   const notation = trimmedStr.match(eNotationRegx);
   if (notation) {
     let sign = notation[1] || "";
@@ -9534,18 +9575,18 @@ function resolveEnotation(str, trimmedStr, options) {
       // 0E.
       trimmedStr[leadingZeros.length + 1] === eChar
     ) : trimmedStr[leadingZeros.length] === eChar;
-    if (leadingZeros.length > 1 && eAdjacentToLeadingZeros) return str;
+    if (leadingZeros.length > 1 && eAdjacentToLeadingZeros) return str2;
     else if (leadingZeros.length === 1 && (notation[3].startsWith(`.${eChar}`) || notation[3][0] === eChar)) {
       return Number(trimmedStr);
     } else if (leadingZeros.length > 0) {
       if (options.leadingZeros && !eAdjacentToLeadingZeros) {
         return Number(trimmedStr);
-      } else return str;
+      } else return str2;
     } else {
       return Number(trimmedStr);
     }
   } else {
-    return str;
+    return str2;
   }
 }
 function trimZeros(numStr) {
@@ -9561,14 +9602,14 @@ function trimZeros(numStr) {
   return numStr;
 }
 function parse_int(numStr, base) {
-  const str = numStr.trim();
-  if (base === 2 || base === 8) numStr = str.substring(2);
+  const str2 = numStr.trim();
+  if (base === 2 || base === 8) numStr = str2.substring(2);
   if (parseInt) return parseInt(numStr, base);
   else if (Number.parseInt) return Number.parseInt(numStr, base);
   else if (window && window.parseInt) return window.parseInt(numStr, base);
   else throw new Error("parseInt, Number.parseInt, window.parseInt are not supported");
 }
-function handleInfinity(str, num, options) {
+function handleInfinity(str2, num, options) {
   const isPositive = num === Infinity;
   switch (options.infinity.toLowerCase()) {
     case "null":
@@ -9580,7 +9621,7 @@ function handleInfinity(str, num, options) {
       return isPositive ? "Infinity" : "-Infinity";
     case "original":
     default:
-      return str;
+      return str2;
   }
 }
 
@@ -9956,16 +9997,16 @@ var MatcherView = class {
    * @returns {string|undefined}
    */
   getCurrentTag() {
-    const path = this._matcher.path;
-    return path.length > 0 ? path[path.length - 1].tag : void 0;
+    const path2 = this._matcher.path;
+    return path2.length > 0 ? path2[path2.length - 1].tag : void 0;
   }
   /**
    * Get current namespace.
    * @returns {string|undefined}
    */
   getCurrentNamespace() {
-    const path = this._matcher.path;
-    return path.length > 0 ? path[path.length - 1].namespace : void 0;
+    const path2 = this._matcher.path;
+    return path2.length > 0 ? path2[path2.length - 1].namespace : void 0;
   }
   /**
    * Get current node's attribute value.
@@ -9973,9 +10014,9 @@ var MatcherView = class {
    * @returns {*}
    */
   getAttrValue(attrName) {
-    const path = this._matcher.path;
-    if (path.length === 0) return void 0;
-    return path[path.length - 1].values?.[attrName];
+    const path2 = this._matcher.path;
+    if (path2.length === 0) return void 0;
+    return path2[path2.length - 1].values?.[attrName];
   }
   /**
    * Check if current node has an attribute.
@@ -9983,9 +10024,9 @@ var MatcherView = class {
    * @returns {boolean}
    */
   hasAttr(attrName) {
-    const path = this._matcher.path;
-    if (path.length === 0) return false;
-    const current = path[path.length - 1];
+    const path2 = this._matcher.path;
+    if (path2.length === 0) return false;
+    const current = path2[path2.length - 1];
     return current.values !== void 0 && attrName in current.values;
   }
   /**
@@ -10011,18 +10052,18 @@ var MatcherView = class {
    * @returns {number}
    */
   getPosition() {
-    const path = this._matcher.path;
-    if (path.length === 0) return -1;
-    return path[path.length - 1].position ?? 0;
+    const path2 = this._matcher.path;
+    if (path2.length === 0) return -1;
+    return path2[path2.length - 1].position ?? 0;
   }
   /**
    * Get current node's repeat counter (occurrence count of this tag name).
    * @returns {number}
    */
   getCounter() {
-    const path = this._matcher.path;
-    if (path.length === 0) return -1;
-    return path[path.length - 1].counter ?? 0;
+    const path2 = this._matcher.path;
+    if (path2.length === 0) return -1;
+    return path2[path2.length - 1].counter ?? 0;
   }
   /**
    * Get current node's sibling index (alias for getPosition).
@@ -11157,8 +11198,8 @@ function assertContext(context) {
       throw new TypeError("is-unsafe: context must not be an empty array");
     }
     if (Array.isArray(context[0])) {
-      for (const list2 of context) {
-        if (!Array.isArray(list2) || list2.length === 0) {
+      for (const list3 of context) {
+        if (!Array.isArray(list3) || list3.length === 0) {
           throw new TypeError(
             "is-unsafe: each context in the array must be a non-empty pattern array (PatternList)"
           );
@@ -11176,15 +11217,15 @@ function normalise(context) {
   if (Array.isArray(context[0])) return { lists: context, regex: null };
   return { lists: [context], regex: null };
 }
-function decodedCopy(value, list2) {
-  if (!list2.decodeEntities) return null;
+function decodedCopy(value, list3) {
+  if (!list3.decodeEntities) return null;
   const decoded = decodeEntities(value);
   return decoded === value ? null : decoded;
 }
-function matchList(value, list2) {
-  const label = list2.label ?? "CUSTOM";
-  const decoded = decodedCopy(value, list2);
-  for (const rule of list2) {
+function matchList(value, list3) {
+  const label = list3.label ?? "CUSTOM";
+  const decoded = decodedCopy(value, list3);
+  for (const rule of list3) {
     if (rule.pattern.test(value) || decoded !== null && rule.pattern.test(decoded)) {
       return { context: label, id: rule.id, description: rule.description, pattern: rule.pattern };
     }
@@ -11196,8 +11237,8 @@ function isUnsafe(value, context) {
   assertContext(context);
   const { lists, regex } = normalise(context);
   if (regex) return regex.test(value);
-  for (const list2 of lists) {
-    if (matchList(value, list2) !== null) return true;
+  for (const list3 of lists) {
+    if (matchList(value, list3) !== null) return true;
   }
   return false;
 }
@@ -11708,12 +11749,12 @@ function tagExpWithClosingIndex(xmlData, i2, closingChar = ">") {
     }
   }
 }
-function findClosingIndex(xmlData, str, i2, errMsg) {
-  const closingIndex = xmlData.indexOf(str, i2);
+function findClosingIndex(xmlData, str2, i2, errMsg) {
+  const closingIndex = xmlData.indexOf(str2, i2);
   if (closingIndex === -1) {
     throw new Error(errMsg);
   } else {
-    return closingIndex + str.length - 1;
+    return closingIndex + str2.length - 1;
   }
 }
 function findClosingChar(xmlData, char, i2, errMsg) {
@@ -12022,11 +12063,11 @@ function getLineColFromPtr(string, ptr) {
   let lines2 = string.slice(0, ptr).split(/\r?\n/);
   return [lines2.length, lines2.pop().length + 1];
 }
-function makeCodeBlock(string, line, column) {
+function makeCodeBlock(string, line2, column) {
   let lines2 = string.split(/\r?\n/);
   let codeblock = "";
-  let numberLen = (Math.log10(line + 1) | 0) + 1;
-  for (let i2 = line - 1; i2 <= line + 1; i2++) {
+  let numberLen = (Math.log10(line2 + 1) | 0) + 1;
+  for (let i2 = line2 - 1; i2 <= line2 + 1; i2++) {
     let l = lines2[i2 - 1];
     if (!l)
       continue;
@@ -12034,7 +12075,7 @@ function makeCodeBlock(string, line, column) {
     codeblock += ":  ";
     codeblock += l;
     codeblock += "\n";
-    if (i2 === line) {
+    if (i2 === line2) {
       codeblock += " ".repeat(numberLen + column + 2);
       codeblock += "^\n";
     }
@@ -12046,12 +12087,12 @@ var TomlError = class _TomlError extends Error {
   column;
   codeblock;
   constructor(message, options) {
-    const [line, column] = getLineColFromPtr(options.toml, options.ptr);
-    const codeblock = makeCodeBlock(options.toml, line, column);
+    const [line2, column] = getLineColFromPtr(options.toml, options.ptr);
+    const codeblock = makeCodeBlock(options.toml, line2, column);
     super(`Invalid TOML document: ${message}
 
 ${codeblock}`, options);
-    this.line = line;
+    this.line = line2;
     this.column = column;
     this.codeblock = codeblock;
   }
@@ -12379,10 +12420,10 @@ function parseNumber(ctx, startPtr, startChr, sign, endChr) {
   }
   if (!(state & 1))
     TomlError.x("unfinished numeric value", ctx, startPtr);
-  let str = ctx.s.slice(startPtr, ctx.p);
+  let str2 = ctx.s.slice(startPtr, ctx.p);
   if (hasUnderscores)
-    str = str.replaceAll("_", "");
-  return state > 1 ? parseFloat(str) : parseInteger(ctx, str, 10, startPtr);
+    str2 = str2.replaceAll("_", "");
+  return state > 1 ? parseFloat(str2) : parseInteger(ctx, str2, 10, startPtr);
 }
 function parseIntegerBaseN(ctx, startPtr, base, endChr) {
   let c, underscore = 1;
@@ -12398,15 +12439,15 @@ function parseIntegerBaseN(ctx, startPtr, base, endChr) {
   }
   if (underscore & 1)
     TomlError.x("unfinished numeric value", ctx);
-  let str = ctx.s.slice(startPtr + 2, ctx.p);
+  let str2 = ctx.s.slice(startPtr + 2, ctx.p);
   if (underscore)
-    str = str.replaceAll("_", "");
-  return parseInteger(ctx, str, base, startPtr);
+    str2 = str2.replaceAll("_", "");
+  return parseInteger(ctx, str2, base, startPtr);
 }
-function parseInteger(ctx, str, base, startPtr) {
+function parseInteger(ctx, str2, base, startPtr) {
   if (ctx.bi !== true)
     int: {
-      let val = parseInt(str, base);
+      let val = parseInt(str2, base);
       if (!Number.isSafeInteger(val)) {
         if (ctx.bi)
           break int;
@@ -12414,7 +12455,7 @@ function parseInteger(ctx, str, base, startPtr) {
       }
       return val;
     }
-  return base === 10 ? BigInt(str) : BigInt((base === 2 ? "0b" : base === 8 ? "0o" : "0x") + str);
+  return base === 10 ? BigInt(str2) : BigInt((base === 2 ? "0b" : base === 8 ? "0o" : "0x") + str2);
 }
 function parseDate(ctx, c, endChr) {
   let startPtr = ctx.p++, unsafeSeparator;
@@ -12461,25 +12502,25 @@ function parseTime(ctx, c, endChr) {
   let t = ctx.s.slice(start2, ctx.p);
   return readDate(ctx, t, 4, false, start2);
 }
-function readDate(ctx, str, type, unsafeDelim, errPtr, temporalSuffix) {
+function readDate(ctx, str2, type, unsafeDelim, errPtr, temporalSuffix) {
   if (ctx.ld) {
-    let date = new TomlDate(str, type, unsafeDelim);
+    let date = new TomlDate(str2, type, unsafeDelim);
     if (!date.isValid())
       TomlError.x("invalid date", ctx, errPtr);
     return date;
   }
   try {
     if (temporalSuffix)
-      str += temporalSuffix;
+      str2 += temporalSuffix;
     switch (type) {
       case 1:
-        return Temporal.ZonedDateTime.from(str);
+        return Temporal.ZonedDateTime.from(str2);
       case 2:
-        return Temporal.PlainDateTime.from(str);
+        return Temporal.PlainDateTime.from(str2);
       case 3:
-        return Temporal.PlainDate.from(str);
+        return Temporal.PlainDate.from(str2);
       case 4:
-        return Temporal.PlainTime.from(str);
+        return Temporal.PlainTime.from(str2);
     }
   } catch (e) {
     TomlError.x(e instanceof Error ? e.message : "" + e, ctx, errPtr);
@@ -12813,7 +12854,7 @@ function locator(text2) {
   };
 }
 var split = (value, rule) => (rule.split ? value.split(rule.split === "space" ? /\s+/ : rule.split) : [value]).map((v) => v.trim()).filter(Boolean);
-var mentionsOf = (values, rule, line) => values.flatMap((v) => split(v, rule)).map((value) => ({ value, kind: rule.target, line: line(value), accessors: rule.accessors }));
+var mentionsOf = (values, rule, line2) => values.flatMap((v) => split(v, rule)).map((value) => ({ value, kind: rule.target, line: line2(value), accessors: rule.accessors }));
 function* xmlNodes(text2) {
   const stack = xml.parse(text2).reverse().map((item) => ({ item, parent: null }));
   for (let seen = 0; stack.length && seen < MAX_NODES; seen++) {
@@ -12830,57 +12871,57 @@ function* xmlNodes(text2) {
   }
 }
 function xmlAttr(rule, text2) {
-  const line = locator(text2);
+  const line2 = locator(text2);
   const found = [];
   for (const { tag, attrs } of xmlNodes(text2)) {
     if (!tag || rule.elements && !rule.elements.includes(tag)) continue;
     found.push(...(rule.attrs ?? []).flatMap((name2) => attrs[name2] ? [attrs[name2]] : []));
   }
-  return mentionsOf(found, rule, line);
+  return mentionsOf(found, rule, line2);
 }
 function xmlElement(rule, text2) {
-  const line = locator(text2);
+  const line2 = locator(text2);
   const tags = [];
   for (const { tag } of xmlNodes(text2)) if (tag?.includes(".")) tags.push(tag);
-  return mentionsOf(tags, rule, line);
+  return mentionsOf(tags, rule, line2);
 }
 function xmlText(rule, text2) {
-  const line = locator(text2);
+  const line2 = locator(text2);
   const values = [];
   for (const { text: content, parent } of xmlNodes(text2)) if (content && rule.elements.includes(parent)) values.push(content);
-  return mentionsOf(values, rule, line);
+  return mentionsOf(values, rule, line2);
 }
-function parseTree(text2, path) {
-  if (path.endsWith(".json")) return [JSON.parse(text2)];
-  if (path.endsWith(".toml")) return [parse(text2)];
+function parseTree(text2, path2) {
+  if (path2.endsWith(".json")) return [JSON.parse(text2)];
+  if (path2.endsWith(".toml")) return [parse(text2)];
   return (0, import_yaml.parseAllDocuments)(text2, { schema: "core", maxAliasCount: 10 }).filter((d) => d.errors.length === 0).map((d) => d.toJS({ maxAliasCount: 10 }));
 }
-var pathMatches = (patterns, path) => patterns.some((pattern) => {
+var pathMatches = (patterns, path2) => patterns.some((pattern) => {
   const parts2 = pattern.split(".");
-  return parts2.length <= path.length && parts2.every((part, i2) => part === "*" || part === path[path.length - parts2.length + i2]);
+  return parts2.length <= path2.length && parts2.every((part, i2) => part === "*" || part === path2[path2.length - parts2.length + i2]);
 });
-function tree(rule, text2, path) {
-  const line = locator(text2);
+function tree(rule, text2, path2) {
+  const line2 = locator(text2);
   const values = [];
-  const stack = parseTree(text2, path).map((value) => ({ value, path: [], take: false }));
+  const stack = parseTree(text2, path2).map((value) => ({ value, path: [], take: false }));
   for (let seen = 0; stack.length && seen < MAX_NODES && values.length < MAX_STRINGS; seen++) {
     const { value, path: here, take } = stack.pop();
     if (typeof value === "string") {
       if (take) values.push(value);
     } else if (value && typeof value === "object") {
-      const list2 = Array.isArray(value);
+      const list3 = Array.isArray(value);
       for (const [key, child] of Object.entries(value)) {
-        const next = list2 ? here : [...here, key];
-        const hit = !list2 && pathMatches(rule.paths, next);
+        const next = list3 ? here : [...here, key];
+        const hit = !list3 && pathMatches(rule.paths, next);
         if (hit && rule.keys) values.push(key);
         stack.push({ value: child, path: next, take: take || hit && !rule.keys });
       }
     }
   }
-  return mentionsOf(values, rule, line);
+  return mentionsOf(values, rule, line2);
 }
 function properties(rule, text2) {
-  const line = locator(text2);
+  const line2 = locator(text2);
   const joined = text2.replace(/\\\r?\n\s*/g, "");
   const values = [];
   for (const raw of joined.split(/\r?\n/)) {
@@ -12891,17 +12932,17 @@ function properties(rule, text2) {
     if (rule.only && !rule.only.includes(key)) continue;
     values.push(rule.keys ? key : entry.slice(at + 1));
   }
-  return mentionsOf(values, rule, line);
+  return mentionsOf(values, rule, line2);
 }
 function lineList(rule, text2) {
-  const line = locator(text2);
+  const line2 = locator(text2);
   const values = text2.split(/\r?\n/).map((l) => l.replace(/#.*/, "").trim().split(/\s+/)[0]).filter((v) => v && v.length < MAX_LINE);
-  return mentionsOf(values, { ...rule, split: null }, line);
+  return mentionsOf(values, { ...rule, split: null }, line2);
 }
 var KEEP_NOISE = /* @__PURE__ */ new Set(["class", "interface", "enum", "public", "private", "protected", "static", "final", "abstract", "extends", "implements", "!public", "!final", "!abstract", "!static"]);
 var MEMBER_ALL = /(^|[\s;])(\*|<fields>|<methods>|<init>)\s*(;|$)/;
 function keepRules(rule, text2) {
-  const line = locator(text2);
+  const line2 = locator(text2);
   const found = [];
   const statements = text2.replace(/#[^\n]*/g, "").split(/(?=^\s*-\w)/m).filter((s) => /^\s*-keep/.test(s));
   for (const statement of statements.slice(0, MAX_NODES)) {
@@ -12909,7 +12950,7 @@ function keepRules(rule, text2) {
     const body2 = rest.join("{").split("}")[0];
     const members = MEMBER_ALL.test(body2) ? true : [...body2.matchAll(/([A-Za-z_$][\w$]*)\s*(?:\(|;)/g)].map((m) => m[1]);
     const classes = head.replace(/@/g, " ").split(/[\s,]+/).filter((t) => t && !KEEP_NOISE.has(t) && !/^-/.test(t));
-    classes.forEach((value, i2) => found.push({ value, kind: "fqn", line: line(value), members: i2 === 0 ? members : false }));
+    classes.forEach((value, i2) => found.push({ value, kind: "fqn", line: line2(value), members: i2 === 0 ? members : false }));
   }
   return found;
 }
@@ -12927,8 +12968,8 @@ function expression(rule, text2) {
   const member = new RegExp(rule.member ?? "\\.\\s*([A-Za-z_]\\w*)", "g");
   text2.split("\n").forEach((content, i2) => {
     if (content.length > MAX_LINE) return;
-    for (const span of content.matchAll(rule.regex)) {
-      for (const part of span[1].matchAll(member)) found.push({ value: part[1], kind: rule.target, line: i2 + 1, accessors: rule.accessors });
+    for (const span2 of content.matchAll(rule.regex)) {
+      for (const part of span2[1].matchAll(member)) found.push({ value: part[1], kind: rule.target, line: i2 + 1, accessors: rule.accessors });
     }
   });
   return found;
@@ -12944,9 +12985,9 @@ var EXTRACTORS = {
   "line-pattern": linePattern,
   expression
 };
-function extractText(rule, text2, path) {
+function extractText(rule, text2, path2) {
   try {
-    return EXTRACTORS[rule.extractor](rule, text2, path);
+    return EXTRACTORS[rule.extractor](rule, text2, path2);
   } catch {
     return [];
   }
@@ -12994,7 +13035,7 @@ var BUILD_FILES = {
   "go.mod": { build: "go", read: go, key: (n) => n },
   "pyproject.toml": { build: "python", read: python, key: pythonName }
 };
-var isBuildFile = (path) => Object.hasOwn(BUILD_FILES, posix2.basename(path));
+var isBuildFile = (path2) => Object.hasOwn(BUILD_FILES, posix2.basename(path2));
 
 // src/cache.mjs
 import { createHash as createHash3 } from "node:crypto";
@@ -13012,7 +13053,7 @@ var package_default = {
   description: "Reference map for Stalecut: symbols and references, queried instead of grepping.",
   license: "MIT",
   engines: {
-    node: ">=22.13"
+    node: "^22.22.0 || ^24.13.0 || >=25.3.0"
   },
   scripts: {
     bundle: "node bundle.mjs",
@@ -13038,51 +13079,53 @@ var package_default = {
 };
 
 // src/cache.mjs
+var MAX_ENTRY_BYTES = 64 * 1024 * 1024;
 var RACY_MS = 2e3;
 var CACHE = join3(".stalecut", "cache");
 var dirOf = (root) => join3(root, CACHE);
 var sha256 = (bytes) => createHash3("sha256").update(bytes).digest("hex");
 var build;
 var buildId = () => build ??= sha256(sha256(readFileSync2(fileURLToPath(import.meta.url))) + JSON.stringify(package_default.dependencies));
-var keyOf = (path, sha2) => sha256(`${buildId()}\0${path}\0${sha2}`);
+var keyOf = (path2, sha2, ino) => sha256(`${buildId()}\0${path2}\0${sha2}\0${ino}`);
 var entryPath = (key) => join3(CACHE, key.slice(0, 2), `${key}.gz`);
-function readEntry(root, path, sha2) {
+function readEntry(root, path2, sha2, ino) {
   try {
-    return JSON.parse(gunzipSync(readBytes(root, entryPath(keyOf(path, sha2))).bytes));
+    const entry = JSON.parse(gunzipSync(readBytes(root, entryPath(keyOf(path2, sha2, ino))).bytes, { maxOutputLength: MAX_ENTRY_BYTES }));
+    return validEntry(entry, path2) ? entry : null;
   } catch {
     return null;
   }
 }
-function writeEntry(root, path, sha2, entry) {
-  const file = join3(root, entryPath(keyOf(path, sha2)));
+function writeEntry(root, path2, sha2, ino, entry) {
+  const file = join3(root, entryPath(keyOf(path2, sha2, ino)));
   mkdirSync2(join3(file, ".."), { recursive: true });
   const temp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}`;
   writeFileSync2(temp, gzipSync(JSON.stringify(entry), { level: 1 }), { flag: "wx" });
   renameSync(temp, file);
 }
 function pruneEntries(root, used) {
-  const keep = new Set([...used].map(([path, sha2]) => `${keyOf(path, sha2)}.gz`));
+  const keep = new Set([...used].map(([path2, sha2, ino]) => `${keyOf(path2, sha2, ino)}.gz`));
   for (const bucket of readdirSync(dirOf(root), { withFileTypes: true }).filter((e) => e.isDirectory())) {
     for (const name2 of readdirSync(join3(dirOf(root), bucket.name)).filter((n) => !keep.has(n))) rmSync2(join3(dirOf(root), bucket.name, name2), { force: true });
   }
 }
 function readIndex(root) {
   try {
-    return JSON.parse(readInput(root, join3(CACHE, "index.json")).text);
+    const index = JSON.parse(readInput(root, join3(CACHE, "index.json")).text);
+    if (validIndex(index)) return index;
   } catch {
-    return { at: 0, files: {} };
   }
+  return { at: 0, files: {} };
 }
-function writeIndex(root, files) {
+function writeIndex(root, files2) {
   mkdirSync2(dirOf(root), { recursive: true });
-  writeStore(root, join3(CACHE, "index.json"), JSON.stringify({ at: Date.now(), files }));
+  writeStore(root, join3(CACHE, "index.json"), JSON.stringify({ at: Date.now(), files: files2 }));
 }
-var isSettled = (index, mtimeMs) => mtimeMs < index.at - RACY_MS;
+var isSettled = (index, ctimeMs) => ctimeMs < index.at - RACY_MS;
 
 // src/graphify.mjs
-import { existsSync as existsSync2, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { resolve as resolve2 } from "node:path";
-var DEFAULT_GRAPH = "graphify-out/graph.json";
 var SUPPORTED_MAJOR = "1";
 var KINDS = {
   calls: "call",
@@ -13101,7 +13144,7 @@ var KINDS = {
   listened_by: "use",
   bound_to: "use"
 };
-var RESOLUTION = { EXTRACTED: "resolved", INFERRED: "inferred" };
+var RESOLUTION = { EXTRACTED: "inferred", INFERRED: "inferred" };
 var LINE = /\d+/;
 var lineOf = (value) => value === void 0 ? void 0 : Math.max(1, Number(LINE.exec(String(value))?.[0] ?? 1));
 var bareName = (label) => String(label ?? "").replace(/\(\)$/, "").replaceAll('"', "").split(/[.:]+/).filter(Boolean).at(-1);
@@ -13114,9 +13157,9 @@ function symbolFinder(root, symbols, graphTime) {
     if (!fresh.has(file)) fresh.set(file, statSync(resolve2(root, file)).mtimeMs <= graphTime);
     return fresh.get(file);
   };
-  const fileOf = (path) => {
+  const fileOf = (path2) => {
     try {
-      const rel = insideRoot(root, String(path).replaceAll("\\", "/"));
+      const rel = insideRoot(root, String(path2).replaceAll("\\", "/"));
       return byFile.has(rel) ? rel : void 0;
     } catch {
       return void 0;
@@ -13125,10 +13168,10 @@ function symbolFinder(root, symbols, graphTime) {
   return (node) => {
     const file = fileOf(node.source_file);
     if (!file || !isFresh(file)) return { file: void 0 };
-    const line = lineOf(node.source_location);
+    const line2 = lineOf(node.source_location);
     const name2 = bareName(node.label);
-    const near = byFile.get(file).filter((s) => !name2 || s.name === name2).sort((a, b) => Math.abs(a.span[0] - (line ?? a.span[0])) - Math.abs(b.span[0] - (line ?? b.span[0])));
-    return { file, line, symbol: near[0] };
+    const near = byFile.get(file).filter((s) => !name2 || s.name === name2).sort((a, b) => Math.abs(a.span[0] - (line2 ?? a.span[0])) - Math.abs(b.span[0] - (line2 ?? b.span[0])));
+    return { file, line: line2, symbol: near[0] };
   };
 }
 function edgeRef(edge, nodes) {
@@ -13138,9 +13181,15 @@ function edgeRef(edge, nodes) {
   if (!kind || !from?.file || !to?.symbol || from.symbol === to.symbol) return null;
   return { from: from.symbol?.id ?? null, to: to.symbol.id, name: to.symbol.name, kind, file: from.file, line: lineOf(edge.source_location) ?? from.line ?? 1, resolution: RESOLUTION[edge.confidence] ?? "ambiguous", source: "graphify" };
 }
-function readGraphify(root, path, symbols, parserRefs) {
-  const { path: rel, text: text2 } = readInput(root, path);
-  const data = plain2(JSON.parse(text2));
+function readGraphify(root, path2, symbols) {
+  const { path: rel, text: text2 } = readInput(root, path2);
+  let data;
+  try {
+    data = plain2(JSON.parse(text2));
+  } catch {
+    console.error(`stalecut-map: ${rel} is not valid JSON. Ignoring the graph.`);
+    return null;
+  }
   const meta = plain2(data.graph);
   const version = meta.schema_version ?? data.schema_version;
   if (String(version).split(".")[0] !== SUPPORTED_MAJOR) {
@@ -13149,14 +13198,9 @@ function readGraphify(root, path, symbols, parserRefs) {
   }
   const find = symbolFinder(root, symbols, statSync(resolve2(root, rel)).mtimeMs);
   const nodes = new Map((Array.isArray(data.nodes) ? data.nodes : []).map((n) => [plain2(n).id, find(plain2(n))]));
-  const known = new Set(parserRefs.filter((r) => r.resolution === "resolved").map((r) => `${r.from}\0${r.to}`));
   const edges = data.links ?? data.edges;
-  const refs2 = (Array.isArray(edges) ? edges : []).map((e) => edgeRef(plain2(e), nodes)).filter(Boolean).filter((r) => r.resolution !== "resolved" || !known.has(`${r.from}\0${r.to}`));
-  return { info: { version: String(meta.graphify_version ?? meta.version ?? "unknown"), schema_version: version }, refs: refs2 };
-}
-function graphPath(root, named) {
-  if (named) return named;
-  return existsSync2(resolve2(root, DEFAULT_GRAPH)) ? DEFAULT_GRAPH : null;
+  const refs3 = (Array.isArray(edges) ? edges : []).map((e) => edgeRef(plain2(e), nodes)).filter(Boolean);
+  return { info: { version: String(meta.graphify_version ?? meta.version ?? "unknown"), schema_version: version }, refs: refs3 };
 }
 
 // src/hidden/engine.mjs
@@ -13220,34 +13264,34 @@ function extract(tree2, adapter, ctx) {
   const stack = [{ node: tree2.rootNode, field: null, scope: { level: "top", prefix: "", from: null } }];
   while (stack.length) {
     const { node, field, scope } = stack.pop();
-    const line = node.startPosition.row + 1;
+    const line2 = node.startPosition.row + 1;
     const bindings = adapter.imports?.(node);
     if (bindings) {
-      out2.bindings.push(...bindings.map((binding) => ({ ...binding, line })));
+      out2.bindings.push(...bindings.map((binding) => ({ ...binding, line: line2 })));
       continue;
     }
     out2.defaultExport = adapter.exportDefault?.(node) ?? out2.defaultExport;
     let inner = scope;
     for (const decl of adapter.declare(node, scope.level, ctx.path)) {
       const qualified = [decl.prefix ?? scope.prefix, decl.name.text].filter(Boolean).join(".");
-      const symbol = symbolFor(decl, node, qualified, ctx);
-      out2.symbols.push(symbol);
-      for (const { name: name2, args: args2 } of decl.annotations ?? []) out2.annotations.push({ symbol: symbol.id, name: name2, args: args2, line });
-      if (decl.contract) out2.contracts.push({ symbol: symbol.id, methods: decl.contract });
+      const symbol2 = symbolFor(decl, node, qualified, ctx);
+      out2.symbols.push(symbol2);
+      for (const { name: name2, args: args2 } of decl.annotations ?? []) out2.annotations.push({ symbol: symbol2.id, name: name2, args: args2, line: line2 });
+      if (decl.contract) out2.contracts.push({ symbol: symbol2.id, methods: decl.contract });
       notRefs.add(decl.name.id);
       decl.skip?.forEach((skipped) => notRefs.add(skipped.id));
-      inner = decl.scope ? { level: "class", prefix: qualified, from: symbol.id } : { level: "inner", prefix: scope.prefix, from: symbol.id };
+      inner = decl.scope ? { level: "class", prefix: qualified, from: symbol2.id } : { level: "inner", prefix: scope.prefix, from: symbol2.id };
     }
     if (adapter.identTypes.has(node.type) && !notRefs.has(node.id) && !adapter.isDeclName(node.parent?.type, field, node)) {
       const kind = adapter.special(node) ?? (isCallee(node, adapter) ? "call" : "use");
-      out2.refs.push({ name: node.text, kind, line, from: scope.from, ...accessOf(node, adapter.access) });
+      out2.refs.push({ name: node.text, kind, line: line2, from: scope.from, ...accessOf(node, adapter.access) });
     }
-    adapter.mentions?.(node).forEach(({ name: name2 }) => out2.refs.push({ name: name2, kind: "use", line, from: scope.from }));
+    adapter.mentions?.(node).forEach(({ name: name2 }) => out2.refs.push({ name: name2, kind: "use", line: line2, from: scope.from }));
     const string = adapter.string?.(node);
     if (string && string.text.length <= MAX_STRING && /^\S+$/.test(string.text)) {
       const { callee, partial } = stringContext(node, adapter);
       const text2 = partial ? partial === "left" ? `${string.text}*` : `*${string.text}` : string.text;
-      out2.strings.push({ text: text2, dynamic: Boolean(string.dynamic || partial), line, from: scope.from, callee });
+      out2.strings.push({ text: text2, dynamic: Boolean(string.dynamic || partial), line: line2, from: scope.from, callee });
     }
     for (let i2 = node.childCount - 1; i2 >= 0; i2--) {
       stack.push({ node: node.child(i2), field: node.fieldNameForChild(i2), scope: inner });
@@ -13260,32 +13304,32 @@ function extract(tree2, adapter, ctx) {
 // src/langs/go.mjs
 var DECL_PARENTS = /^(function_declaration|method_declaration|type_spec|type_alias|var_spec|const_spec|parameter_declaration|variadic_parameter_declaration|field_declaration|method_elem|type_parameter_declaration)$/;
 var TYPE_KINDS = { struct_type: "class", interface_type: "interface" };
-function declaration(kind, name2, outer, path, extra = {}) {
+function declaration(kind, name2, outer, path2, extra = {}) {
   const text2 = name2.text;
   const roots = [];
   if (kind === "function" && (text2 === "main" || text2 === "init")) roots.push("entry point");
-  if (kind === "function" && path.endsWith("_test.go") && /^(Test|Benchmark|Example|Fuzz)/.test(text2)) roots.push("test entry");
+  if (kind === "function" && path2.endsWith("_test.go") && /^(Test|Benchmark|Example|Fuzz)/.test(text2)) roots.push("test entry");
   return { kind, name: name2, outer, roots, visibility: /^[A-Z]/.test(text2) ? "public" : "private", ...extra };
 }
-function topDecl(node, path) {
+function topDecl(node, path2) {
   const name2 = node.childForFieldName("name");
   switch (node.type) {
     case "function_declaration":
-      return [declaration("function", name2, node, path)];
+      return [declaration("function", name2, node, path2)];
     case "method_declaration": {
       const receiver = node.childForFieldName("receiver").descendantsOfType("type_identifier")[0];
-      return [declaration("method", name2, node, path, { prefix: receiver?.text, skip: receiver ? [receiver] : [] })];
+      return [declaration("method", name2, node, path2, { prefix: receiver?.text, skip: receiver ? [receiver] : [] })];
     }
     case "type_spec":
     case "type_alias": {
       const type = node.childForFieldName("type");
       const contract = type?.type === "interface_type" ? { contract: type.descendantsOfType("method_elem").map((m) => m.childForFieldName("name").text) } : {};
-      return [declaration(TYPE_KINDS[type?.type] ?? "type", name2, node.parent.namedChildCount === 1 ? node.parent : node, path, contract)];
+      return [declaration(TYPE_KINDS[type?.type] ?? "type", name2, node.parent.namedChildCount === 1 ? node.parent : node, path2, contract)];
     }
     case "var_spec":
     case "const_spec": {
       const outer = node.parent.type.endsWith("_declaration") ? node.parent : node;
-      return node.childrenForFieldName("name").map((n) => declaration("variable", n, outer, path));
+      return node.childrenForFieldName("name").map((n) => declaration("variable", n, outer, path2));
     }
     default:
       return [];
@@ -13294,12 +13338,12 @@ function topDecl(node, path) {
 function importBindings(node) {
   if (node.type !== "import_declaration") return null;
   return node.descendantsOfType("import_spec").flatMap((spec) => {
-    const path = spec.childForFieldName("path").text.slice(1, -1);
+    const path2 = spec.childForFieldName("path").text.slice(1, -1);
     const alias = spec.childForFieldName("name")?.text;
     if (alias === "_" || alias === ".") return [];
-    const segments = path.split("/");
+    const segments = path2.split("/");
     const last2 = /^v\d+$/.test(segments.at(-1)) ? segments.at(-2) : segments.at(-1);
-    return [{ local: alias ?? last2, name: "*", spec: path }];
+    return [{ local: alias ?? last2, name: "*", spec: path2 }];
   });
 }
 var go_default = {
@@ -13307,7 +13351,7 @@ var go_default = {
   access: fieldAccess("selector_expression", "field", "operand"),
   callee: fieldCallee({ call_expression: "function" }),
   string: (node) => node.type === "interpreted_string_literal" || node.type === "raw_string_literal" ? { text: node.text.slice(1, -1) } : null,
-  declare: (node, level, path) => level === "top" ? topDecl(node, path) : [],
+  declare: (node, level, path2) => level === "top" ? topDecl(node, path2) : [],
   isDeclName: (parent, field) => field === "name" && DECL_PARENTS.test(parent),
   special: (node) => node.type === "type_identifier" ? "type" : null,
   imports: importBindings,
@@ -13326,7 +13370,7 @@ function importBindings2(spec, { alias = null, wildcard = false } = {}) {
   const last2 = parts2.at(-1);
   return wildcard ? classes : [...classes, { local: alias ?? last2, name: last2, spec }];
 }
-var targets2 = (spec, _from, { namespaces }) => namespaces.get(spec.slice(0, spec.lastIndexOf("."))) ?? [];
+var targets = (spec, _from, { namespaces }) => namespaces.get(spec.slice(0, spec.lastIndexOf("."))) ?? [];
 var scopeFiles = (file, { namespaces, nsOf }) => namespaces.get(nsOf.get(file)) ?? [file];
 var wordEntries = (words, wanted) => wanted.filter((w) => words.has(w)).map((name2) => ({ name: name2, args: "" }));
 
@@ -13386,8 +13430,8 @@ function imports(node) {
 }
 function lombok(out2) {
   const names = /* @__PURE__ */ new Map();
-  for (const { symbol, name: name2 } of out2.annotations) names.set(symbol, [...names.get(symbol) ?? [], name2]);
-  const has = (id, list2) => (names.get(id) ?? []).some((n) => list2.includes(n));
+  for (const { symbol: symbol2, name: name2 } of out2.annotations) names.set(symbol2, [...names.get(symbol2) ?? [], name2]);
+  const has = (id, list3) => (names.get(id) ?? []).some((n) => list3.includes(n));
   const aliases = /* @__PURE__ */ new Map();
   for (const field of out2.symbols.filter((s) => s.kind === "field" && !has(s.id, ["static"]))) {
     const owner = field.id.replace(/~\d+$/, "").replace(/\.[^.#]+$/, "");
@@ -13418,7 +13462,7 @@ var java_default = {
   namespace: (root) => root.children.find((c) => c.type === "package_declaration")?.children.find((c) => c.type === "scoped_identifier" || c.type === "identifier")?.text ?? null,
   string: (node) => node.type === "string_literal" ? { text: node.children.filter((c) => c.type.endsWith("fragment") || c.type === "escape_sequence").map((c) => c.text).join("") } : null,
   imports,
-  targets: targets2,
+  targets,
   scopeFiles,
   finish: lombok
 };
@@ -13526,7 +13570,7 @@ var kotlin_default = {
   },
   string: (node) => node.type === "string_literal" ? { text: stringText(node), dynamic: node.children.some((c) => c.type === "interpolation" || c.text === "$") } : null,
   imports: imports2,
-  targets: targets2,
+  targets,
   scopeFiles
 };
 
@@ -13651,17 +13695,17 @@ function topDecl2(node) {
   }
   const name2 = node.childForFieldName("name");
   if (node.type !== "variable_declarator" || name2?.type !== "identifier") return [];
-  const list2 = node.parent;
-  if (exported(list2).parent?.type !== "program") return [];
-  const outer = list2.namedChildCount === 1 ? exported(list2) : node;
+  const list3 = node.parent;
+  if (exported(list3).parent?.type !== "program") return [];
+  const outer = list3.namedChildCount === 1 ? exported(list3) : node;
   const kind = FUNCTION_VALUES.has(node.childForFieldName("value")?.type) ? "function" : "variable";
-  return [{ kind, name: name2, outer, visibility: exported(list2) === list2 ? "private" : "public" }];
+  return [{ kind, name: name2, outer, visibility: exported(list3) === list3 ? "private" : "public" }];
 }
 function memberDecl(node) {
   const name2 = node.childForFieldName("name") ?? node.childForFieldName("property");
   if (!NAMES.has(name2?.type) || name2.text === "constructor") return [];
-  const hidden = name2.type === "private_property_identifier" || node.children.some((c) => c.type === "accessibility_modifier" && c.text === "private");
-  return [{ kind: MEMBERS[node.type], name: name2, annotations: decorators2(node), visibility: hidden ? "private" : "public" }];
+  const hidden2 = name2.type === "private_property_identifier" || node.children.some((c) => c.type === "accessibility_modifier" && c.text === "private");
+  return [{ kind: MEMBERS[node.type], name: name2, annotations: decorators2(node), visibility: hidden2 ? "private" : "public" }];
 }
 function specifiers(clause, spec, bound) {
   return clause.namedChildren.filter((s) => s.type === "import_specifier" || s.type === "export_specifier").map((s) => {
@@ -13756,24 +13800,24 @@ function listFiles(root, wants = () => false) {
   const found = [];
   const walk = (rel, generatedOnly) => {
     for (const entry of readdirSync2(join4(root, rel), { withFileTypes: true })) {
-      const path = rel ? `${rel}/${entry.name}` : entry.name;
+      const path2 = rel ? `${rel}/${entry.name}` : entry.name;
       if (generatedOnly && !(entry.isDirectory() && entry.name.startsWith("generated"))) continue;
       if (!entry.isDirectory() && !entry.isFile()) continue;
       if (entry.isDirectory()) {
-        if (BUILD_OUTPUT.has(entry.name)) walk(path, true);
-        else if (!SKIP_DIRS.has(entry.name)) walk(path, false);
+        if (BUILD_OUTPUT.has(entry.name)) walk(path2, true);
+        else if (!SKIP_DIRS.has(entry.name)) walk(path2, false);
       } else if (byExt.has(extname(entry.name))) {
-        found.push({ path, lang: byExt.get(extname(entry.name)) });
-      } else if (wants(path)) {
-        found.push({ path, lang: null });
+        found.push({ path: path2, lang: byExt.get(extname(entry.name)) });
+      } else if (wants(path2)) {
+        found.push({ path: path2, lang: null });
       }
     }
   };
   walk("", false);
   return found.sort((a, b) => a.path < b.path ? -1 : 1);
 }
-function readSource(root, path) {
-  const { full, size: size2 } = regularFile(root, path);
+function readSource(root, path2) {
+  const { full, size: size2 } = regularFile(root, path2);
   if (size2 > MAX_BYTES) return { sha256: hashFile(full), skipped: "size" };
   const bytes = readFileSync3(full);
   const sha2563 = createHash5("sha256").update(bytes).digest("hex");
@@ -14044,7 +14088,7 @@ function compile(rule, pack) {
     ...rule,
     langs: pack.langs,
     profile: pack.profile,
-    matches: (path) => globs.length === 0 || globs.some((g) => g.test(path)),
+    matches: (path2) => globs.length === 0 || globs.some((g) => g.test(path2)),
     regex: rule.pattern ? new RegExp(rule.pattern, "g") : null,
     nameTest: rule.name ? new RegExp(rule.name) : null
   };
@@ -14052,22 +14096,22 @@ function compile(rule, pack) {
 function loadRules(packs = [kotlin_android_default, typescript_default2, python_default2, go_default2, java_default2]) {
   const rules = packs.flatMap((pack) => pack.rules.map((rule) => compile(rule, pack)));
   const text2 = rules.filter((r) => TEXT.has(r.extractor));
-  return { rules, text: text2, source: rules.filter((r) => SOURCE.has(r.extractor)), wants: (path) => text2.some((r) => r.matches(path)) };
+  return { rules, text: text2, source: rules.filter((r) => SOURCE.has(r.extractor)), wants: (path2) => text2.some((r) => r.matches(path2)) };
 }
 
 // src/hidden/bind.mjs
 var OUTPUT_DIRS = /* @__PURE__ */ new Set(["dist", "build", "lib", "out", "esm", "cjs", "es"]);
 var MAX_PATTERN_HITS = 5e3;
 var cap2 = (name2) => name2[0].toUpperCase() + name2.slice(1);
-var stemOf = (path) => path.replace(/\.[A-Za-z0-9]+$/, "");
+var stemOf = (path2) => path2.replace(/\.[A-Za-z0-9]+$/, "");
 function dottedRegExp(pattern) {
   const escape2 = (text2) => text2.replace(/[.+^${}()|[\]\\]/g, "\\$&");
   const parts2 = [...pattern.matchAll(/\*\*|\*|\?|[^*?]+/g)].map(([t]) => ({ "**": ".*", "*": "[^.]*", "?": "[^.]" })[t] ?? escape2(t));
   return new RegExp(`^${parts2.join("")}$`);
 }
-function fqnsOf(symbol, namespace) {
-  const [code, rest] = [symbol.id.slice(0, symbol.id.indexOf(":")), symbol.id.split("#")[1].replace(/~\d+$/, "")];
-  const base = code === "kt" || code === "java" ? namespace : stemOf(symbol.file).replace(/\/__init__$/, "").split("/").join(".");
+function fqnsOf(symbol2, namespace) {
+  const [code, rest] = [symbol2.id.slice(0, symbol2.id.indexOf(":")), symbol2.id.split("#")[1].replace(/~\d+$/, "")];
+  const base = code === "kt" || code === "java" ? namespace : stemOf(symbol2.file).replace(/\/__init__$/, "").split("/").join(".");
   const dotted2 = [base, rest].filter(Boolean).join(".");
   return rest.includes(".") ? [dotted2, [base, rest.replaceAll(".", "$")].filter(Boolean).join(".")] : [dotted2];
 }
@@ -14078,21 +14122,21 @@ function makeBinder(symbols, parsed) {
   const fqnList = [];
   const topOf = /* @__PURE__ */ new Map();
   const add = (map, key, value) => (map.get(key) ?? map.set(key, []).get(key)).push(value);
-  for (const symbol of symbols) {
-    add(byName, symbol.name, symbol.id);
-    if (isTopLevel(symbol)) add(topOf, symbol.file, symbol);
-    for (const fqn2 of fqnsOf(symbol, namespace.get(symbol.file))) {
-      fqnList.push([fqn2, symbol.id]);
+  for (const symbol2 of symbols) {
+    add(byName, symbol2.name, symbol2.id);
+    if (isTopLevel(symbol2)) add(topOf, symbol2.file, symbol2);
+    for (const fqn2 of fqnsOf(symbol2, namespace.get(symbol2.file))) {
+      fqnList.push([fqn2, symbol2.id]);
       const parts2 = fqn2.split(".");
-      for (let i2 = 0; i2 < parts2.length - 1; i2++) add(bySuffix, parts2.slice(i2).join("."), symbol.id);
+      for (let i2 = 0; i2 < parts2.length - 1; i2++) add(bySuffix, parts2.slice(i2).join("."), symbol2.id);
     }
   }
   const stems = /* @__PURE__ */ new Map();
   const stemSuffix = /* @__PURE__ */ new Map();
-  for (const { path } of parsed) {
-    add(stems, stemOf(path), path);
-    const parts2 = stemOf(path).split("/");
-    for (let i2 = 0; i2 < parts2.length; i2++) add(stemSuffix, parts2.slice(i2).join("/"), path);
+  for (const { path: path2 } of parsed) {
+    add(stems, stemOf(path2), path2);
+    const parts2 = stemOf(path2).split("/");
+    for (let i2 = 0; i2 < parts2.length; i2++) add(stemSuffix, parts2.slice(i2).join("/"), path2);
   }
   const nameOf2 = new Map(symbols.map((s) => [s.id, s.name]));
   const nameHit = (name2) => byName.has(name2) ? [{ to: byName.get(name2).length === 1 ? byName.get(name2)[0] : null, name: name2, match: "exact" }] : [];
@@ -14127,8 +14171,8 @@ function makeBinder(symbols, parsed) {
       if (kind === "bean") return [...nameHit(value), ...nameHit(cap2(value))];
       if (kind === "property") return [value, `get${cap2(value)}`, `is${cap2(value)}`, ...accessors ? [`set${cap2(value)}`] : []].flatMap(nameHit);
       if (kind === "path") {
-        const { files, match } = filesFor(value, from);
-        return topHits(files, match);
+        const { files: files2, match } = filesFor(value, from);
+        return topHits(files2, match);
       }
       const hits = fqn(value);
       if (!members) return hits;
@@ -14151,28 +14195,28 @@ var DOTTED = /^[A-Za-z_$][\w$]*(?:[.:][A-Za-z_$][\w$]*)+$/;
 var NAME_GLOB = /^[\w$]*\*[\w$]*$/;
 var PATH_LIKE = /^[\w$@.*/-]*\/[\w$@.*/-]*$/;
 var MIN_GLOB_TEXT = 2;
-var codeOf = (symbol) => symbol.id.slice(0, symbol.id.indexOf(":"));
-var addRoot = (symbol, reason) => {
-  if (!symbol.roots.includes(reason)) symbol.roots.push(reason);
+var codeOf = (symbol2) => symbol2.id.slice(0, symbol2.id.indexOf(":"));
+var addRoot = (symbol2, reason) => {
+  if (!symbol2.roots.includes(reason)) symbol2.roots.push(reason);
 };
 function annotationRoots(rules, parsed, byId, generated) {
-  for (const { path, lang, extracted } of parsed) {
-    const mine = rules.filter((r) => r.extractor === "annotation" && r.langs.includes(lang.code) && !(r.unlessGenerated && generated) && r.matches(path));
-    for (const note2 of extracted.annotations) {
+  for (const { path: path2, lang, extracted: extracted2 } of parsed) {
+    const mine = rules.filter((r) => r.extractor === "annotation" && r.langs.includes(lang.code) && !(r.unlessGenerated && generated) && r.matches(path2));
+    for (const note2 of extracted2.annotations) {
       const last2 = note2.name.slice(note2.name.lastIndexOf(".") + 1);
       for (const rule of mine.filter((r) => (r.names.includes(note2.name) || r.names.includes(last2)) && (!r.argsInclude || note2.args.includes(r.argsInclude)))) {
         const target = byId.get(note2.symbol);
         addRoot(target, rule.roots);
-        if (rule.members) extracted.symbols.filter((s) => s.id.startsWith(`${target.id}.`)).forEach((s) => addRoot(s, rule.roots));
+        if (rule.members) extracted2.symbols.filter((s) => s.id.startsWith(`${target.id}.`)).forEach((s) => addRoot(s, rule.roots));
       }
     }
   }
 }
 function queryWords(rules, parsed, binder, emit) {
-  for (const { path, lang, extracted } of parsed) {
+  for (const { path: path2, lang, extracted: extracted2 } of parsed) {
     for (const rule of rules.filter((r) => r.extractor === "annotation-words" && r.langs.includes(lang.code))) {
-      for (const note2 of extracted.annotations.filter((n) => rule.names.includes(n.name.slice(n.name.lastIndexOf(".") + 1)))) {
-        for (const word of new Set(note2.args.match(/[A-Za-z_]\w*/g))) emit(binder.bind({ value: word, kind: "name" }, path), rule.via, path, note2.line);
+      for (const note2 of extracted2.annotations.filter((n) => rule.names.includes(n.name.slice(n.name.lastIndexOf(".") + 1)))) {
+        for (const word of new Set(note2.args.match(/[A-Za-z_]\w*/g))) emit(binder.bind({ value: word, kind: "name" }, path2), rule.via, path2, note2.line);
       }
     }
   }
@@ -14201,21 +14245,21 @@ function implicitRoots(rules, symbols, parsed) {
     }
   }
 }
-var calleeFits = (callee, list2) => list2.some((c) => callee === c || callee?.endsWith(`.${c}`));
+var calleeFits = (callee, list3) => list3.some((c) => callee === c || callee?.endsWith(`.${c}`));
 var ruleFits = (rule, s) => (!rule.callees || calleeFits(s.callee, rule.callees)) && (!rule.inSymbol || s.from?.endsWith(`#${rule.inSymbol}`));
 var asPath = (text2, lang) => lang.code === "py" ? text2.replace(/^(\.+)/, (dots) => dots.length === 1 ? "./" : "../".repeat(dots.length - 1)).replaceAll(".", "/").replace(/^\/+/, "") : text2;
-function importHits(s, path, lang, index, binder) {
+function importHits(s, path2, lang, index, binder) {
   const glob = s.text.includes("*");
-  const files = glob ? binder.filesFor(asPath(s.text, lang), path).files : lang.adapter.targets(s.text, path, index);
-  return binder.topHits(files, glob ? "pattern" : "exact");
+  const files2 = glob ? binder.filesFor(asPath(s.text, lang), path2).files : lang.adapter.targets(s.text, path2, index);
+  return binder.topHits(files2, glob ? "pattern" : "exact");
 }
-function literalHits(s, rule, path, binder) {
-  if (!s.text.includes("*")) return binder.bind({ value: s.text, kind: rule.target }, path);
+function literalHits(s, rule, path2, binder) {
+  if (!s.text.includes("*")) return binder.bind({ value: s.text, kind: rule.target }, path2);
   if (rule.target === "name") return binder.glob(s.text);
-  return rule.target === "fqn" ? binder.bind({ value: s.text.replaceAll("*", "**"), kind: "fqn" }, path) : binder.bind({ value: s.text, kind: "path" }, path);
+  return rule.target === "fqn" ? binder.bind({ value: s.text.replaceAll("*", "**"), kind: "fqn" }, path2) : binder.bind({ value: s.text, kind: "path" }, path2);
 }
-function stringHits({ text: text2 }, path, binder) {
-  const bind = (kind) => binder.bind({ value: text2, kind }, path);
+function stringHits({ text: text2 }, path2, binder) {
+  const bind = (kind) => binder.bind({ value: text2, kind }, path2);
   if (text2.includes("*")) return NAME_GLOB.test(text2) && text2.length > MIN_GLOB_TEXT ? binder.glob(text2) : PATH_LIKE.test(text2) ? bind("path") : [];
   if (IDENT.test(text2)) return bind("name");
   if (DOTTED.test(text2)) return bind("fqn");
@@ -14225,45 +14269,45 @@ function findHidden({ root, entries, parsed, symbols, rules }) {
   const binder = makeBinder(symbols, parsed);
   const index = makeIndex(parsed);
   const generated = entries.some((e) => GENERATED.test(e.path));
-  const hidden = [];
+  const hidden2 = [];
   const seen = /* @__PURE__ */ new Set();
-  const emit = (hits, via, file, line) => {
+  const emit = (hits, via, file, line2) => {
     for (const hit of hits) {
-      const key = `${file}:${line}:${via}:${hit.to}:${hit.name}`;
+      const key = `${file}:${line2}:${via}:${hit.to}:${hit.name}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      hidden.push({ to: hit.to, name: hit.name, via, file, line, match: hit.match });
+      hidden2.push({ to: hit.to, name: hit.name, via, file, line: line2, match: hit.match });
     }
   };
-  for (const { path } of entries) {
-    const mine = rules.text.filter((r) => r.matches(path));
-    const source = mine.length ? readSource(root, path) : {};
+  for (const { path: path2 } of entries) {
+    const mine = rules.text.filter((r) => r.matches(path2));
+    const source = mine.length ? readSource(root, path2) : {};
     for (const rule of source.text === void 0 ? [] : mine) {
-      for (const m of extractText(rule, source.text, path)) emit(binder.bind(m, path), rule.via, path, m.line);
+      for (const m of extractText(rule, source.text, path2)) emit(binder.bind(m, path2), rule.via, path2, m.line);
     }
   }
   annotationRoots(rules.source, parsed, new Map(symbols.map((s) => [s.id, s])), generated);
   queryWords(rules.source, parsed, binder, emit);
   symbolRoots(rules.source, symbols);
   implicitRoots(rules.source, symbols, parsed);
-  for (const { path, lang, extracted } of parsed) {
-    const mine = rules.source.filter((r) => (r.extractor === "string-literal" || r.extractor === "dynamic-import") && r.langs.includes(lang.code) && r.matches(path));
-    for (const s of extracted.strings) {
+  for (const { path: path2, lang, extracted: extracted2 } of parsed) {
+    const mine = rules.source.filter((r) => (r.extractor === "string-literal" || r.extractor === "dynamic-import") && r.langs.includes(lang.code) && r.matches(path2));
+    for (const s of extracted2.strings) {
       const rule = mine.find((r) => ruleFits(r, s));
-      if (!rule) emit(stringHits(s, path, binder), "string", path, s.line);
-      else emit(rule.extractor === "dynamic-import" ? importHits(s, path, lang, index, binder) : literalHits(s, rule, path, binder), rule.via, path, s.line);
+      if (!rule) emit(stringHits(s, path2, binder), "string", path2, s.line);
+      else emit(rule.extractor === "dynamic-import" ? importHits(s, path2, lang, index, binder) : literalHits(s, rule, path2, binder), rule.via, path2, s.line);
     }
   }
   const order = (h) => [h.file, String(h.line).padStart(8, "0"), h.name, h.via, h.to ?? ""].join("\0");
-  return hidden.sort((a, b) => order(a) < order(b) ? -1 : 1);
+  return hidden2.sort((a, b) => order(a) < order(b) ? -1 : 1);
 }
 
 // src/modules.mjs
 import { posix as posix8 } from "node:path";
 var BUILDS_FOR = { typescript: ["npm"], tsx: ["npm"], javascript: ["npm"], python: ["python"], go: ["go"], kotlin: ["gradle", "maven"], java: ["gradle", "maven"] };
 var SOURCES = ["build-file", "imports", "jdeps"];
-var dirOf2 = (path) => posix8.dirname(path);
-var within = (dir, path) => dir === "." || path.startsWith(`${dir}/`);
+var dirOf2 = (path2) => posix8.dirname(path2);
+var within = (dir, path2) => dir === "." || path2.startsWith(`${dir}/`);
 function readModule(root, entry) {
   const spec = BUILD_FILES[posix8.basename(entry.path)];
   const source = readSource(root, entry.path);
@@ -14283,9 +14327,9 @@ function declaredEdges(found) {
   return found.flatMap((m) => m.deps.map((d) => d.path === void 0 ? byName.get(`${m.build}:${m.key(d.name)}`) : byDir.get(`${m.build}:${posix8.normalize(d.path)}`)).filter((to) => to && to !== m).map((to) => [m.id, to.id, "build-file"]));
 }
 var deepest = (found, file) => found.filter((m) => BUILDS_FOR[file.lang]?.includes(m.build) && within(m.path, file.path)).sort((a, b) => b.path.length - a.path.length)[0];
-function importEdges(files, symbols, refs2, moduleOf) {
+function importEdges(files2, symbols, refs3, moduleOf) {
   const fileOf = new Map(symbols.map((s) => [s.id, s.file]));
-  return refs2.filter((r) => r.resolution === "resolved" && r.to).map((r) => [moduleOf.get(r.file), moduleOf.get(fileOf.get(r.to)), "imports"]).filter(([from, to]) => from && to && from !== to);
+  return refs3.filter((r) => r.resolution === "resolved" && r.to).map((r) => [moduleOf.get(r.file), moduleOf.get(fileOf.get(r.to)), "imports"]).filter(([from, to]) => from && to && from !== to);
 }
 function moduleRecords(found, edges) {
   const best = /* @__PURE__ */ new Map();
@@ -14293,21 +14337,21 @@ function moduleRecords(found, edges) {
     const key = `${from}\0${to}`;
     best.set(key, Math.min(best.get(key) ?? Infinity, SOURCES.indexOf(source)));
   }
-  return found.map(({ id, path, build: build3 }) => {
+  return found.map(({ id, path: path2, build: build3 }) => {
     const mine = [...best].filter(([key]) => key.startsWith(`${id}\0`)).map(([key, rank]) => [key.slice(id.length + 1), rank]);
     const source = SOURCES[Math.max(0, ...mine.map(([, rank]) => rank))];
-    return { id, path, build: build3, deps: mine.map(([to]) => to).sort(), source };
+    return { id, path: path2, build: build3, deps: mine.map(([to]) => to).sort(), source };
   }).sort((a, b) => a.id < b.id ? -1 : 1);
 }
-function buildModules({ root, entries, files, symbols, refs: refs2 }) {
+function buildModules({ root, entries, files: files2, symbols, refs: refs3 }) {
   const seen = /* @__PURE__ */ new Set();
   const found = entries.filter((e) => Object.hasOwn(BUILD_FILES, posix8.basename(e.path))).map((e) => readModule(root, e)).filter((m) => !seen.has(m.id) && seen.add(m.id));
   const moduleOf = /* @__PURE__ */ new Map();
-  for (const file of files) {
+  for (const file of files2) {
     file.module = deepest(found, file)?.id ?? null;
     moduleOf.set(file.path, file.module);
   }
-  const edges = [...declaredEdges(found), ...importEdges(files, symbols, refs2, moduleOf)];
+  const edges = [...declaredEdges(found), ...importEdges(files2, symbols, refs3, moduleOf)];
   return moduleRecords(found, edges);
 }
 
@@ -14318,31 +14362,33 @@ import { Worker, parentPort } from "node:worker_threads";
 // src/job.mjs
 import { lstatSync as lstatSync2 } from "node:fs";
 import { join as join5 } from "node:path";
-var statOf = (root, path) => {
-  const { mtimeMs, size: size2 } = lstatSync2(join5(root, path));
-  return [mtimeMs, size2];
+var statOf = (root, path2) => {
+  const { ctimeMs, size: size2, ino } = lstatSync2(join5(root, path2));
+  return [ctimeMs, size2, ino];
 };
 async function parseJob(job, parse2) {
-  const { root, path, prior } = job;
-  const stat = prior?.forced ? prior.stat : statOf(root, path);
-  const unchanged = prior && (prior.forced || prior.settled && stat[0] === prior.stat[0] && stat[1] === prior.stat[1]);
-  let source = unchanged ? null : readSource(root, path);
+  const { root, path: path2, prior } = job;
+  const real = statOf(root, path2);
+  const sameFile = prior?.stat[2] === real[2];
+  const vouched = sameFile && prior.forced;
+  const unchanged = vouched || sameFile && prior.settled && real[0] === prior.stat[0] && real[1] === prior.stat[1];
+  let source = unchanged ? null : readSource(root, path2);
   const sha2 = source ? source.sha256 : prior.sha256;
-  let entry = readEntry(root, path, sha2);
+  let entry = readEntry(root, path2, sha2, real[2]);
   if (!entry) {
-    source ??= readSource(root, path);
-    entry = await parseEntry(LANGS.find((l) => l.name === job.lang), path, source, parse2);
-    writeEntry(root, path, sha2, entry);
+    source ??= readSource(root, path2);
+    entry = await parseEntry(LANGS.find((l) => l.name === job.lang), path2, source, parse2);
+    writeEntry(root, path2, sha2, real[2], entry);
   }
-  return { path, sha256: sha2, stat, ...entry };
+  return { path: path2, sha256: sha2, stat: vouched ? prior.stat : real, ...entry };
 }
-async function parseEntry(lang, path, source, parse2) {
+async function parseEntry(lang, path2, source, parse2) {
   const tree2 = source.text === void 0 ? null : await parse2(lang, source.text);
   if (!tree2) return { status: `skipped:${source.skipped ?? "timeout"}`, extracted: null };
-  const extracted = extract(tree2, lang.adapter, { path, code: lang.code, ids: /* @__PURE__ */ new Map() });
+  const extracted2 = extract(tree2, lang.adapter, { path: path2, code: lang.code, ids: /* @__PURE__ */ new Map() });
   const status = tree2.rootNode.hasError ? "errors" : "parsed";
   tree2.delete();
-  return { status, extracted };
+  return { status, extracted: extracted2 };
 }
 
 // src/parser.mjs
@@ -15892,11 +15938,11 @@ async function Module2(moduleArg = {}) {
   }, "quit_");
   var _scriptName = import.meta.url;
   var scriptDirectory = "";
-  function locateFile(path) {
+  function locateFile(path2) {
     if (Module["locateFile"]) {
-      return Module["locateFile"](path, scriptDirectory);
+      return Module["locateFile"](path2, scriptDirectory);
     }
-    return scriptDirectory + path;
+    return scriptDirectory + path2;
   }
   __name(locateFile, "locateFile");
   var readAsync, readBinary;
@@ -16218,16 +16264,16 @@ async function Module2(moduleArg = {}) {
     if (endPtr - idx > 16 && heapOrArray.buffer && UTF8Decoder) {
       return UTF8Decoder.decode(heapOrArray.subarray(idx, endPtr));
     }
-    var str = "";
+    var str2 = "";
     while (idx < endPtr) {
       var u0 = heapOrArray[idx++];
       if (!(u0 & 128)) {
-        str += String.fromCharCode(u0);
+        str2 += String.fromCharCode(u0);
         continue;
       }
       var u1 = heapOrArray[idx++] & 63;
       if ((u0 & 224) == 192) {
-        str += String.fromCharCode((u0 & 31) << 6 | u1);
+        str2 += String.fromCharCode((u0 & 31) << 6 | u1);
         continue;
       }
       var u2 = heapOrArray[idx++] & 63;
@@ -16237,13 +16283,13 @@ async function Module2(moduleArg = {}) {
         u0 = (u0 & 7) << 18 | u1 << 12 | u2 << 6 | heapOrArray[idx++] & 63;
       }
       if (u0 < 65536) {
-        str += String.fromCharCode(u0);
+        str2 += String.fromCharCode(u0);
       } else {
         var ch = u0 - 65536;
-        str += String.fromCharCode(55296 | ch >> 10, 56320 | ch & 1023);
+        str2 += String.fromCharCode(55296 | ch >> 10, 56320 | ch & 1023);
       }
     }
-    return str;
+    return str2;
   }, "UTF8ArrayToString");
   var getDylinkMetadata = /* @__PURE__ */ __name((binary2) => {
     var offset = 0;
@@ -17102,10 +17148,10 @@ async function Module2(moduleArg = {}) {
     }
     quit_(1, e);
   }, "handleException");
-  var lengthBytesUTF8 = /* @__PURE__ */ __name((str) => {
+  var lengthBytesUTF8 = /* @__PURE__ */ __name((str2) => {
     var len = 0;
-    for (var i2 = 0; i2 < str.length; ++i2) {
-      var c = str.charCodeAt(i2);
+    for (var i2 = 0; i2 < str2.length; ++i2) {
+      var c = str2.charCodeAt(i2);
       if (c <= 127) {
         len++;
       } else if (c <= 2047) {
@@ -17119,12 +17165,12 @@ async function Module2(moduleArg = {}) {
     }
     return len;
   }, "lengthBytesUTF8");
-  var stringToUTF8Array = /* @__PURE__ */ __name((str, heap, outIdx, maxBytesToWrite) => {
+  var stringToUTF8Array = /* @__PURE__ */ __name((str2, heap, outIdx, maxBytesToWrite) => {
     if (!(maxBytesToWrite > 0)) return 0;
     var startIdx = outIdx;
     var endIdx = outIdx + maxBytesToWrite - 1;
-    for (var i2 = 0; i2 < str.length; ++i2) {
-      var u = str.codePointAt(i2);
+    for (var i2 = 0; i2 < str2.length; ++i2) {
+      var u = str2.codePointAt(i2);
       if (u <= 127) {
         if (outIdx >= endIdx) break;
         heap[outIdx++] = u;
@@ -17149,30 +17195,30 @@ async function Module2(moduleArg = {}) {
     heap[outIdx] = 0;
     return outIdx - startIdx;
   }, "stringToUTF8Array");
-  var stringToUTF8 = /* @__PURE__ */ __name((str, outPtr, maxBytesToWrite) => stringToUTF8Array(str, HEAPU8, outPtr, maxBytesToWrite), "stringToUTF8");
+  var stringToUTF8 = /* @__PURE__ */ __name((str2, outPtr, maxBytesToWrite) => stringToUTF8Array(str2, HEAPU8, outPtr, maxBytesToWrite), "stringToUTF8");
   var stackAlloc = /* @__PURE__ */ __name((sz) => __emscripten_stack_alloc(sz), "stackAlloc");
-  var stringToUTF8OnStack = /* @__PURE__ */ __name((str) => {
-    var size2 = lengthBytesUTF8(str) + 1;
+  var stringToUTF8OnStack = /* @__PURE__ */ __name((str2) => {
+    var size2 = lengthBytesUTF8(str2) + 1;
     var ret = stackAlloc(size2);
-    stringToUTF8(str, ret, size2);
+    stringToUTF8(str2, ret, size2);
     return ret;
   }, "stringToUTF8OnStack");
   var AsciiToString = /* @__PURE__ */ __name((ptr) => {
-    var str = "";
+    var str2 = "";
     while (1) {
       var ch = HEAPU8[ptr++];
-      if (!ch) return str;
-      str += String.fromCharCode(ch);
+      if (!ch) return str2;
+      str2 += String.fromCharCode(ch);
     }
   }, "AsciiToString");
-  var stringToUTF16 = /* @__PURE__ */ __name((str, outPtr, maxBytesToWrite) => {
+  var stringToUTF16 = /* @__PURE__ */ __name((str2, outPtr, maxBytesToWrite) => {
     maxBytesToWrite ??= 2147483647;
     if (maxBytesToWrite < 2) return 0;
     maxBytesToWrite -= 2;
     var startPtr = outPtr;
-    var numCharsToWrite = maxBytesToWrite < str.length * 2 ? maxBytesToWrite / 2 : str.length;
+    var numCharsToWrite = maxBytesToWrite < str2.length * 2 ? maxBytesToWrite / 2 : str2.length;
     for (var i2 = 0; i2 < numCharsToWrite; ++i2) {
-      var codeUnit = str.charCodeAt(i2);
+      var codeUnit = str2.charCodeAt(i2);
       LE_HEAP_STORE_I16((outPtr >> 1) * 2, codeUnit);
       outPtr += 2;
     }
@@ -18440,12 +18486,12 @@ import { extname as extname2, join as join6, posix as posix10 } from "node:path"
 
 // src/reports/json-tools.mjs
 var plain3 = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
-var list = (value) => Array.isArray(value) ? value : [];
+var list2 = (value) => Array.isArray(value) ? value : [];
 var KNIP_KINDS = ["exports", "types", "classMembers", "enumMembers"];
-var unusedItem = (tool, rule, file, line, name2, detail) => ({ type: "finding", tool, rule, kind: "unused", file: String(file), line: Number(line) || 1, name: name2, detail });
+var unusedItem = (tool, rule, file, line2, name2, detail) => ({ type: "finding", tool, rule, kind: "unused", file: String(file), line: Number(line2) || 1, name: name2, detail });
 function knip(data) {
-  const items = list(data.files).map((file) => ({ type: "unused-file", tool: "knip", file: String(file) }));
-  for (const issue of list(data.issues).map(plain3)) {
+  const items = list2(data.files).map((file) => ({ type: "unused-file", tool: "knip", file: String(file) }));
+  for (const issue of list2(data.issues).map(plain3)) {
     for (const key of KNIP_KINDS) {
       const found = Array.isArray(issue[key]) ? issue[key] : Object.values(plain3(issue[key])).flat();
       items.push(...found.map(plain3).filter((e) => typeof e.name === "string").map((e) => unusedItem("knip", `unused ${key}`, issue.file, e.line, e.name, `unused ${key.replace(/s$/, "")} ${e.name}`)));
@@ -18454,22 +18500,22 @@ function knip(data) {
   return items;
 }
 function deadcode(data) {
-  return list(data).flatMap((pkg) => list(plain3(pkg).Funcs).map(plain3)).map((fn) => {
-    const [, file, line] = /^(.*):(\d+):\d+$/.exec(String(fn.Posn)) ?? [];
+  return list2(data).flatMap((pkg) => list2(plain3(pkg).Funcs).map(plain3)).map((fn) => {
+    const [, file, line2] = /^(.*):(\d+):\d+$/.exec(String(fn.Posn)) ?? [];
     const name2 = String(fn.RelName ?? fn.Name).split(".").at(-1);
-    return file ? unusedItem("deadcode", "unreachable function", file, line, name2, `unreachable ${fn.Name}`) : null;
+    return file ? unusedItem("deadcode", "unreachable function", file, line2, name2, `unreachable ${fn.Name}`) : null;
   }).filter(Boolean);
 }
 var PMD_UNUSED = /* @__PURE__ */ new Set(["UnusedPrivateMethod", "UnusedPrivateField"]);
 var PMD_OTHER = { UnusedLocalVariable: "unused-local", CognitiveComplexity: "complexity", CyclomaticComplexity: "complexity" };
-function pmdFinding(rule, file, line, name2, message) {
-  if (PMD_UNUSED.has(rule)) return unusedItem("pmd", rule, file, line, name2, message);
-  return PMD_OTHER[rule] ? { type: "finding", tool: "pmd", rule, kind: PMD_OTHER[rule], file: String(file), line: Number(line) || 1, detail: message } : null;
+function pmdFinding(rule, file, line2, name2, message) {
+  if (PMD_UNUSED.has(rule)) return unusedItem("pmd", rule, file, line2, name2, message);
+  return PMD_OTHER[rule] ? { type: "finding", tool: "pmd", rule, kind: PMD_OTHER[rule], file: String(file), line: Number(line2) || 1, detail: message } : null;
 }
 var quoted = (message) => /'([A-Za-z_$][\w$]*)/.exec(String(message))?.[1];
 function pmdSarif(data) {
-  return list(data.runs).flatMap((run2) => list(plain3(run2).results)).map(plain3).map((result) => {
-    const place2 = plain3(plain3(list(result.locations)[0]).physicalLocation);
+  return list2(data.runs).flatMap((run2) => list2(plain3(run2).results)).map(plain3).map((result) => {
+    const place2 = plain3(plain3(list2(result.locations)[0]).physicalLocation);
     const message = String(plain3(result.message).text ?? "");
     return pmdFinding(String(result.ruleId), plain3(place2.artifactLocation).uri ?? "", plain3(place2.region).startLine, quoted(message), message);
   }).filter(Boolean);
@@ -18493,27 +18539,27 @@ var KINDS_BY_RULE = {
   UUF_UNUSED_FIELD: ["field", "variable"],
   UnusedClass: ["class"]
 };
-var normal = (path) => path.split("\\").join("/").replace(/^\.\//, "");
-var size = (symbol) => symbol.span[1] - symbol.span[0];
-function makeLocator(files, symbols) {
+var normal = (path2) => path2.split("\\").join("/").replace(/^\.\//, "");
+var size = (symbol2) => symbol2.span[1] - symbol2.span[0];
+function makeLocator(files2, symbols) {
   const byBase = /* @__PURE__ */ new Map();
-  for (const f of files) byBase.set(posix9.basename(f.path), [...byBase.get(posix9.basename(f.path)) ?? [], f.path]);
+  for (const f of files2) byBase.set(posix9.basename(f.path), [...byBase.get(posix9.basename(f.path)) ?? [], f.path]);
   const byFile = /* @__PURE__ */ new Map();
   for (const s of symbols) byFile.set(s.file, [...byFile.get(s.file) ?? [], s]);
-  const fileOf = (path) => {
-    const n = normal(String(path));
+  const fileOf = (path2) => {
+    const n = normal(String(path2));
     const fits = (byBase.get(posix9.basename(n)) ?? []).filter((p) => p === n || n.endsWith(`/${p}`) || p.endsWith(`/${n}`));
     return fits.length === 1 ? fits[0] : void 0;
   };
   const inFile = (file) => byFile.get(file) ?? [];
-  const around = (file, line) => inFile(file).filter((s) => s.span[0] <= line && line <= s.span[1]).sort((a, b) => size(a) - size(b));
+  const around = (file, line2) => inFile(file).filter((s) => s.span[0] <= line2 && line2 <= s.span[1]).sort((a, b) => size(a) - size(b));
   return {
     fileOf,
     inFile,
     /** The symbol a finding is about: same name, whose span holds the line, of a kind the rule allows. */
-    named: (file, line, name2, rule) => around(file, line).find((s) => s.name === name2 && (!KINDS_BY_RULE[rule] || KINDS_BY_RULE[rule].includes(s.kind))),
+    named: (file, line2, name2, rule) => around(file, line2).find((s) => s.name === name2 && (!KINDS_BY_RULE[rule] || KINDS_BY_RULE[rule].includes(s.kind))),
     /** The innermost symbol that holds the line. */
-    innermost: (file, line) => around(file, line)[0]
+    innermost: (file, line2) => around(file, line2)[0]
   };
 }
 
@@ -18524,10 +18570,10 @@ var ERROR_PRONE = /^(.+?\.(?:java|kt)):(\d+)(?::\d+)?: (?:warning|error): \[(Unu
 var DOT_EDGE = /"([^"]{1,300})"\s*->\s*"([^"]{1,300})"/;
 var lines = (text2) => text2.split(/\r?\n/).map((l) => l.slice(0, MAX_LINE2));
 function vulture(text2) {
-  return lines(text2).map((l) => VULTURE.exec(l)).filter((m) => m && m[3] !== "import").map(([, file, line, kind, name2, confidence]) => ({ type: "finding", tool: "vulture", rule: `unused ${kind}`, kind: "unused", file, line: Number(line), name: name2, detail: `unused ${kind} ${name2} (${confidence}% confidence)` }));
+  return lines(text2).map((l) => VULTURE.exec(l)).filter((m) => m && m[3] !== "import").map(([, file, line2, kind, name2, confidence]) => ({ type: "finding", tool: "vulture", rule: `unused ${kind}`, kind: "unused", file, line: Number(line2), name: name2, detail: `unused ${kind} ${name2} (${confidence}% confidence)` }));
 }
 function errorProne(text2) {
-  return lines(text2).map((l) => ERROR_PRONE.exec(l)).filter(Boolean).map(([, file, line, rule, message]) => ({ type: "finding", tool: "errorprone", rule, kind: "unused", file, line: Number(line), name: /'([^']+)'/.exec(message)?.[1], detail: message }));
+  return lines(text2).map((l) => ERROR_PRONE.exec(l)).filter(Boolean).map(([, file, line2, rule, message]) => ({ type: "finding", tool: "errorprone", rule, kind: "unused", file, line: Number(line2), name: /'([^']+)'/.exec(message)?.[1], detail: message }));
 }
 var archive = (node) => node.replace(/ \(.*\)$/, "");
 function jdeps(text2) {
@@ -18583,18 +18629,18 @@ function listReports(root, dir) {
   const found = [];
   const walk = (rel, depth) => {
     for (const entry of readdirSync3(join6(root, rel), { withFileTypes: true })) {
-      const path = posix10.join(rel, entry.name);
+      const path2 = posix10.join(rel, entry.name);
       if (entry.isSymbolicLink()) continue;
-      if (entry.isDirectory() && depth < MAX_DEPTH) walk(path, depth + 1);
-      else if (entry.isFile() && EXTENSIONS2.has(extname2(entry.name))) found.push(path);
+      if (entry.isDirectory() && depth < MAX_DEPTH) walk(path2, depth + 1);
+      else if (entry.isFile() && EXTENSIONS2.has(extname2(entry.name))) found.push(path2);
     }
   };
   walk(regularDir(root, dir), 0);
   return found.sort().slice(0, MAX_FILES);
 }
-function readReport(root, path) {
-  const { text: text2 } = readInput(root, path);
-  const ext = extname2(path);
+function readReport(root, path2) {
+  const { text: text2 } = readInput(root, path2);
+  const ext = extname2(path2);
   if (ext === ".json" || ext === ".sarif") {
     const data = JSON.parse(text2);
     const found = classifyJson(data);
@@ -18611,16 +18657,16 @@ var note = (message) => console.error(`stalecut-map: ${message}`);
 function readAll(root, dir) {
   const sources = [];
   const items = [];
-  for (const path of listReports(root, dir)) {
+  for (const path2 of listReports(root, dir)) {
     let report = null;
     try {
-      report = readReport(root, path);
+      report = readReport(root, path2);
     } catch (error) {
-      note(`cannot read report ${path}: ${error.message}`);
+      note(`cannot read report ${path2}: ${error.message}`);
       continue;
     }
-    if (!report) note(`skipped ${path}: no known tool report`);
-    for (const tool of report?.tools ?? []) sources.push({ tool, file: path });
+    if (!report) note(`skipped ${path2}: no known tool report`);
+    for (const tool of report?.tools ?? []) sources.push({ tool, file: path2 });
     items.push(...report?.items ?? []);
   }
   return { sources, items };
@@ -18630,8 +18676,8 @@ function applyFinding(item, where, out2) {
   const file = where.fileOf(item.file);
   if (!file) return;
   if (item.kind === "unused") {
-    const symbol = item.name && where.named(file, item.line, item.name, item.rule);
-    if (symbol) addTool(out2, symbol.id, item.tool);
+    const symbol2 = item.name && where.named(file, item.line, item.name, item.rule);
+    if (symbol2) addTool(out2, symbol2.id, item.tool);
     return;
   }
   out2.findings.push({ tool: item.tool, rule: item.rule, kind: item.kind, symbol: where.innermost(file, item.line)?.id ?? null, file, line: item.line, detail: String(item.detail).slice(0, MAX_DETAIL) });
@@ -18649,9 +18695,9 @@ function applyCoverage(coverage, where, out2) {
     }
   }
 }
-function readReports(root, dir, files, symbols) {
+function readReports(root, dir, files2, symbols) {
   const { sources, items } = readAll(root, dir);
-  const where = makeLocator(files, symbols);
+  const where = makeLocator(files2, symbols);
   const out2 = { sources, findings: [], tools: /* @__PURE__ */ new Map(), covered: /* @__PURE__ */ new Map(), edges: items.filter((i2) => i2.type === "edge") };
   for (const item of items.filter((i2) => i2.type === "finding" || i2.type === "duplicate")) applyFinding(item, where, out2);
   for (const item of items.filter((i2) => i2.type === "unused-file")) {
@@ -18661,8 +18707,8 @@ function readReports(root, dir, files, symbols) {
   applyCoverage(items.filter((i2) => i2.type === "coverage"), where, out2);
   return out2;
 }
-function attachEvidence(verdicts, { tools, covered }) {
-  for (const v of verdicts) {
+function attachEvidence(verdicts2, { tools, covered }) {
+  for (const v of verdicts2) {
     v.tools = [...tools.get(v.symbol) ?? []].sort();
     v.covered = covered.get(v.symbol) ?? null;
   }
@@ -18671,20 +18717,20 @@ function attachEvidence(verdicts, { tools, covered }) {
 // src/reports/jdeps.mjs
 var ARCHIVE = /\.(jar|zip|war)$/;
 var VERSION = /-\d[\w.]*$/;
-function moduleOfNode(node, files, modules) {
+function moduleOfNode(node, files2, modules2) {
   if (ARCHIVE.test(node)) {
     const base = node.replace(/^.*[\\/]/, "").replace(ARCHIVE, "").replace(VERSION, "");
-    return modules.find((m) => m.id.endsWith(`:${base}`) || m.id.endsWith(`/${base}`))?.id;
+    return modules2.find((m) => m.id.endsWith(`:${base}`) || m.id.endsWith(`/${base}`))?.id;
   }
   const folder2 = node.replaceAll(".", "/");
-  const owners = new Set(files.filter((f) => f.path.startsWith(`${folder2}/`) || f.path.includes(`/${folder2}/`)).map((f) => f.module));
+  const owners = new Set(files2.filter((f) => f.path.startsWith(`${folder2}/`) || f.path.includes(`/${folder2}/`)).map((f) => f.module));
   return owners.size === 1 ? [...owners][0] ?? void 0 : void 0;
 }
-function addJdepsEdges(modules, edges, files) {
-  const found = new Map(modules.map((m) => [m.id, { ...m, deps: [...m.deps] }]));
+function addJdepsEdges(modules2, edges, files2) {
+  const found = new Map(modules2.map((m) => [m.id, { ...m, deps: [...m.deps] }]));
   for (const { from, to } of edges) {
-    const a = moduleOfNode(from, files, modules);
-    const b = moduleOfNode(to, files, modules);
+    const a = moduleOfNode(from, files2, modules2);
+    const b = moduleOfNode(to, files2, modules2);
     if (!a || !b || a === b || found.get(a).deps.includes(b)) continue;
     found.get(a).deps.push(b);
     found.get(a).source = "jdeps";
@@ -18694,33 +18740,33 @@ function addJdepsEdges(modules, edges, files) {
 
 // src/build.mjs
 var NO_EVIDENCE = { sources: [], findings: [], tools: /* @__PURE__ */ new Map(), covered: /* @__PURE__ */ new Map(), edges: [] };
-function priorOf(index, path, only) {
-  const known = index.files[path];
+function priorOf(index, path2, only) {
+  const known = Object.hasOwn(index.files, path2) ? index.files[path2] : null;
   if (!known) return null;
-  const [mtimeMs, size2, sha2563] = known;
-  return { sha256: sha2563, stat: [mtimeMs, size2], settled: isSettled(index, mtimeMs), forced: only !== null && !only.has(path) };
+  const [ctimeMs, size2, ino, sha2563] = known;
+  return { sha256: sha2563, stat: [ctimeMs, size2, ino], settled: isSettled(index, ctimeMs), forced: only !== null && !only.has(path2) };
 }
 async function parseFiles(root, entries, only) {
   const index = readIndex(root);
   if (only && !Object.keys(index.files).length) throw new Error("No earlier build to update. Run the build command first.");
   const sources = entries.filter((e) => e.lang);
-  const done = new Map((await runJobs(sources.map(({ path, lang }) => ({ root, path, lang: lang.name, prior: priorOf(index, path, only) })))).map((r) => [r.path, r]));
+  const done = new Map((await runJobs(sources.map(({ path: path2, lang }) => ({ root, path: path2, lang: lang.name, prior: priorOf(index, path2, only) })))).map((r) => [r.path, r]));
   writeIndex(root, Object.fromEntries([...done.values()].map((r) => [r.path, [...r.stat, r.sha256]])));
-  pruneEntries(root, [...done.values()].map((r) => [r.path, r.sha256]));
-  const files = sources.map(({ path, lang }) => ({ id: path, path, lang: lang.name, sha256: done.get(path).sha256, module: null, status: done.get(path).status }));
-  const parsed = sources.filter(({ path }) => done.get(path).extracted).map(({ path, lang }) => ({ path, lang, extracted: done.get(path).extracted }));
-  return { files, parsed };
+  pruneEntries(root, [...done.values()].map((r) => [r.path, r.sha256, r.stat[2]]));
+  const files2 = sources.map(({ path: path2, lang }) => ({ id: path2, path: path2, lang: lang.name, sha256: done.get(path2).sha256, module: null, status: done.get(path2).status }));
+  const parsed = sources.filter(({ path: path2 }) => done.get(path2).extracted).map(({ path: path2, lang }) => ({ path: path2, lang, extracted: done.get(path2).extracted }));
+  return { files: files2, parsed };
 }
 async function buildMap(root, { graphify = null, reports = null, only = null } = {}) {
   const rules = loadRules();
-  const entries = listFiles(root, (path) => rules.wants(path) || isBuildFile(path));
-  const { files, parsed } = await parseFiles(root, entries, only);
+  const entries = listFiles(root, (path2) => rules.wants(path2) || isBuildFile(path2));
+  const { files: files2, parsed } = await parseFiles(root, entries, only);
   const symbols = parsed.flatMap((f) => f.extracted.symbols);
   const parserRefs = resolveRefs(parsed);
   const graph = graphify ? readGraphify(root, graphify, symbols, parserRefs) : null;
-  const refs2 = [...parserRefs, ...graph?.refs ?? []];
-  const modules = buildModules({ root, entries, files, symbols, refs: refs2 });
-  const evidence = reports ? readReports(root, reports, files, symbols) : NO_EVIDENCE;
+  const refs3 = [...parserRefs, ...graph?.refs ?? []];
+  const modules2 = buildModules({ root, entries, files: files2, symbols, refs: refs3 });
+  const evidence = reports ? readReports(root, reports, files2, symbols) : NO_EVIDENCE;
   const used = new Set(parsed.map((f) => f.lang));
   const map = {
     schema: 1,
@@ -18728,11 +18774,11 @@ async function buildMap(root, { graphify = null, reports = null, only = null } =
     root: ".",
     builtAt: (/* @__PURE__ */ new Date()).toISOString(),
     sources: { parser: [...used].map((l) => `${l.name}@${package_default.dependencies[l.pkg]}`).sort(), graphify: graph?.info ?? null, reports: evidence.sources },
-    files,
+    files: files2,
     symbols,
-    refs: refs2,
+    refs: refs3,
     hidden: findHidden({ root, entries, parsed, symbols, rules }),
-    modules: addJdepsEdges(modules, evidence.edges, files),
+    modules: addJdepsEdges(modules2, evidence.edges, files2),
     findings: evidence.findings,
     verdicts: []
   };
@@ -18742,31 +18788,31 @@ async function buildMap(root, { graphify = null, reports = null, only = null } =
 }
 
 // src/sweep.mjs
-import { existsSync as existsSync3 } from "node:fs";
+import { existsSync } from "node:fs";
 import { join as join7 } from "node:path";
 var FILE2 = join7(".stalecut", "sweep-state.json");
 var DECISIONS = ["keep", "delete", "skip"];
 function readDecisions(root) {
-  if (!existsSync3(join7(root, FILE2))) return {};
+  if (!existsSync(join7(root, FILE2))) return {};
   const state = JSON.parse(readInput(root, FILE2).text);
-  if (state.schema !== 1 || typeof state.decisions !== "object") throw new Error(`${FILE2} is not a schema 1 sweep state. Delete it to start the sweep again.`);
+  if (!validSweep(state)) throw new Error(`${FILE2} is not a schema 1 sweep state. Delete it to start the sweep again.`);
   return state.decisions;
 }
 function decide(decisions, map, choices) {
-  const files = new Map(map.files.map((f) => [f.path, f.sha256]));
+  const files2 = new Map(map.files.map((f) => [f.path, f.sha256]));
   const symbols = new Map(map.symbols.map((s) => [s.id, s]));
   for (const decision of DECISIONS) {
     for (const id of choices[decision] ?? []) {
       if (!symbols.has(id)) throw new Error(`No symbol ${id} in the map, so it cannot be marked ${decision}`);
-      decisions[id] = { decision, sha256: files.get(symbols.get(id).file) };
+      decisions[id] = { decision, sha256: files2.get(symbols.get(id).file) };
     }
   }
   return decisions;
 }
 function settled(decisions, map) {
-  const files = new Map(map.files.map((f) => [f.path, f.sha256]));
+  const files2 = new Map(map.files.map((f) => [f.path, f.sha256]));
   const symbols = new Map(map.symbols.map((s) => [s.id, s]));
-  return new Set(Object.entries(decisions).filter(([id, d]) => symbols.has(id) && files.get(symbols.get(id).file) === d.sha256).map(([id]) => id));
+  return new Set(Object.entries(decisions).filter(([id, d]) => symbols.has(id) && files2.get(symbols.get(id).file) === d.sha256).map(([id]) => id));
 }
 function writeDecisions(root, decisions, map) {
   const ids = new Set(map.symbols.map((s) => s.id));
@@ -18777,7 +18823,7 @@ function writeDecisions(root, decisions, map) {
 }
 
 // src/store.mjs
-import { closeSync as closeSync2, existsSync as existsSync4, mkdirSync as mkdirSync3, openSync as openSync2, readSync as readSync2, rmSync as rmSync3, writeSync } from "node:fs";
+import { closeSync as closeSync2, existsSync as existsSync2, lstatSync as lstatSync3, mkdirSync as mkdirSync3, openSync as openSync2, readSync as readSync2, rmSync as rmSync3, writeSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 import { join as join8 } from "node:path";
 var SHARD_FILES = 5e4;
@@ -18805,7 +18851,7 @@ function* readLines(root, rel) {
     for (let n = readSync2(fd, buffer, 0, CHUNK_BYTES, null); n > 0; n = readSync2(fd, buffer, 0, CHUNK_BYTES, null)) {
       const lines2 = (rest + decoder.write(buffer.subarray(0, n))).split("\n");
       rest = lines2.pop();
-      for (const line of lines2) yield JSON.parse(line);
+      for (const line2 of lines2) yield JSON.parse(line2);
     }
   } finally {
     closeSync2(fd);
@@ -18823,29 +18869,50 @@ function saveMap(root, map, shard) {
   mkdirSync3(join8(root, paths.dir), { recursive: true });
   const meta = Object.fromEntries(Object.entries(map).filter(([key]) => !LISTS.includes(key)));
   writeStore(root, join8(paths.dir, "meta.json"), JSON.stringify(meta));
-  for (const list2 of LISTS) writeLines(root, join8(paths.dir, `${list2}.jsonl`), map[list2]);
+  for (const list3 of LISTS) writeLines(root, join8(paths.dir, `${list3}.jsonl`), map[list3]);
   return ".stalecut/map/";
 }
+function checkFiles(root, map) {
+  const index = readIndex(root);
+  for (const { path: path2, sha256: sha2563 } of map.files) {
+    try {
+      const { full, size: size2 } = regularFile(root, path2);
+      const { ctimeMs, ino } = lstatSync3(full);
+      const known = Object.hasOwn(index.files, path2) ? index.files[path2] : null;
+      const vouched = known?.[0] === ctimeMs && known[1] === size2 && known[2] === ino && known[3] === sha2563 && isSettled(index, ctimeMs);
+      if (!vouched && hashFile(full) !== sha2563) throw new Error("it changed");
+    } catch (error) {
+      throw new Error(`${path2} is gone, a link, or changed since the map was built (${error.code ?? error.message}). Run build again.`);
+    }
+  }
+}
+var recomputed = (map) => {
+  const stored = new Map(map.verdicts.map((v) => [v.symbol, v]));
+  return computeVerdicts(map).map((v) => ({ ...v, tools: stored.get(v.symbol)?.tools ?? [], covered: stored.get(v.symbol)?.covered ?? null }));
+};
 function loadMap(root) {
-  const sharded = existsSync4(join8(root, paths.dir, "meta.json"));
-  if (!sharded && !existsSync4(join8(root, paths.single))) throw new Error("No .stalecut/map.json here. Run the build command first.");
-  const map = sharded ? { ...JSON.parse(readInput(root, join8(paths.dir, "meta.json")).text), ...Object.fromEntries(LISTS.map((list2) => [list2, [...readLines(root, join8(paths.dir, `${list2}.jsonl`))]])) } : JSON.parse(readInput(root, paths.single).text);
+  const sharded = existsSync2(join8(root, paths.dir, "meta.json"));
+  if (!sharded && !existsSync2(join8(root, paths.single))) throw new Error("No .stalecut/map.json here. Run the build command first.");
+  const map = sharded ? { ...JSON.parse(readInput(root, join8(paths.dir, "meta.json")).text), ...Object.fromEntries(LISTS.map((list3) => [list3, [...readLines(root, join8(paths.dir, `${list3}.jsonl`))]])) } : JSON.parse(readInput(root, paths.single).text);
   if (map.schema !== 1) throw new Error(`The map has schema ${map.schema}; this tool reads schema 1. Run build again.`);
-  return map;
+  checkMap(map);
+  checkFiles(root, map);
+  return { ...map, verdicts: recomputed(map) };
 }
 
 // src/cli.mjs
 var DEFAULT_BUDGET = 4e4;
 var USAGE = `Usage: stalecut-map <command> [--root DIR] [--text]
-  build [--graphify FILE] [--reports DIR] [--shard]   parse the project and write .stalecut/map.json (shards in .stalecut/map/ with --shard or above 50000 files); reads graphify-out/graph.json when it exists
+  build [--graphify FILE] [--reports DIR] [--shard] [--fresh]   parse the project and write .stalecut/map.json (shards in .stalecut/map/ with --shard or above 50000 files); --graphify and --reports are read only when named; --fresh drops the parse cache first (use it on a branch that is not yours)
   update --files a,b | --stdin   rebuild after a change: only the listed files are read again, the rest comes from the cache
   refs <symbol-id|file:line>   print one card: the symbol, its body, its refs and its verdict
   unused [--files a,b] [--module ID] [--dir FOLDER]   symbols that are not used, with verdict and reasons
   modules [--mermaid]          the module graph, its cycles and leaf modules; --mermaid draws it as a flowchart
-  baseline write|check         write .stalecut/baseline.json from the current findings; check fails (exit 1) on a new or worse finding, or more findings of a rule in a module than the baseline
+  baseline write | check --baseline FILE   write .stalecut/baseline.json from the current findings; check compares with the file you name (a baseline hides findings, so none is read by default) and fails (exit 1) on a new or worse finding, or more findings of a rule in a module than the baseline
   cards [--budget TOKENS] [--dir FOLDER] [--resume] [--keep ID] [--delete ID] [--skip ID]   the sweep queue as cards under a token budget (default ${DEFAULT_BUDGET}); the ids are remembered in .stalecut/sweep-state.json, and --resume leaves decided items out`;
 async function build2(root, values, only = null) {
-  const map = await buildMap(root, { graphify: graphPath(root, values.graphify), reports: values.reports, only });
+  if (values.fresh) rmSync4(join9(root, ".stalecut", "cache"), { recursive: true, force: true });
+  const map = await buildMap(root, { graphify: values.graphify, reports: values.reports, only });
   const out2 = saveMap(root, map, values.shard);
   const count = (test) => map.files.filter((f) => test(f.status)).length;
   const levels = Object.fromEntries(["certain", "likely", "ask", "used"].map((l) => [l, map.verdicts.filter((v) => v.level === l).length]));
@@ -18856,15 +18923,15 @@ Verdicts: ${Object.entries(levels).map(([l, n]) => `${n} ${l}`).join(", ")}`;
 }
 function changedFiles(root, values) {
   if (!values.files && !values.stdin) throw new Error(USAGE);
-  const list2 = values.stdin ? readFileSync5(0, "utf8").split(/\r?\n/) : values.files.split(",");
-  return new Set(list2.map((p) => p.trim()).filter(Boolean).map((p) => insideRoot(root, p)));
+  const list3 = values.stdin ? readFileSync5(0, "utf8").split(/\r?\n/) : values.files.split(",");
+  return new Set(list3.map((p) => p.trim()).filter(Boolean).map((p) => insideRoot(root, p)));
 }
-function refs(root, query) {
+function refs2(root, query) {
   if (!query) throw new Error(USAGE);
   const map = loadMap(root);
-  const symbol = findSymbol(map, query);
-  if (!symbol) throw new Error(`No symbol matches ${query}`);
-  const card = makeCard(root, map, symbol);
+  const symbol2 = findSymbol(map, query);
+  if (!symbol2) throw new Error(`No symbol matches ${query}`);
+  const card = makeCard(root, map, symbol2);
   return { result: card, text: cardText(card) };
 }
 var folder = (root, dir) => {
@@ -18878,22 +18945,23 @@ ${v.reasons.map((r) => `    - ${r}`).join("\n")}`).join("\n");
   return { result, text: text2 };
 }
 function moduleGraph(root, values) {
-  const { modules } = loadMap(root);
-  const result = { modules, ...analyseModules(modules) };
-  const text2 = values.mermaid ? mermaid(modules) : modules.map((m) => `${m.id}  ${m.path}  -> ${m.deps.join(", ") || "-"}`).join("\n");
+  const { modules: modules2 } = loadMap(root);
+  const result = { modules: modules2, ...analyseModules(modules2) };
+  const text2 = values.mermaid ? mermaid(modules2) : modules2.map((m) => `${m.id}  ${m.path}  -> ${m.deps.join(", ") || "-"}`).join("\n");
   return { result, text: text2 };
 }
-function baseline(root, action) {
+function baseline(root, action, file) {
   if (!["write", "check"].includes(action)) throw new Error(USAGE);
   const map = loadMap(root);
   if (action === "write") {
     const written = writeBaseline(root, map);
     return { result: { written }, text: `Baseline written: ${written} findings -> .stalecut/baseline.json` };
   }
-  const result = checkBaseline(root, map);
-  const line = (item) => `  ${item.rule}  ${item.symbol ?? item.key}`;
+  if (!file) throw new Error("baseline check needs --baseline FILE: the baseline is read only from a file you name, for example one taken from the base branch.");
+  const result = checkBaseline(root, map, file);
+  const line2 = (item) => `  ${item.rule}  ${item.symbol ?? item.key}`;
   const trend = Object.entries(result.counts).map(([module2, rules]) => `  ${module2}: ${Object.entries(rules).map(([rule, [was, now]]) => `${rule} ${was} -> ${now}`).join(", ")}`);
-  const text2 = [result.ok ? "Baseline check passed." : "Baseline check FAILED.", ...result.new.length ? ["new:", ...result.new.map(line)] : [], ...result.worse.length ? ["worse:", ...result.worse.map((w) => `${line(w)}  (${w.was} -> ${w.size} lines)`)] : [], ...result.over.length ? ["over the baseline:", ...result.over.map((o) => `  ${o.module}  ${o.rule}  ${o.baseline} -> ${o.now}`)] : [], "findings per module (baseline -> now):", ...trend].join("\n");
+  const text2 = [result.ok ? "Baseline check passed." : "Baseline check FAILED.", ...result.new.length ? ["new:", ...result.new.map(line2)] : [], ...result.worse.length ? ["worse:", ...result.worse.map((w) => `${line2(w)}  (${w.was} -> ${w.size} lines)`)] : [], ...result.over.length ? ["over the baseline:", ...result.over.map((o) => `  ${o.module}  ${o.rule}  ${o.baseline} -> ${o.now}`)] : [], "findings per module (baseline -> now):", ...trend].join("\n");
   return { result, text: text2, status: result.ok ? 0 : 1 };
 }
 function cards(root, values) {
@@ -18903,8 +18971,7 @@ function cards(root, values) {
   const decisions = decide(values.resume ? readDecisions(root) : {}, map, { keep: values.keep, delete: values.delete, skip: values.skip });
   const result = { ...cardQueue(root, map, budget, { dir: folder(root, values.dir), settled: settled(decisions, map) }), decided: Object.keys(writeDecisions(root, decisions, map)).length };
   const body2 = result.cards.map((c) => c.twins ? c.twins.map(cardText).join("\n--- twin ---\n") : cardText(c));
-  const listed2 = result.listed.map((l) => `${l.symbol}  corroborated by ${l.tools.join(", ")}`);
-  const text2 = [`certain and corroborated by a tool (${listed2.length}, no card):`, ...listed2, ...body2.flatMap((b) => ["", b]), "", `${result.tokens}/${result.budget} tokens, ${result.remaining} more in the queue, ${result.decided} decided`].join("\n");
+  const text2 = [...body2.flatMap((b) => ["", b]), "", `${result.tokens}/${result.budget} tokens, ${result.remaining} more in the queue, ${result.decided} decided`].join("\n");
   return { result, text: text2 };
 }
 async function main(argv) {
@@ -18912,7 +18979,7 @@ async function main(argv) {
     const { values, positionals } = parseArgs({
       args: argv,
       allowPositionals: true,
-      options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" }, graphify: { type: "string" }, reports: { type: "string" }, mermaid: { type: "boolean" }, shard: { type: "boolean" }, stdin: { type: "boolean" }, dir: { type: "string" }, resume: { type: "boolean" }, keep: { type: "string", multiple: true }, delete: { type: "string", multiple: true }, skip: { type: "string", multiple: true } }
+      options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" }, graphify: { type: "string" }, reports: { type: "string" }, mermaid: { type: "boolean" }, shard: { type: "boolean" }, fresh: { type: "boolean" }, baseline: { type: "string" }, stdin: { type: "boolean" }, dir: { type: "string" }, resume: { type: "boolean" }, keep: { type: "string", multiple: true }, delete: { type: "string", multiple: true }, skip: { type: "string", multiple: true } }
     });
     const [command, query] = positionals;
     const root = realpathSync2(resolve3(values.root));
@@ -18920,10 +18987,10 @@ async function main(argv) {
     const run2 = {
       build: () => build2(root, values),
       update: () => build2(root, values, changedFiles(root, values)),
-      refs: () => refs(root, query),
+      refs: () => refs2(root, query),
       unused: () => unusedList(root, values),
       modules: () => moduleGraph(root, values),
-      baseline: () => baseline(root, query),
+      baseline: () => baseline(root, query, values.baseline),
       cards: () => cards(root, values)
     }[command];
     if (!run2) throw new Error(USAGE);

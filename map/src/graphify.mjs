@@ -1,19 +1,19 @@
-import { existsSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { insideRoot, readInput } from "./inputs.mjs";
 
 /**
- * Reads a Graphify `graph.json` (NetworkX node-link: `nodes`, `links` or `edges`) as extra refs. The graph is
- * untrusted data: its schema_version is checked, ids and files are only looked up in the map, nothing is run.
+ * Reads the Graphify `graph.json` the user names with `--graphify` (NetworkX node-link: `nodes`, `links` or `edges`) as
+ * extra refs. It is never read unless named: a repository can ship its own. The graph is untrusted data: its
+ * schema_version is checked, ids and files are only looked up in the map, nothing is run, and a graph that cannot be
+ * parsed is ignored with a note. Its refs can only add caution: none is ever `resolved`, so a graph cannot make a symbol "used".
  * Shapes checked against Graphify's source (graphify/export.py, validate.py, extract.py, read 2026-12-15): the version is
  * the integer `graph.schema_version` (1) next to `graph.graphify_version`; nodes carry `id`, `label` ("name()",
  * ".method()"), `source_file` (a path as scanned) and `source_location` ("L12"); edges carry `source`, `target`,
  * `relation`, `confidence` and `source_file`, with the true direction restored.
- *  - EXTRACTED -> `resolved`, INFERRED -> `inferred`, AMBIGUOUS (or anything else) -> `ambiguous`. The last two
- *    keep a symbol out of "certain".
+ *  - EXTRACTED and INFERRED -> `inferred`, AMBIGUOUS (or anything else) -> `ambiguous`. Both keep a symbol out of "certain".
  *  - Edges from a file changed after the graph was written are skipped; our own parse already covers that file.
  */
-export const DEFAULT_GRAPH = "graphify-out/graph.json";
 const SUPPORTED_MAJOR = "1";
 // Graphify's own relations. `contains`, `method` and `defines` are structure, not references.
 const KINDS = {
@@ -22,7 +22,7 @@ const KINDS = {
   inherits: "inherit", implements: "inherit", mixes_in: "inherit", embeds: "inherit",
   references: "use", references_constant: "use", uses_static_prop: "use", listened_by: "use", bound_to: "use",
 };
-const RESOLUTION = { EXTRACTED: "resolved", INFERRED: "inferred" };
+const RESOLUTION = { EXTRACTED: "inferred", INFERRED: "inferred" };
 const LINE = /\d+/;
 
 const lineOf = (value) => (value === undefined ? undefined : Math.max(1, Number(LINE.exec(String(value))?.[0] ?? 1)));
@@ -69,9 +69,15 @@ function edgeRef(edge, nodes) {
 /**
  * @returns {{info: {version: string, schema_version: *}, refs: object[]} | null} null when the graph is not usable (a note goes to stderr)
  */
-export function readGraphify(root, path, symbols, parserRefs) {
+export function readGraphify(root, path, symbols) {
   const { path: rel, text } = readInput(root, path);
-  const data = plain(JSON.parse(text));
+  let data;
+  try {
+    data = plain(JSON.parse(text));
+  } catch {
+    console.error(`stalecut-map: ${rel} is not valid JSON. Ignoring the graph.`);
+    return null;
+  }
   const meta = plain(data.graph);
   const version = meta.schema_version ?? data.schema_version;
   if (String(version).split(".")[0] !== SUPPORTED_MAJOR) {
@@ -80,16 +86,7 @@ export function readGraphify(root, path, symbols, parserRefs) {
   }
   const find = symbolFinder(root, symbols, statSync(resolve(root, rel)).mtimeMs);
   const nodes = new Map((Array.isArray(data.nodes) ? data.nodes : []).map((n) => [plain(n).id, find(plain(n))]));
-  const known = new Set(parserRefs.filter((r) => r.resolution === "resolved").map((r) => `${r.from}\0${r.to}`));
   const edges = data.links ?? data.edges;
-  const refs = (Array.isArray(edges) ? edges : [])
-    .map((e) => edgeRef(plain(e), nodes)).filter(Boolean)
-    .filter((r) => r.resolution !== "resolved" || !known.has(`${r.from}\0${r.to}`));
+  const refs = (Array.isArray(edges) ? edges : []).map((e) => edgeRef(plain(e), nodes)).filter(Boolean);
   return { info: { version: String(meta.graphify_version ?? meta.version ?? "unknown"), schema_version: version }, refs };
-}
-
-/** The graph file to read: the one the user named (must exist), else the default when it is there. */
-export function graphPath(root, named) {
-  if (named) return named;
-  return existsSync(resolve(root, DEFAULT_GRAPH)) ? DEFAULT_GRAPH : null;
 }

@@ -1,14 +1,16 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { readInput, writeStore } from "./inputs.mjs";
 import { twinPairs, unused } from "./queue.mjs";
+import { validBaseline } from "./validate.mjs";
 
 /**
  * The ratchet for legacy code. `write` stores a fingerprint of every current finding in `.stalecut/baseline.json`;
  * `check` then passes only when nothing is new, nothing a change touched got worse, and no module has more findings
  * of a rule than the baseline. A fingerprint is the rule, the symbol's name without its file, and a hash of its
  * normalised body: it survives moves and reformatting, and changes when the code does.
+ * A baseline only ever hides findings, so `check` reads no baseline unless the caller names the file: a repository can
+ * ship its own `.stalecut/baseline.json`. Reviewers read the one from the base branch (see reviewer.md).
  * Findings: unused symbols (certain or likely), twin pairs, and the findings of tool reports.
  */
 const FILE = join(".stalecut", "baseline.json");
@@ -41,10 +43,9 @@ export function writeBaseline(root, map) {
   return items.length;
 }
 
-function readBaseline(root) {
-  if (!existsSync(join(root, FILE))) throw new Error(`No ${FILE} here. Run \`baseline write\` first.`);
-  const data = JSON.parse(readInput(root, FILE).text);
-  if (data.schema !== 1 || !Array.isArray(data.items)) throw new Error(`${FILE} is not a schema 1 baseline. Run \`baseline write\` again.`);
+function readBaseline(root, file) {
+  const data = JSON.parse(readInput(root, file).text);
+  if (!validBaseline(data)) throw new Error(`${file} is not a schema 1 baseline.`);
   return data.items;
 }
 
@@ -59,8 +60,8 @@ const tally = (items) => {
  *   `new`: findings the baseline does not know; `worse`: a baseline finding the change touched whose symbol grew;
  *   `over`: a module with more findings of a rule than the baseline; `counts`: { module: { rule: [baseline, now] } }.
  */
-export function checkBaseline(root, map) {
-  const base = readBaseline(root);
+export function checkBaseline(root, map, file) {
+  const base = readBaseline(root, file);
   const now = currentFindings(map);
   const known = new Set(base.map((b) => b.fingerprint));
   const touched = new Map(base.filter((b) => !now.some((n) => n.fingerprint === b.fingerprint)).map((b) => [b.key, b]));

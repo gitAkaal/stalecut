@@ -1,6 +1,6 @@
 # Reference map
 
-A local, deterministic map of a project's symbols, code references and (later) hidden references and modules. The reviewer and the sweep query it instead of grepping whole files. It is optional: without Node 22.13 or newer, Stalecut keeps its grep procedure and says so in the report.
+A local, deterministic map of a project's symbols, code references and (later) hidden references and modules. The reviewer and the sweep query it instead of grepping whole files. It is optional: without Node 22.22, 24.13, 25.3 or newer, Stalecut keeps its grep procedure and says so in the report.
 
 The JSON Schema is [`reference-map.schema.json`](reference-map.schema.json). The file is `.stalecut/map.json`, written by `stalecut-map build`. Both carry `schema: 1`; a change that breaks readers bumps it.
 
@@ -60,23 +60,23 @@ All paths are relative to `root`, with `/` separators.
 
 `node <skill>/map/stalecut-map.mjs <command> [--root .] [--text]`
 
-The launcher (`stalecut-map.mjs`) checks the SHA-256 of the program (`stalecut-map.core.mjs`) and the WASM files against `SHA256SUMS`, then starts the program under Node's permission model: read access to the root and the skill folder only, write access to `<root>/.stalecut` only, no child processes, worker threads only for parsing (the same program), no network. Symlinks are never followed. Output is JSON on stdout; `--text` prints it for people. Exit codes: 0 ok, 1 findings in `check`, 2 usage or fatal error.
+The launcher (`stalecut-map.mjs`) checks the SHA-256 of the program (`stalecut-map.core.mjs`) and the WASM files against `SHA256SUMS`, then starts the program under Node's permission model: read access to the root and the skill folder only, write access to `<root>/.stalecut` only, no child processes, worker threads only for parsing (the same program), no network. The launcher refuses a `.stalecut` that is a link or not a directory, refuses a root that is a filesystem root or the home folder, and gives the permission model real paths only; the program checks every file it reads against the real root and reads only regular files (a link, pipe or device is refused). Output is JSON on stdout; `--text` prints it for people. Exit codes: 0 ok, 1 findings in `check`, 2 usage or fatal error.
 
 | Command | Does |
 |---|---|
-| `build [--graphify FILE] [--reports DIR] [--shard]` | parses every supported file, applies the hidden-reference rule packs, (TypeScript, TSX, JavaScript, Python, Go, Kotlin, Java) and writes `.stalecut/map.json`; `--shard`, or more than 50000 files, writes `.stalecut/map/` instead |
+| `build [--graphify FILE] [--reports DIR] [--shard] [--fresh]` | `--graphify` and `--reports` are read only when named; `--fresh` deletes the parse cache first (use it on a branch that is not yours). Parses every supported file, applies the hidden-reference rule packs, (TypeScript, TSX, JavaScript, Python, Go, Kotlin, Java) and writes `.stalecut/map.json`; `--shard`, or more than 50000 files, writes `.stalecut/map/` instead |
 | `update --files a,b` or `update --stdin` | the same result as `build` after a change: only the listed files (comma-separated, or one per line on stdin) are read again, every other file is taken from the cache as it was. Needs an earlier `build`. A new or changed file that is not listed is missed until the next `build` |
 | `refs <symbol-id\|file:line>` | one card for a symbol (the innermost one at `file:line`) |
 | `unused [--files a,b] [--module id] [--dir folder]` | every symbol that is not used, with verdict and reasons, sorted certain, likely, ask |
 | `modules [--mermaid]` | the module graph with its cycles and leaf modules; `--mermaid` prints a `flowchart LR` (an arrow means "depends on", cycle edges red, leaf modules green) |
-| `baseline write` / `baseline check` | the ratchet for legacy code (see Baseline); `check` exits 1 when it fails |
-| `cards [--budget N] [--dir folder] [--resume] [--keep ID] [--delete ID] [--skip ID]` | the sweep queue under a token budget (default 40000, about 4 characters a token): certain items a tool corroborates (listed, no card), certain and not covered by tests, certain and covered, likely, ask, then rule-1 twin pairs (same normalised body, or the same top-level name in different files). `--dir` keeps to one folder. The three decision options record what the sweep decided about a symbol; `--resume` reads `.stalecut/sweep-state.json` and leaves decided items out (see Sweep state). Without `--resume` the state starts empty |
+| `baseline write` / `baseline check --baseline FILE` | the ratchet for legacy code (see Baseline); `check` reads only the file you name and exits 1 when it fails |
+| `cards [--budget N] [--dir folder] [--resume] [--keep ID] [--delete ID] [--skip ID]` | the sweep queue under a token budget (default 40000, about 4 characters a token): every item gets a card; order: certain items a tool corroborates, certain and not covered by tests, certain and covered, likely, ask, then rule-1 twin pairs (same normalised body, or the same top-level name in different files). `--dir` keeps to one folder. The three decision options record what the sweep decided about a symbol; `--resume` reads `.stalecut/sweep-state.json` and leaves decided items out (see Sweep state). Without `--resume` the state starts empty |
 
 `build` writes one verdict per symbol into `verdicts`.
 
 ## Cache, workers and shards
 
-- `.stalecut/cache/` holds one gzipped entry per file content (what the parser found in it), found by SHA-256, path and the build of the program (its own file and the grammar versions), so a new program or grammar never reads an old entry. `index.json` keeps each file's modified time, size and SHA-256: a file whose time and size match, and which was written more than 2 seconds before the index, is not read or hashed again. Entries of files that no longer exist are deleted at the end of a build. The folder is safe to delete.
+- `.stalecut/cache/` holds one gzipped entry per file content (what the parser found in it), found by SHA-256, path, inode and the build of the program (its own file and the grammar versions), so a new program or grammar never reads an old entry. `index.json` keeps each file's changed time, size, inode and SHA-256: a file whose values match, and which was changed more than 2 seconds before the index, is not read or hashed again. Nothing in `.stalecut/` is believed: a repository or archive can ship it, and it cannot know your inodes or preset a changed time. An entry or index with a wrong shape is ignored, decompressing stops at 64 MB, and `loadMap` (every command except `build` and `update`) checks the map's shape, recomputes every verdict from its records, and refuses a map whose source files no longer have the recorded hash. Entries of files that no longer exist are deleted at the end of a build. The folder is safe to delete.
 - Parsing runs on worker threads (cores - 1, fewer for few files). Hidden references, resolution, modules and verdicts are computed again on every `build` and `update`; they work from the cached parses.
 - Sharding: `.stalecut/map/meta.json` plus `files, symbols, refs, hidden, modules, findings, verdicts` as `.jsonl` (one record per line). Every command reads either layout; a build removes the other one.
 - Measured on a generated Java project (`node map/perf.mjs --files 10000`: 1.27 million lines, 110000 symbols, 630000 refs; 12 cores): cold build 13 s, warm build 4.9 s, update of 20 files 4.6 s, `refs` 0.67 s (almost all of it reading the map; 0.17 s at 1000 files). Peak memory of a cold build 1.4 GB. At 1000 files: cold 1.6 s, update 0.7 s. `map/test/perf.test.mjs` checks the shape (growth with size, cache and update gains), not fixed times.
@@ -87,12 +87,12 @@ The launcher (`stalecut-map.mjs`) checks the SHA-256 of the program (`stalecut-m
 
 ## Baseline
 
-For a legacy project whose old findings cannot all be fixed now. `baseline write` stores a fingerprint of every current finding in `.stalecut/baseline.json`; `baseline check` (run after `build` or `update`) fails, exit 1, when:
+For a legacy project whose old findings cannot all be fixed now. `baseline write` stores a fingerprint of every current finding in `.stalecut/baseline.json`; `baseline check --baseline FILE` (run after `build` or `update`) fails, exit 1, when:
 - a finding is **new**: its fingerprint is not in the baseline and no baseline finding of the same rule and symbol name was touched;
 - a baseline finding the change touched got **worse**: same rule and symbol name, different body, more lines;
 - a module has **more findings of a rule** than the baseline. Counts may only go down. `--text` prints the findings per module, baseline against now: the trend.
 
-Findings are the unused symbols (certain and likely), the twin pairs, and the findings of tool reports (`tool:rule`). A fingerprint is the rule, the symbol's language and qualified name without its file, and the hash of its normalised body, so it survives moving a file and reformatting, and changes when the code does. The file has no dates or line numbers. A sweep batch ends with `baseline write`, which removes the items it deleted. `.stalecut/` is ignored by git in most projects; commit `baseline.json` with `!.stalecut/baseline.json` in `.gitignore` (and `.stalecut/*` instead of `.stalecut/`).
+Findings are the unused symbols (certain and likely), the twin pairs, and the findings of tool reports (`tool:rule`). A fingerprint is the rule, the symbol's language and qualified name without its file, and the hash of its normalised body, so it survives moving a file and reformatting, and changes when the code does. The file has no dates or line numbers. A sweep batch ends with `baseline write`, which removes the items it deleted. A baseline only hides findings, and a repository can ship its own, so `check` never reads one by default. A reviewer takes it from the base branch: `git show <base>:.stalecut/baseline.json > .stalecut/base-baseline.json`, then `baseline check --baseline .stalecut/base-baseline.json`. The map itself never starts git. `.stalecut/.gitignore` keeps `baseline.json` committable.
 
 ## Hidden references
 
@@ -122,11 +122,11 @@ Not covered yet: Go struct fields are not symbols, so struct tags need no rule; 
 
 ## Graphify
 
-`build` reads `graphify-out/graph.json` when it exists, or the file named by `--graphify` (it must be inside the project root). The map reads it and never runs Graphify.
+`build --graphify FILE` reads the file you name (inside the project root, not through a link). Nothing is read by default, not even `graphify-out/graph.json`, because a repository can ship a graph. The map never runs Graphify.
 
 - Checked against Graphify's own source (`export.py`, `validate.py`, `extract.py`, read 2026-12-15): `graph.schema_version` is the integer 1 next to `graph.graphify_version`; node `label` is `name()` or `.method()`; `source_location` is `L12`; edge direction is restored in the file. `graph.schema_version` must be 1.x; any other value ignores the graph, with a note on stderr, and `sources.graphify` stays `null`. Otherwise `sources.graphify` is `{version, schema_version}`.
 - A node maps to the symbol of `source_file` with the same name (the label without `()` and dots) nearest to `source_location`. Files outside the root, unknown files and nodes without a symbol on the target side are dropped.
-- Edges with the relations calls, indirect_call, imports, imports_from, re_exports, requires, inherits, implements, mixes_in, embeds, references, references_constant, uses_static_prop, listened_by or bound_to become refs with `source: "graphify"`; contains, method and defines are structure and are ignored. EXTRACTED is `resolved`, INFERRED is `inferred`, AMBIGUOUS or anything else is `ambiguous`. The last two keep a symbol out of "certain" and make it "ask". A resolved edge our own parser found too is not added twice.
+- Edges with the relations calls, indirect_call, imports, imports_from, re_exports, requires, inherits, implements, mixes_in, embeds, references, references_constant, uses_static_prop, listened_by or bound_to become refs with `source: "graphify"`; contains, method and defines are structure and are ignored. EXTRACTED and INFERRED are `inferred`, AMBIGUOUS or anything else is `ambiguous`. A graph edge is never `resolved`, so a graph can only add caution (a symbol becomes "ask"), never make one "used" or hide it. A graph that is not valid JSON is ignored with a note.
 - Graphify stores no file hashes, so freshness is the modification time of the file against the graph file.
 - Edges from a file modified after the graph file was written are skipped, because their lines no longer fit; the map's own parse covers that file. The rule packs for hidden references always run.
 - The file is capped at 64 MB and is only read as JSON data.
@@ -148,7 +148,7 @@ Not covered yet: Go struct fields are not symbols, so struct tags need no rule; 
 | JaCoCo 0.8 | XML | `covered` on each verdict: true when a line in the symbol ran, false when its lines did not, `null` when it has no executable line |
 
 - An unused report is matched by file, line and **name**: the symbol must have the reported name, hold the line, and be of a kind the rule is about (a method rule never marks a field). A local variable therefore never marks the method around it. Report paths may be absolute or relative to another folder; a path matches a map file when one ends with the other and exactly one file fits.
-- A tool hit adds the tool to the verdict's `tools`. It never changes the level: it corroborates a certain and the sweep lists such items without a card. A security finding on a symbol makes it ask.
+- A tool hit adds the tool to the verdict's `tools`. It never changes the level: it corroborates a certain, and the sweep shows the tools on the item's card and puts it first, but still shows the code. A report can be forged, so it never replaces a card. A security finding on a symbol makes it ask.
 - Report text (messages) is untrusted data, shortened to 200 characters.
 
 ## Modules
@@ -178,7 +178,7 @@ Source is in `map/` (plain ESM JavaScript, exact dependency versions, lockfile, 
 
 ## Installing, and what happens without it
 
-The Claude Code plugin ships `skills/stalecut/map/` with the skill. `install.sh` and `install.ps1` copy the whole skill folder, map included (about 8 MB, no download); `--no-map` (`-NoMap`) removes `map/` from the copy. `SKILL.md` and `reviewer.md` tell the agent to check `node --version` and to try the map; if Node is older than 22.13, `map/` is missing or a command fails, the report says "Reference map not used: <reason>" and the review or sweep follows the search procedure of `core.md` rule 6, as in 0.4.0. In a project, keep `.stalecut/` out of git, except `baseline.json`: `.stalecut/*` and `!.stalecut/baseline.json` in `.gitignore`.
+The Claude Code plugin ships `skills/stalecut/map/` with the skill. `install.sh` and `install.ps1` copy the whole skill folder, map included (about 8 MB, no download); `--no-map` (`-NoMap`) removes `map/` from the copy. `SKILL.md` and `reviewer.md` tell the agent to check `node --version` and to try the map; if Node is not 22.22+, 24.13+ or 25.3+ (older ones have a permission-model bypass, and the launcher refuses them), `map/` is missing or a command fails, the report says "Reference map not used: <reason>" and the review or sweep follows the search procedure of `core.md` rule 6, as in 0.4.0. The first run writes `.stalecut/.gitignore` (`*` and `!baseline.json`), so the store stays out of commits except the baseline.
 
 ## Results so far
 

@@ -32,13 +32,15 @@ test("each tool corroborates the symbols it names, and only those", () => {
   assert.deepEqual(tools(`${REPO}.heavy`), [], "a local variable in a method does not flag the method");
 });
 
-test("tools never change a level; certain stays certain and the sweep lists it", () => {
+test("tools never change a level; certain stays certain and still gets a card", () => {
   assert.equal(done.status, 0, done.stderr);
   assert.equal(verdict(map, "ts:src/app.ts#deadExport").level, "likely", "exported: a tool hit does not make it certain");
   assert.equal(verdict(map, `${REPO}.cleanup`).level, "certain");
   const queue = JSON.parse(run(["cards", "--root", root, "--budget", "100000"]).stdout);
-  assert.ok(queue.listed.some((l) => l.symbol === `${REPO}.cleanup` && l.tools.includes("pmd")));
-  assert.ok(!queue.cards.some((c) => c.symbol?.id === `${REPO}.cleanup`), "corroborated certain items need no card");
+  assert.equal(queue.listed, undefined, "no shortcut: a report can be forged");
+  const card = queue.cards.find((c) => c.symbol?.id === `${REPO}.cleanup`);
+  assert.ok(card?.verdict.tools.includes("pmd"), "a certain item a tool also flags still gets its card, with the tools on it");
+  assert.equal(queue.cards[0].symbol?.id.startsWith("java:"), true, "corroborated certain items come first");
 });
 
 test("complexity, unused-local, duplicate and security findings sit on the enclosing symbol", () => {

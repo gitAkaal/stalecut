@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { readInput, writeStore } from "./inputs.mjs";
+import { validSweep } from "./validate.mjs";
 
 /**
  * The sweep's memory, `.stalecut/sweep-state.json`: what was decided about each symbol (`keep`, `delete` or `skip`)
@@ -14,7 +15,7 @@ const DECISIONS = ["keep", "delete", "skip"];
 export function readDecisions(root) {
   if (!existsSync(join(root, FILE))) return {};
   const state = JSON.parse(readInput(root, FILE).text);
-  if (state.schema !== 1 || typeof state.decisions !== "object") throw new Error(`${FILE} is not a schema 1 sweep state. Delete it to start the sweep again.`);
+  if (!validSweep(state)) throw new Error(`${FILE} is not a schema 1 sweep state. Delete it to start the sweep again.`);
   return state.decisions;
 }
 

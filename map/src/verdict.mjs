@@ -55,7 +55,6 @@ function intrinsic(s, ctx) {
 }
 
 const staysOnItsOwn = ({ ask, likely }) => ask.length + likely.length > 0;
-const targets = (r, ctx) => (r.to ? [r.to] : (ctx.byName.get(nameKey(familyOf(ctx, r.file), r.name)) ?? []).map((s) => s.id));
 
 // An import is live only if nothing else in its file mentions the name; otherwise the mentions decide.
 const fromLive = (r, live, ctx) => (r.from ? live.has(r.from) : r.kind !== "import" || !ctx.usedIn.has(`${r.file}\0${r.name}`));
@@ -69,8 +68,16 @@ function liveSet(map, ctx, own) {
     queue.push(id);
   };
   map.symbols.filter((s) => staysOnItsOwn(own.get(s.id))).forEach((s) => mark(s.id));
-  map.refs.filter((r) => !r.from && fromLive(r, live, ctx)).forEach((r) => targets(r, ctx).forEach(mark));
-  while (queue.length) ctx.refsFrom.get(queue.pop())?.forEach((r) => targets(r, ctx).forEach(mark));
+  // A same-name ref keeps every symbol of that name (in its language family) alive; once per name is enough.
+  const reached = new Set();
+  const reach = (r) => {
+    if (r.to) return mark(r.to);
+    const key = nameKey(familyOf(ctx, r.file), r.name);
+    if (!reached.has(key)) ctx.byName.get(key)?.forEach((s) => mark(s.id));
+    reached.add(key);
+  };
+  map.refs.filter((r) => !r.from && fromLive(r, live, ctx)).forEach(reach);
+  while (queue.length) ctx.refsFrom.get(queue.pop())?.forEach(reach);
   return live;
 }
 

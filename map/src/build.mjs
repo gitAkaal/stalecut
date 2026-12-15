@@ -16,10 +16,10 @@ const NO_EVIDENCE = { sources: [], findings: [], tools: new Map(), covered: new 
 
 // What the stat index and the caller already know of a file, as a parse job's `prior`. With `only` (update), every file not in it is vouched for.
 function priorOf(index, path, only) {
-  const known = index.files[path];
+  const known = Object.hasOwn(index.files, path) ? index.files[path] : null;
   if (!known) return null;
-  const [mtimeMs, size, sha256] = known;
-  return { sha256, stat: [mtimeMs, size], settled: isSettled(index, mtimeMs), forced: only !== null && !only.has(path) };
+  const [ctimeMs, size, ino, sha256] = known;
+  return { sha256, stat: [ctimeMs, size, ino], settled: isSettled(index, ctimeMs), forced: only !== null && !only.has(path) };
 }
 
 // Parses every source file in `entries` on the worker pool, reusing cached parses. Skipped files get a record with the reason and no symbols.
@@ -29,7 +29,7 @@ async function parseFiles(root, entries, only) {
   const sources = entries.filter((e) => e.lang);
   const done = new Map((await runJobs(sources.map(({ path, lang }) => ({ root, path, lang: lang.name, prior: priorOf(index, path, only) })))).map((r) => [r.path, r]));
   writeIndex(root, Object.fromEntries([...done.values()].map((r) => [r.path, [...r.stat, r.sha256]])));
-  pruneEntries(root, [...done.values()].map((r) => [r.path, r.sha256]));
+  pruneEntries(root, [...done.values()].map((r) => [r.path, r.sha256, r.stat[2]]));
   const files = sources.map(({ path, lang }) => ({ id: path, path, lang: lang.name, sha256: done.get(path).sha256, module: null, status: done.get(path).status }));
   const parsed = sources.filter(({ path }) => done.get(path).extracted).map(({ path, lang }) => ({ path, lang, extracted: done.get(path).extracted }));
   return { files, parsed };

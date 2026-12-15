@@ -28,7 +28,7 @@ The installers only copy files into your project's `.claude` or `.agents` folder
 
 ## The reference map program
 
-`skills/stalecut/map/` is a Node program (needs Node 22.13 or newer) that parses your project. Your code is untrusted data to it, and it is built so a hostile repository cannot make it run anything:
+`skills/stalecut/map/` is a Node program (needs Node 22.22, 24.13, 25.3 or newer) that parses your project. Your code is untrusted data to it, and it is built so a hostile repository cannot make it run anything:
 
 - It never runs, imports or requires a file of your project, starts no program of its own and uses no network. The launcher checks the program and its WASM parsers against `SHA256SUMS` on every start, then runs it under Node's permission model: read access to the project and the skill folder only, write access to `<project>/.stalecut` only, and worker threads only for parsing (the same program).
 - Parsers are WASM (web-tree-sitter) with a 5-second limit per file; files over 1 MB or minified are skipped, and a skipped file stops symbols that might be used from it from being marked certain. XML is read with entities off (a file with an external entity is refused), YAML without custom tags and with at most 10 aliases, and walks are iterative with caps. Symbolic links are never followed, output paths are relative, and Graphify and tool-report inputs must be inside the project, under 64 MB, and are only read as data.

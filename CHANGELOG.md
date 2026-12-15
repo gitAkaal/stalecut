@@ -3,13 +3,13 @@
 ## Unreleased
 
 ## 0.5.0 - 2026-12-15
-- Reference map: `skills/stalecut/map/` is a local program (Node 22.13+, no network, runs no project code) that parses TypeScript/JavaScript, Python, Go, Kotlin and Java with WASM parsers and records symbols, references, hidden references (manifests, Spring/JPA/Jackson/Lombok, keep rules, templates, routes, strings) and modules. Every unused-looking symbol gets a verdict, certain, likely or ask. Commands: `build`, `update`, `refs`, `unused`, `modules --mermaid`, `cards --budget --resume`, `baseline write|check`. Design and numbers: `docs/reference-map.md`.
-- The reviewer and the sweep use it: map facts first, the model judges only the cards of likely and ask items and candidate twins. Without Node 22.13+ or with the map left out, they search as before and say so in the report. `SKILL.md`, `reviewer.md`, `core.md` rule 6 and every profile say how; new `profile-java.md`.
+- Reference map: `skills/stalecut/map/` is a local program (Node 22.22+, no network, runs no project code) that parses TypeScript/JavaScript, Python, Go, Kotlin and Java with WASM parsers and records symbols, references, hidden references (manifests, Spring/JPA/Jackson/Lombok, keep rules, templates, routes, strings) and modules. Every unused-looking symbol gets a verdict, certain, likely or ask. Commands: `build`, `update`, `refs`, `unused`, `modules --mermaid`, `cards --budget --resume`, `baseline write|check`. Design and numbers: `docs/reference-map.md`.
+- The reviewer and the sweep use it: map facts first, the model judges only the cards of likely and ask items and candidate twins. Without Node 22.22+ or with the map left out, they search as before and say so in the report. `SKILL.md`, `reviewer.md`, `core.md` rule 6 and every profile say how; new `profile-java.md`.
 - Sweep options: "report only" (change nothing) and a folder scope. `cards --resume` continues a sweep from `.stalecut/sweep-state.json`.
 - Optional inputs, read never run: Graphify `graph.json` (checked against Graphify's own source), and reports of knip, deadcode, vulture, PMD, CPD, SpotBugs, Error Prone, jdeps and JaCoCo.
 - Baseline mode for legacy code: fail only on new or worse findings, and counts per module may only go down.
 - Cache, update of changed files, worker threads and sharded output for big projects (about 1.3 million lines of Java in 13 s cold; see the doc).
-- Installers: `--no-map` (`-NoMap`) leaves the map out (about 8 MB). CI checks the installed copy, the committed bundle against a fresh build, and Node 22.13.
+- Installers: `--no-map` (`-NoMap`) leaves the map out (about 8 MB). CI checks the installed copy, the committed bundle against a fresh build, and Node 22.22.
 - Benchmark fixtures with answer keys for all five languages, and a scorer that counts wrong deletions; the map makes none on them, a whole-word grep makes 1 to 4 per fixture. SECURITY.md describes the new program.
 - `main` accepts changes only through pull requests with passing checks.
 - Security pipeline: CodeQL (scripts and workflows), OpenSSF Scorecard, dependency review on pull requests, Dependabot for workflow actions. Actions pinned to commit hashes with least-privilege permissions. See SECURITY.md.

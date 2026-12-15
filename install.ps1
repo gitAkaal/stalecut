@@ -5,7 +5,7 @@
   -Tool claude  (default) .claude/skills/stalecut + .claude/agents/code-reviewer.md  (Claude Code; GitHub Copilot reads it too)
   -Tool agents  .agents/skills/stalecut  (OpenAI Codex, GitHub Copilot, Gemini CLI)
   -Force replaces an existing install, including any edits to its rules.
-  -NoMap leaves out the reference map (map/, about 8 MB, needs Node 22.13+); reviews then use the search procedure.
+  -NoMap leaves out the reference map (map/, about 8 MB, needs Node 22.22+); reviews then use the search procedure.
 .EXAMPLE
   .\install.ps1 -Target C:\code\myapp -Tool agents
 #>

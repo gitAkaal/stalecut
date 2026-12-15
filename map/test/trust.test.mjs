@@ -1,0 +1,107 @@
+import { cpSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { gunzipSync, gzipSync } from "node:zlib";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildMap, project, run, tempDir } from "./helpers.mjs";
+
+// Everything under .stalecut/ can arrive with a pull request or an archive, so none of it is believed.
+const LIB = "export function helper() {\n  return 1;\n}\n";
+const USER = 'import { helper } from "./lib";\nexport function live() {\n  return helper();\n}\nlive();\n';
+const FILES = { "src/lib.ts": LIB, "src/user.ts": USER };
+const OLD = new Date(Date.now() - 3_600_000);
+
+const entryFiles = (root) => readdirSync(join(root, ".stalecut", "cache"), { recursive: true }).filter((f) => f.endsWith(".gz")).map((f) => join(root, ".stalecut", "cache", f));
+const level = (map, name) => map.verdicts.find((v) => v.symbol.endsWith(`#${name}`)).level;
+const mapOf = (root) => JSON.parse(readFileSync(join(root, ".stalecut", "map.json"), "utf8"));
+
+// A project built in one folder and moved to another, the way a shipped .stalecut arrives.
+function shipped(files, tamper) {
+  const from = project(files);
+  buildMap(from);
+  tamper(from);
+  const to = tempDir();
+  cpSync(from, to, { recursive: true, preserveTimestamps: true });
+  return to;
+}
+
+test("a forged cache entry that arrives with the repository is not used", () => {
+  const to = shipped(FILES, (root) => {
+    for (const file of entryFiles(root)) {
+      const entry = JSON.parse(gunzipSync(readFileSync(file)));
+      if (entry.extracted) entry.extracted.refs = [];
+      writeFileSync(file, gzipSync(JSON.stringify(entry)));
+    }
+  });
+  const map = buildMap(to);
+  assert.equal(level(map, "helper"), "used", "the real refs are parsed again");
+});
+
+test("a stat index that arrives with the repository is not believed, even with the old time and size", () => {
+  const to = shipped(FILES, (root) => {
+    for (const path of ["src/lib.ts", "src/user.ts"]) utimesSync(join(root, path), OLD, OLD);
+    buildMap(root);
+  });
+  const edited = USER.replace('import { helper } from "./lib";', '//import { helper } from "./lib"').replace("return helper();", "return 1;").padEnd(USER.length);
+  assert.equal(edited.length, USER.length, "same size as before");
+  writeFileSync(join(to, "src/user.ts"), edited);
+  utimesSync(join(to, "src/user.ts"), OLD, OLD);
+  const map = buildMap(to);
+  assert.ok(map.symbols.some((s) => s.name === "live"));
+  assert.equal(map.files.find((f) => f.path === "src/user.ts").sha256, sha(readFileSync(join(to, "src/user.ts"))), "the file was read again");
+  assert.equal(level(map, "helper"), "likely", "helper lost its caller");
+});
+
+const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+test("an entry of the wrong shape, or one that inflates past the cap, is dropped and parsed again", () => {
+  const root = project(FILES);
+  buildMap(root);
+  const [bad, bomb] = entryFiles(root);
+  writeFileSync(bad, gzipSync(JSON.stringify({ status: "parsed", extracted: { symbols: "x" } })));
+  writeFileSync(bomb, gzipSync(Buffer.alloc(80 * 1024 * 1024)));
+  const map = buildMap(root);
+  assert.equal(level(map, "helper"), "used");
+  assert.ok(entryFiles(root).every((f) => readFileSync(f).length < 100_000), "the bad entries were replaced");
+});
+
+test("verdicts are recomputed from the map, not read from it", () => {
+  const root = project(FILES);
+  const map = buildMap(root);
+  map.verdicts.forEach((v) => Object.assign(v, { level: "certain", reasons: ["no references"] }));
+  writeFileSync(join(root, ".stalecut", "map.json"), JSON.stringify(map));
+  const listed = JSON.parse(run(["unused", "--root", root]).stdout);
+  assert.ok(listed.every((v) => !v.symbol.endsWith("#helper")), "helper is used, whatever the file says");
+});
+
+test("a map whose files changed, or whose shape is wrong, is refused", () => {
+  const root = project(FILES);
+  const map = buildMap(root);
+  writeFileSync(join(root, "src/lib.ts"), `${LIB}// edited\n`);
+  const stale = run(["unused", "--root", root]);
+  assert.equal(stale.status, 2);
+  assert.match(stale.stderr, /src\/lib\.ts is gone, a link, or changed since the map was built/);
+  writeFileSync(join(root, "src/lib.ts"), LIB);
+  for (const bad of [{ ...map, symbols: "x" }, { ...map, refs: [{ ...map.refs[0], file: "../x.ts" }] }, { ...map, symbols: [{ ...map.symbols[0], span: [] }] }, { ...map, refs: [{ ...map.refs[0], to: "ts:none#x" }] }]) {
+    writeFileSync(join(root, ".stalecut", "map.json"), JSON.stringify(bad));
+    const done = run(["unused", "--root", root]);
+    assert.equal(done.status, 2);
+    assert.match(done.stderr, /not a valid schema 1 map|does not contain/);
+  }
+});
+
+test(".stalecut gets a .gitignore that keeps everything but the baseline out of commits", () => {
+  const root = project(FILES);
+  buildMap(root);
+  assert.equal(readFileSync(join(root, ".stalecut", ".gitignore"), "utf8"), "*\n!baseline.json\n");
+});
+
+test("build --fresh drops the cache first", () => {
+  const root = project(FILES);
+  buildMap(root);
+  const before = entryFiles(root);
+  for (const file of before) writeFileSync(file, "junk");
+  assert.equal(run(["build", "--fresh", "--root", root]).status, 0);
+  assert.ok(entryFiles(root).every((f) => readFileSync(f).length > 10 && gunzipSync(readFileSync(f))));
+});

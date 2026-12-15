@@ -70,7 +70,7 @@ test("a map that names a file outside the root is refused", () => {
   writeFileSync(join(root, ".stalecut", "map.json"), JSON.stringify(map));
   const card = run(["refs", map.symbols[0].id, "--root", root]);
   assert.equal(card.status, 2);
-  assert.match(card.stderr, /outside the project root/);
+  assert.match(card.stderr, /not a valid schema 1 map/);
 });
 
 test("usage errors exit 2", () => {

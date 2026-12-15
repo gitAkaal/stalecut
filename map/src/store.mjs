@@ -1,7 +1,10 @@
-import { closeSync, existsSync, mkdirSync, openSync, readSync, rmSync, writeSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readSync, rmSync, writeSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 import { join } from "node:path";
-import { readInput, regularFile, writeStore } from "./inputs.mjs";
+import { isSettled, readIndex } from "./cache.mjs";
+import { hashFile, readInput, regularFile, writeStore } from "./inputs.mjs";
+import { checkMap } from "./validate.mjs";
+import { computeVerdicts } from "./verdict.mjs";
 
 /**
  * The map on disk: one file `.stalecut/map.json`, or, for a very large project, shards in `.stalecut/map/`
@@ -59,7 +62,29 @@ export function saveMap(root, map, shard) {
   return ".stalecut/map/";
 }
 
-/** Reads the map saved by `saveMap`, whichever layout it has. */
+// A file of the map must still be what the map was built from: the stat index vouches for it, else its hash does.
+function checkFiles(root, map) {
+  const index = readIndex(root);
+  for (const { path, sha256 } of map.files) {
+    try {
+      const { full, size } = regularFile(root, path);
+      const { ctimeMs, ino } = lstatSync(full);
+      const known = Object.hasOwn(index.files, path) ? index.files[path] : null;
+      const vouched = known?.[0] === ctimeMs && known[1] === size && known[2] === ino && known[3] === sha256 && isSettled(index, ctimeMs);
+      if (!vouched && hashFile(full) !== sha256) throw new Error("it changed");
+    } catch (error) {
+      throw new Error(`${path} is gone, a link, or changed since the map was built (${error.code ?? error.message}). Run build again.`);
+    }
+  }
+}
+
+// Verdicts are always recomputed from the validated records, never read from the file; only what reports added (tools, coverage) is kept, and it never changes a level.
+const recomputed = (map) => {
+  const stored = new Map(map.verdicts.map((v) => [v.symbol, v]));
+  return computeVerdicts(map).map((v) => ({ ...v, tools: stored.get(v.symbol)?.tools ?? [], covered: stored.get(v.symbol)?.covered ?? null }));
+};
+
+/** Reads the map saved by `saveMap`, whichever layout it has, checks its shape and its files, and recomputes its verdicts. */
 export function loadMap(root) {
   const sharded = existsSync(join(root, paths.dir, "meta.json"));
   if (!sharded && !existsSync(join(root, paths.single))) throw new Error("No .stalecut/map.json here. Run the build command first.");
@@ -67,5 +92,7 @@ export function loadMap(root) {
     ? { ...JSON.parse(readInput(root, join(paths.dir, "meta.json")).text), ...Object.fromEntries(LISTS.map((list) => [list, [...readLines(root, join(paths.dir, `${list}.jsonl`))]])) }
     : JSON.parse(readInput(root, paths.single).text);
   if (map.schema !== 1) throw new Error(`The map has schema ${map.schema}; this tool reads schema 1. Run build again.`);
-  return map;
+  checkMap(map);
+  checkFiles(root, map);
+  return { ...map, verdicts: recomputed(map) };
 }

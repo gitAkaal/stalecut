@@ -6,7 +6,7 @@
   "description": "Reference map for Stalecut: symbols and references, queried instead of grepping.",
   "license": "MIT",
   "engines": {
-    "node": ">=22.13"
+    "node": "^22.22.0 || ^24.13.0 || >=25.3.0"
   },
   "scripts": {
     "bundle": "node bundle.mjs",

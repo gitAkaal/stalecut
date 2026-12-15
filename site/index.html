@@ -110,7 +110,7 @@
 
 <section aria-labelledby="map">
   <h2 id="map">A map, so it reads less and deletes less wrongly</h2>
-  <p>Searching for callers is slow on a big project, and it misses code that something reaches through a config file, a framework annotation or a string. If you have Node 22.13 or newer, Stalecut comes with a small local program that builds a map of your code: what is declared, who uses it, and which configs and strings name it. The reviewer asks the map first, and the model reads only short cards for the few things the map can't settle. Anything unclear is marked "ask", never deleted.</p>
+  <p>Searching for callers is slow on a big project, and it misses code that something reaches through a config file, a framework annotation or a string. If you have Node 22.22, 24.13, 25.3 or newer, Stalecut comes with a small local program that builds a map of your code: what is declared, who uses it, and which configs and strings name it. The reviewer asks the map first, and the model reads only short cards for the few things the map can't settle. Anything unclear is marked "ask", never deleted.</p>
   <p>It runs nothing from your project and uses no network. Without Node, or if you install with <code>--no-map</code>, Stalecut reviews the way it did before and says so in the report.</p>
 </section>
 

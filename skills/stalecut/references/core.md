@@ -40,6 +40,10 @@ Every changed line touching input, storage, network, crypto, auth, processes or 
 - No secrets, keys, tokens or passwords in code, build files, config in the repo, or logs.
 - Validate all outside input (user, files, network, IPC, env) at the boundary. Use parameterised queries and no string-built shell or SQL.
 - Escape on output: never build HTML, SQL, shell or URLs by putting outside data (including names and addresses from your own API) into a string.
+- Paths and URLs from outside: no path traversal or zip/tar slip (resolve and check the path stays inside its folder), no server-side requests to user-chosen hosts (SSRF), no open redirects.
+- No deserialising outside data into objects (Java serialization, pickle, YAML tags, `BinaryFormatter`); parse into plain data and validate.
+- Check authorisation on the server for every action and every object (no IDOR); hash passwords with argon2id, scrypt or bcrypt only.
+- CI: never put `${{ }}` expressions from issues, PRs or branch names straight into `run:` steps.
 - TLS only, with no certificate or hostname check overrides.
 - Platform or vetted crypto only. No home-made crypto and no non-secure random for security.
 - Least privilege for permissions, exports, file modes and tokens.

@@ -13,7 +13,7 @@ Review (no "sweep" in the request):
 3. On REVIEW FAIL, ask whether to fix the findings. On yes, fix them, then review once more.
 
 Sweep ("sweep" in the request). Follow rule 6 in `references/core.md`:
-1. Baseline: on a new `cleanup/<yyyy-mm>` branch, run the build, the tests and the smoke run the project's agent instructions describe. If anything fails, report it and stop.
+1. Baseline: sweep only a project the user trusts, because the build and tests run its code. Show the user the exact build, test and smoke commands (from the project's agent instructions) and get a yes before the first run. Then, on a new `cleanup/<yyyy-mm>` branch, run them. If anything fails, report it and stop.
 2. Run the review in sweep mode. Show the counts per confidence level, and list every **likely** and **ask** item for the user to approve or keep.
 3. Safety net: for certain items with no test covering them, add tests that pin current behaviour, and commit them.
 4. For each batch (certain items plus the ones the user approved): delete the items, then build, test and smoke run. If all pass, commit "cleanup: <batch>". If anything fails, revert the batch, mark it "keep" in the sweep report, and go on.

@@ -11,11 +11,11 @@ Adds to `core.md`.
 Unused `strings.xml` entries (in every `values-*` locale), drawables, Gradle dependencies, Koin/Hilt bindings and nav routes.
 
 ## Security (OWASP MASVS v2.1 groups)
-- STORAGE: app-private storage only; EncryptedSharedPreferences/DataStore with Keystore for anything sensitive; no `MODE_WORLD_*`; backup rules exclude secrets.
+- STORAGE: app-private storage only; DataStore with Keystore-backed AEAD (for example Tink) for anything sensitive (`androidx.security:security-crypto` / EncryptedSharedPreferences is deprecated); no `MODE_WORLD_*`; backup rules exclude secrets.
 - CRYPTO: Android Keystore / iOS Keychain; no keys in `BuildConfig` or Gradle files.
 - AUTH: no client-only auth decisions; tokens only in encrypted storage.
-- NETWORK: no cleartext traffic, no `TrustManager` or `HostnameVerifier` overrides.
-- PLATFORM: `exported=false` unless needed; `PendingIntent.FLAG_IMMUTABLE`; validate intents and deep links; WebView JavaScript off unless needed; never `addJavascriptInterface` on outside content.
+- NETWORK: `usesCleartextTraffic=false`, no cleartext traffic, no `TrustManager` or `HostnameVerifier` overrides.
+- PLATFORM: `exported=false` unless needed; `PendingIntent.FLAG_IMMUTABLE`; validate intents and deep links; WebView JavaScript off unless needed; never `addJavascriptInterface` on outside content; WebView file access off; FileProvider paths as narrow as possible; no intent redirection (never launch an Intent taken from another Intent's extras unchecked).
 - CODE: R8 on for release; not debuggable.
 - PRIVACY: no personal data in Logcat; ads use test IDs until release.
 

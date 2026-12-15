@@ -15,7 +15,7 @@ Unused packages, exported identifiers nobody imports, `go.mod` requirements (`go
 - `os/exec` with separate arguments; no `sh -c` with outside input.
 - `html/template` for HTML, never `text/template`.
 - `crypto/rand` for tokens, never `math/rand`.
-- `http.Server` with read, write and idle timeouts; `tls.Config` without `InsecureSkipVerify`.
+- `http.Server` with `ReadHeaderTimeout`, read, write and idle timeouts; `tls.Config` without `InsecureSkipVerify`.
 - Limit request body size (`http.MaxBytesReader`); check file paths against traversal (`filepath.Clean` and a root check).
 - `govulncheck` clean.
 

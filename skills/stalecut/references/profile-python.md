@@ -10,7 +10,7 @@ Adds to `core.md`.
 Unused modules, functions, classes, imports, `requirements`/`pyproject` dependencies, Django apps, URL patterns, templates, management commands, migrations-only models, and settings keys.
 
 ## Security (OWASP ASVS / Top 10)
-- No `eval`, `exec`, `pickle`/`marshal` or `yaml.load` (use `yaml.safe_load`) on outside data.
+- No `eval`, `exec`, `pickle`/`marshal` or `yaml.load` (use `yaml.safe_load`) on outside data; Jinja2 with autoescape on; `tempfile` for temporary files; no MD5/SHA1 for security.
 - `subprocess` with a list of arguments and no `shell=True` on outside input.
 - Parameterised SQL or the ORM; no f-string or `%` queries; no `.raw()`/`.extra()` with user input.
 - `requests`/`httpx` with `verify` left on and a timeout set.

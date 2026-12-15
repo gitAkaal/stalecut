@@ -18,6 +18,7 @@ $src = $PSScriptRoot
 $dst = Join-Path (Resolve-Path $Target) ".$Tool"
 $skill = Join-Path $dst 'skills/stalecut'
 
+if ((Test-Path $skill) -and ((Get-Item $skill -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "$skill is a link or junction; remove it yourself first." }
 if (Test-Path $skill) {
   if (-not $Force) { throw "$skill already exists. Re-run with -Force to replace it (rule edits there will be lost)." }
   Remove-Item $skill -Recurse -Force

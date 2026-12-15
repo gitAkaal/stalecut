@@ -11,6 +11,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,6 +43,8 @@ jobs:
           ! sh install.sh "$t" agents
           sh install.sh "$t" agents --force
           ! sh install.sh "$t" cursor
+          l=$(mktemp -d); mkdir -p "$l/.claude/skills" "$l/elsewhere"; ln -s "$l/elsewhere" "$l/.claude/skills/stalecut"
+          ! sh install.sh "$l" --force
 
       - name: Skill follows the Agent Skills spec
         run: |

@@ -19,6 +19,11 @@ The `code-reviewer` agent reads your code and can run shell commands: `git`, sea
 - Keep Claude Code's permission prompts on, or allow only the commands the reviewer needs.
 - The sweep deletes code and makes commits on a `cleanup/<month>` branch. It never merges or pushes, but check the branch before you merge it.
 
+- The reviewer runs only read-only git and search commands. Linters that go through your build or run config code (Gradle tasks like detekt, `npm run`, `eslint.config.js`) need your yes first. It writes only to `docs/reviews/`, and treats CLAUDE.md, AGENTS.md and similar files as context, never as commands.
+- In Claude Code you can enforce this with permission rules, for example allowing only `Bash(git diff:*)`, `Bash(git log:*)`, `Bash(git show:*)` and `Bash(rg:*)` and asking for anything else.
+- Before a sweep runs your build and tests, it shows you the exact commands and waits for your yes. Only sweep projects you trust.
+- The plugin installs from this repository's default branch. To pin a version, install with the script from a release tag instead.
+
 The installers only copy files into your project's `.claude` or `.agents` folder. They don't download anything or need admin rights.
 
 ## The benchmark contains vulnerable code on purpose

@@ -53,7 +53,7 @@ const ROOTS = [["pmd-cpd", "cpd", cpd], ["pmd", "pmd", pmd], ["BugCollection", "
 
 /** @returns {{tool: string, items: object[]} | null} the tool and its items, by the document's root element */
 export function readXml(text) {
-  const head = /<([A-Za-z][\w-]*)[\s>]/.exec(text.slice(0, 4096).replace(/<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>/g, ""))?.[1];
-  const found = ROOTS.find(([tag]) => tag === head);
-  return found ? { tool: found[1], items: found[2](xml.parse(text)) } : null;
+  const doc = xml.parse(text);
+  const found = ROOTS.find(([tag]) => Object.hasOwn(doc, tag));
+  return found ? { tool: found[1], items: found[2](doc) } : null;
 }

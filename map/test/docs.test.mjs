@@ -11,7 +11,7 @@ test("every command and option the reviewer is told to use exists in the program
   for (const word of ["build", "update --files", "unused --files", "refs", "cards --budget", "--dir", "--resume", "--keep", "--delete", "--skip", "baseline check", "baseline write", "modules --mermaid", "--reports"]) {
     assert.ok(told.includes(word), `reviewer.md or SKILL.md does not mention ${word}`);
     const [command, option] = word.split(" ");
-    assert.ok(usage.includes(command.startsWith("--") ? command : `  ${command}`) && (!option || usage.includes(option.replace(/^--/, "--"))), `the program has no ${word}`);
+    assert.ok(usage.includes(command.startsWith("--") ? command : `  ${command}`) && (!option || usage.includes(option)), `the program has no ${word}`);
   }
 });
 

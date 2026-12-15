@@ -18617,9 +18617,9 @@ function jacoco(root) {
 }
 var ROOTS = [["pmd-cpd", "cpd", cpd], ["pmd", "pmd", pmd], ["BugCollection", "spotbugs", spotbugs], ["report", "jacoco", jacoco]];
 function readXml(text2) {
-  const head = /<([A-Za-z][\w-]*)[\s>]/.exec(text2.slice(0, 4096).replace(/<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>/g, ""))?.[1];
-  const found = ROOTS.find(([tag]) => tag === head);
-  return found ? { tool: found[1], items: found[2](xml2.parse(text2)) } : null;
+  const doc = xml2.parse(text2);
+  const found = ROOTS.find(([tag]) => Object.hasOwn(doc, tag));
+  return found ? { tool: found[1], items: found[2](doc) } : null;
 }
 
 // src/reports/index.mjs

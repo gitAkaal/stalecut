@@ -86,14 +86,14 @@ test("the permission model denies reads and writes outside the project, and chil
   const probe = `
 import("node:fs").then(async ({ readFileSync, writeFileSync }) => {
   const { execSync } = await import("node:child_process");
-  const attempts = { read: () => readFileSync(${JSON.stringify(secret)}), write: () => writeFileSync(${JSON.stringify(secret)}, "y"), spawn: () => execSync("echo hi") };
+  const attempts = { read: () => readFileSync(process.env.STALECUT_PROBE_SECRET), write: () => writeFileSync(process.env.STALECUT_PROBE_SECRET, "y"), spawn: () => execSync("echo hi") };
   console.log(JSON.stringify(Object.fromEntries(Object.entries(attempts).map(([k, f]) => { try { f(); return [k, "allowed"]; } catch (e) { return [k, e.code]; } }))));
 });`;
   const core = join(copy, "stalecut-map.core.mjs");
   writeFileSync(core, readFileSync(core, "utf8") + probe);
   const sums = readFileSync(join(copy, "SHA256SUMS"), "utf8").split("\n").filter(Boolean).map((line) => line.split("  ")[1]);
   writeFileSync(join(copy, "SHA256SUMS"), sums.map((f) => `${createHash("sha256").update(readFileSync(join(copy, f))).digest("hex")}  ${f}`).join("\n") + "\n");
-  const done = run(["build", "--root", project({ "a.ts": "export const a = 1;\n" })], { launcher: join(copy, "stalecut-map.mjs") });
+  const done = run(["build", "--root", project({ "a.ts": "export const a = 1;\n" })], { launcher: join(copy, "stalecut-map.mjs"), env: { STALECUT_PROBE_SECRET: secret } });
   assert.deepEqual(JSON.parse(done.stdout.split("\n").find((l) => l.startsWith("{\"read\""))), { read: "ERR_ACCESS_DENIED", write: "ERR_ACCESS_DENIED", spawn: "ERR_ACCESS_DENIED" });
 });
 

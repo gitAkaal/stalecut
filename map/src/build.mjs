@@ -1,37 +1,37 @@
 import { isBuildFile } from "./build-files.mjs";
-import { extract } from "./extract.mjs";
+import { isSettled, pruneEntries, readIndex, writeIndex } from "./cache.mjs";
 import { readGraphify } from "./graphify.mjs";
 import { findHidden } from "./hidden/engine.mjs";
 import { loadRules } from "./hidden/rules.mjs";
 import { buildModules } from "./modules.mjs";
-import { createParser } from "./parser.mjs";
+import { runJobs } from "./pool.mjs";
 import { resolveRefs } from "./resolve.mjs";
 import { attachEvidence, readReports } from "./reports/index.mjs";
 import { addJdepsEdges } from "./reports/jdeps.mjs";
-import { listFiles, readSource } from "./scan.mjs";
+import { listFiles } from "./scan.mjs";
 import { computeVerdicts } from "./verdict.mjs";
 import pkg from "../package.json" with { type: "json" };
 
 const NO_EVIDENCE = { sources: [], findings: [], tools: new Map(), covered: new Map(), edges: [] };
 
-// Parses every source file in `entries`; skipped files get a record with the reason and no symbols.
-async function parseFiles(root, entries) {
-  const parse = await createParser();
-  const files = [];
-  const parsed = [];
-  for (const { path, lang } of entries.filter((e) => e.lang)) {
-    const source = readSource(root, path);
-    const record = { id: path, path, lang: lang.name, sha256: source.sha256, module: null, status: "parsed" };
-    files.push(record);
-    const tree = source.text === undefined ? null : await parse(lang, source.text);
-    if (!tree) {
-      record.status = `skipped:${source.skipped ?? "timeout"}`;
-      continue;
-    }
-    if (tree.rootNode.hasError) record.status = "errors";
-    parsed.push({ path, lang, extracted: extract(tree, lang.adapter, { path, code: lang.code, ids: new Map() }) });
-    tree.delete();
-  }
+// What the stat index and the caller already know of a file, as a parse job's `prior`. With `only` (update), every file not in it is vouched for.
+function priorOf(index, path, only) {
+  const known = index.files[path];
+  if (!known) return null;
+  const [mtimeMs, size, sha256] = known;
+  return { sha256, stat: [mtimeMs, size], settled: isSettled(index, mtimeMs), forced: only !== null && !only.has(path) };
+}
+
+// Parses every source file in `entries` on the worker pool, reusing cached parses. Skipped files get a record with the reason and no symbols.
+async function parseFiles(root, entries, only) {
+  const index = readIndex(root);
+  if (only && !Object.keys(index.files).length) throw new Error("No earlier build to update. Run the build command first.");
+  const sources = entries.filter((e) => e.lang);
+  const done = new Map((await runJobs(sources.map(({ path, lang }) => ({ root, path, lang: lang.name, prior: priorOf(index, path, only) })))).map((r) => [r.path, r]));
+  writeIndex(root, Object.fromEntries([...done.values()].map((r) => [r.path, [...r.stat, r.sha256]])));
+  pruneEntries(root, [...done.values()].map((r) => [r.path, r.sha256]));
+  const files = sources.map(({ path, lang }) => ({ id: path, path, lang: lang.name, sha256: done.get(path).sha256, module: null, status: done.get(path).status }));
+  const parsed = sources.filter(({ path }) => done.get(path).extracted).map(({ path, lang }) => ({ path, lang, extracted: done.get(path).extracted }));
   return { files, parsed };
 }
 
@@ -39,11 +39,12 @@ async function parseFiles(root, entries) {
  * Parses every supported file under `root`, finds hidden references with the rule packs, and returns the reference map (schema 1).
  * Files with syntax errors keep their symbols and refs; skipped files are listed with the reason.
  * Optional inputs, both read only and inside the root: `graphify` (a Graphify graph.json) and `reports` (a folder of tool reports).
+ * `only` (a Set of paths) turns the build into an update: files outside it are taken from the cache without being read.
  */
-export async function buildMap(root, { graphify = null, reports = null } = {}) {
+export async function buildMap(root, { graphify = null, reports = null, only = null } = {}) {
   const rules = loadRules();
   const entries = listFiles(root, (path) => rules.wants(path) || isBuildFile(path));
-  const { files, parsed } = await parseFiles(root, entries);
+  const { files, parsed } = await parseFiles(root, entries, only);
   const symbols = parsed.flatMap((f) => f.extracted.symbols);
   const parserRefs = resolveRefs(parsed);
   const graph = graphify ? readGraphify(root, graphify, symbols, parserRefs) : null;

@@ -23,6 +23,8 @@ for (const line of readFileSync(join(here, "SHA256SUMS"), "utf8").split("\n").fi
 mkdirSync(join(root, ".stalecut"), { recursive: true });
 const run = spawnSync(process.execPath, [
   "--permission",
+  "--allow-worker",
+  "--disable-warning=PERM0006",
   "--disable-warning=ExperimentalWarning",
   `--allow-fs-read=${root}`,
   `--allow-fs-read=${here}`,

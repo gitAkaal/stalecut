@@ -60,17 +60,25 @@ All paths are relative to `root`, with `/` separators.
 
 `node <skill>/map/stalecut-map.mjs <command> [--root .] [--text]`
 
-The launcher (`stalecut-map.mjs`) checks the SHA-256 of the program (`stalecut-map.core.mjs`) and the WASM files against `SHA256SUMS`, then starts the program under Node's permission model: read access to the root and the skill folder only, write access to `<root>/.stalecut` only, no child processes, no worker threads, no network. Symlinks are never followed. Output is JSON on stdout; `--text` prints it for people. Exit codes: 0 ok, 1 findings in `check`, 2 usage or fatal error.
+The launcher (`stalecut-map.mjs`) checks the SHA-256 of the program (`stalecut-map.core.mjs`) and the WASM files against `SHA256SUMS`, then starts the program under Node's permission model: read access to the root and the skill folder only, write access to `<root>/.stalecut` only, no child processes, worker threads only for parsing (the same program), no network. Symlinks are never followed. Output is JSON on stdout; `--text` prints it for people. Exit codes: 0 ok, 1 findings in `check`, 2 usage or fatal error.
 
 | Command | Does |
 |---|---|
-| `build [--graphify FILE] [--reports DIR]` | parses every supported file, applies the hidden-reference rule packs, (TypeScript, TSX, JavaScript, Python, Go, Kotlin, Java) and writes `.stalecut/map.json` |
+| `build [--graphify FILE] [--reports DIR] [--shard]` | parses every supported file, applies the hidden-reference rule packs, (TypeScript, TSX, JavaScript, Python, Go, Kotlin, Java) and writes `.stalecut/map.json`; `--shard`, or more than 50000 files, writes `.stalecut/map/` instead |
+| `update --files a,b` or `update --stdin` | the same result as `build` after a change: only the listed files (comma-separated, or one per line on stdin) are read again, every other file is taken from the cache as it was. Needs an earlier `build`. A new or changed file that is not listed is missed until the next `build` |
 | `refs <symbol-id\|file:line>` | one card for a symbol (the innermost one at `file:line`) |
 | `unused [--files a,b] [--module id]` | every symbol that is not used, with verdict and reasons, sorted certain, likely, ask |
 | `modules [--mermaid]` | the module graph with its cycles and leaf modules; `--mermaid` prints a `flowchart LR` (an arrow means "depends on", cycle edges red, leaf modules green) |
 | `cards [--budget N]` | the sweep queue under a token budget (default 40000, about 4 characters a token): certain items a tool corroborates (listed, no card), certain and not covered by tests, certain and covered, likely, ask, then rule-1 twin pairs (same normalised body, or the same top-level name in different files) |
 
-`build` writes one verdict per symbol into `verdicts`. Later stages add `update`, `baseline` and `cards --resume`.
+`build` writes one verdict per symbol into `verdicts`.
+
+## Cache, workers and shards
+
+- `.stalecut/cache/` holds one gzipped entry per file content (what the parser found in it), found by SHA-256, path and the build of the program (its own file and the grammar versions), so a new program or grammar never reads an old entry. `index.json` keeps each file's modified time, size and SHA-256: a file whose time and size match, and which was written more than 2 seconds before the index, is not read or hashed again. Entries of files that no longer exist are deleted at the end of a build. The folder is safe to delete.
+- Parsing runs on worker threads (cores - 1, fewer for few files). Hidden references, resolution, modules and verdicts are computed again on every `build` and `update`; they work from the cached parses.
+- Sharding: `.stalecut/map/meta.json` plus `files, symbols, refs, hidden, modules, findings, verdicts` as `.jsonl` (one record per line). Every command reads either layout; a build removes the other one.
+- Measured on a generated Java project (`node map/perf.mjs --files 10000`: 1.27 million lines, 110000 symbols, 630000 refs; 12 cores): cold build 13 s, warm build 4.9 s, update of 20 files 4.6 s, `refs` 0.67 s (almost all of it reading the map; 0.17 s at 1000 files). Peak memory of a cold build 1.4 GB. At 1000 files: cold 1.6 s, update 0.7 s. `map/test/perf.test.mjs` checks the shape (growth with size, cache and update gains), not fixed times.
 
 ## Hidden references
 

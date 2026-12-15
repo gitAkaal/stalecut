@@ -1,19 +1,10 @@
-import { existsSync, readFileSync } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { isAbsolute, relative, resolve } from "node:path";
 
 const BODY_LINES = 40;
 const MAX_REFS = 50;
 const MAX_HIDDEN = 20;
 const MAX_TEXT = 160;
-
-/** Reads `.stalecut/map.json` from `root`. */
-export function loadMap(root) {
-  const file = join(root, ".stalecut", "map.json");
-  if (!existsSync(file)) throw new Error("No .stalecut/map.json here. Run the build command first.");
-  const map = JSON.parse(readFileSync(file, "utf8"));
-  if (map.schema !== 1) throw new Error(`map.json has schema ${map.schema}; this tool reads schema 1. Run build again.`);
-  return map;
-}
 
 /** Finds a symbol by id, or the innermost symbol that contains `file:line`. */
 export function findSymbol(map, query) {

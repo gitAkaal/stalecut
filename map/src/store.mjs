@@ -1,0 +1,72 @@
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { StringDecoder } from "node:string_decoder";
+import { join } from "node:path";
+
+/**
+ * The map on disk: one file `.stalecut/map.json`, or, for a very large project, shards in `.stalecut/map/`
+ * (`meta.json` plus one JSON-lines file per record list) so no single string grows past what Node can hold.
+ */
+export const SHARD_FILES = 50000;
+const LISTS = ["files", "symbols", "refs", "hidden", "modules", "findings", "verdicts"];
+const LINES_PER_WRITE = 2000;
+const CHUNK_BYTES = 8 * 1024 * 1024;
+
+const paths = (root) => ({ single: join(root, ".stalecut", "map.json"), dir: join(root, ".stalecut", "map") });
+
+function writeLines(file, records) {
+  const fd = openSync(file, "w");
+  try {
+    for (let i = 0; i < records.length; i += LINES_PER_WRITE) {
+      writeSync(fd, `${records.slice(i, i + LINES_PER_WRITE).map((r) => JSON.stringify(r)).join("\n")}\n`);
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// Reads a JSON-lines file in chunks, so a file bigger than one string can still be read.
+function* readLines(file) {
+  const fd = openSync(file, "r");
+  const decoder = new StringDecoder("utf8");
+  const buffer = Buffer.alloc(CHUNK_BYTES);
+  let rest = "";
+  try {
+    for (let n = readSync(fd, buffer, 0, CHUNK_BYTES, null); n > 0; n = readSync(fd, buffer, 0, CHUNK_BYTES, null)) {
+      const lines = (rest + decoder.write(buffer.subarray(0, n))).split("\n");
+      rest = lines.pop();
+      for (const line of lines) yield JSON.parse(line);
+    }
+  } finally {
+    closeSync(fd);
+  }
+  if (rest) yield JSON.parse(rest);
+}
+
+/** Writes the map, as shards when asked or when it has more than SHARD_FILES files, and removes the other layout. Returns where it wrote. */
+export function saveMap(root, map, shard) {
+  const where = paths(root);
+  const sharded = shard || map.files.length > SHARD_FILES;
+  rmSync(where.single, { force: true });
+  rmSync(where.dir, { recursive: true, force: true });
+  if (!sharded) {
+    writeFileSync(where.single, JSON.stringify(map));
+    return ".stalecut/map.json";
+  }
+  mkdirSync(where.dir, { recursive: true });
+  const meta = Object.fromEntries(Object.entries(map).filter(([key]) => !LISTS.includes(key)));
+  writeFileSync(join(where.dir, "meta.json"), JSON.stringify(meta));
+  for (const list of LISTS) writeLines(join(where.dir, `${list}.jsonl`), map[list]);
+  return ".stalecut/map/";
+}
+
+/** Reads the map saved by `saveMap`, whichever layout it has. */
+export function loadMap(root) {
+  const where = paths(root);
+  const sharded = existsSync(join(where.dir, "meta.json"));
+  if (!sharded && !existsSync(where.single)) throw new Error("No .stalecut/map.json here. Run the build command first.");
+  const map = sharded
+    ? { ...JSON.parse(readFileSync(join(where.dir, "meta.json"), "utf8")), ...Object.fromEntries(LISTS.map((list) => [list, [...readLines(join(where.dir, `${list}.jsonl`))]])) }
+    : JSON.parse(readFileSync(where.single, "utf8"));
+  if (map.schema !== 1) throw new Error(`The map has schema ${map.schema}; this tool reads schema 1. Run build again.`);
+  return map;
+}

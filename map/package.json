@@ -10,6 +10,7 @@
   },
   "scripts": {
     "bundle": "node bundle.mjs",
+    "perf": "node perf.mjs",
     "test": "node bundle.mjs --check && node --test \"test/*.test.mjs\""
   },
   "devDependencies": {

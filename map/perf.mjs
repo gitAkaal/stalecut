@@ -1,0 +1,74 @@
+// Measures the map on a generated Java project: cold build, warm build, a 20-file update and one `refs` card.
+// Usage: node perf.mjs [--files 10000] [--keep]   (about 100 lines a file, so 10000 files is about 1M lines)
+import { spawnSync } from "node:child_process";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+
+const launcher = fileURLToPath(new URL("../skills/stalecut/map/stalecut-map.mjs", import.meta.url));
+const PACKAGES = 50;
+const METHODS = 10;
+const UPDATE_FILES = 20;
+
+const packageOf = (i) => `com.acme.p${i % PACKAGES}`;
+
+/** One class: ten methods that call methods of the next three classes. */
+function source(i, count) {
+  const calls = [1, 2, 3].map((d) => (i + d) % count);
+  const imports = calls.map((c) => `import ${packageOf(c)}.C${c};`).join("\n");
+  const methods = Array.from({ length: METHODS }, (_, m) => `
+    /** Method ${m} of class ${i}. */
+    public int m${m}(int x) {
+        int total = x;
+        for (int k = 0; k < ${m + 2}; k++) {
+            total += k * ${i % 7};
+        }
+        ${calls.map((c) => `total += new C${c}().m${m}(total);`).join("\n        ")}
+        return total;
+    }`).join("\n");
+  return `package ${packageOf(i)};\n\n${imports}\n\npublic class C${i} {${methods}\n}\n`;
+}
+
+/** Writes `count` Java files under `root`. */
+export function generate(root, count) {
+  for (let i = 0; i < count; i++) {
+    const dir = join(root, "src", "main", "java", ...packageOf(i).split("."));
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, `C${i}.java`), source(i, count));
+  }
+  return [...Array(count).keys()].map((i) => `src/main/java/${packageOf(i).replaceAll(".", "/")}/C${i}.java`);
+}
+
+/** Runs the launcher and returns { seconds, stdout, rssMb }. */
+function timed(args) {
+  const start = process.hrtime.bigint();
+  const done = spawnSync(process.execPath, [launcher, ...args], { encoding: "utf8", maxBuffer: 1 << 30 });
+  if (done.status !== 0) throw new Error(done.stderr);
+  return { seconds: Number(process.hrtime.bigint() - start) / 1e9, stdout: done.stdout };
+}
+
+/** @returns {{files: number, cold: number, warm: number, update: number, refs: number}} seconds for each step */
+export function measure(root, files) {
+  const paths = generate(root, files);
+  const base = ["--root", root];
+  const cold = timed(["build", ...base]).seconds;
+  const warm = timed(["build", ...base]).seconds;
+  const step = Math.max(1, Math.floor(paths.length / UPDATE_FILES));
+  const changed = paths.filter((_, i) => i % step === 0).slice(0, UPDATE_FILES);
+  for (const path of changed) appendFileSync(join(root, path), "// edited\n");
+  const update = timed(["update", ...base, "--files", changed.join(",")]).seconds;
+  const refs = timed(["refs", `java:${paths[1]}#C1.m1`, ...base]).seconds;
+  return { files, cold, warm, update, refs };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const { values } = parseArgs({ options: { files: { type: "string", default: "10000" }, keep: { type: "boolean" } } });
+  const root = mkdtempSync(join(tmpdir(), "stalecut-perf-"));
+  try {
+    console.log(JSON.stringify(measure(root, Number(values.files))));
+  } finally {
+    if (!values.keep) rmSync(root, { recursive: true, force: true });
+  }
+}

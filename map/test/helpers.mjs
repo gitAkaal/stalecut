@@ -19,8 +19,8 @@ export function project(files) {
 }
 
 /** Runs the shipped launcher. Returns { status, stdout, stderr }. */
-export function run(args, { launcher = join(skillMap, "stalecut-map.mjs"), cwd } = {}) {
-  const done = spawnSync(process.execPath, [launcher, ...args], { encoding: "utf8", cwd });
+export function run(args, { launcher = join(skillMap, "stalecut-map.mjs"), cwd, input } = {}) {
+  const done = spawnSync(process.execPath, [launcher, ...args], { encoding: "utf8", cwd, input });
   return { status: done.status, stdout: done.stdout, stderr: done.stderr };
 }
 

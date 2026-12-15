@@ -1,28 +1,40 @@
-import { writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { isMainThread } from "node:worker_threads";
 import { buildMap } from "./build.mjs";
-import { cardText, findSymbol, loadMap, makeCard } from "./card.mjs";
-import { analyseModules, mermaid } from "./module-graph.mjs";
+import { cardText, findSymbol, makeCard } from "./card.mjs";
 import { graphPath } from "./graphify.mjs";
+import { insideRoot } from "./inputs.mjs";
+import { analyseModules, mermaid } from "./module-graph.mjs";
+import { serveJobs } from "./pool.mjs";
 import { cardQueue, unused } from "./queue.mjs";
+import { loadMap, saveMap } from "./store.mjs";
 
 const DEFAULT_BUDGET = 40000;
 const USAGE = `Usage: stalecut-map <command> [--root DIR] [--text]
-  build [--graphify FILE] [--reports DIR]   parse the project and write .stalecut/map.json; reads graphify-out/graph.json when it exists
+  build [--graphify FILE] [--reports DIR] [--shard]   parse the project and write .stalecut/map.json (shards in .stalecut/map/ with --shard or above 50000 files); reads graphify-out/graph.json when it exists
+  update --files a,b | --stdin   rebuild after a change: only the listed files are read again, the rest comes from the cache
   refs <symbol-id|file:line>   print one card: the symbol, its body, its refs and its verdict
   unused [--files a,b] [--module ID]   symbols that are not used, with verdict and reasons
   modules [--mermaid]          the module graph, its cycles and leaf modules; --mermaid draws it as a flowchart
   cards [--budget TOKENS]      the sweep queue as cards under a token budget (default ${DEFAULT_BUDGET})`;
 
-async function build(root, values) {
-  const map = await buildMap(root, { graphify: graphPath(root, values.graphify), reports: values.reports });
-  writeFileSync(join(root, ".stalecut", "map.json"), JSON.stringify(map));
+async function build(root, values, only = null) {
+  const map = await buildMap(root, { graphify: graphPath(root, values.graphify), reports: values.reports, only });
+  const out = saveMap(root, map, values.shard);
   const count = (test) => map.files.filter((f) => test(f.status)).length;
   const levels = Object.fromEntries(["certain", "likely", "ask", "used"].map((l) => [l, map.verdicts.filter((v) => v.level === l).length]));
-  const result = { files: map.files.length, symbols: map.symbols.length, refs: map.refs.length, errors: count((s) => s === "errors"), skipped: count((s) => s.startsWith("skipped")), verdicts: levels, out: ".stalecut/map.json" };
-  const text = `Map built: ${result.files} files, ${result.symbols} symbols, ${result.refs} refs (${result.errors} with syntax errors, ${result.skipped} skipped) -> ${result.out}\nVerdicts: ${Object.entries(levels).map(([l, n]) => `${n} ${l}`).join(", ")}`;
+  const result = { files: map.files.length, symbols: map.symbols.length, refs: map.refs.length, errors: count((s) => s === "errors"), skipped: count((s) => s.startsWith("skipped")), verdicts: levels, out };
+  const text = `Map ${only ? "updated" : "built"}: ${result.files} files, ${result.symbols} symbols, ${result.refs} refs (${result.errors} with syntax errors, ${result.skipped} skipped) -> ${result.out}\nVerdicts: ${Object.entries(levels).map(([l, n]) => `${n} ${l}`).join(", ")}`;
   return { result, text };
+}
+
+// The files an update names, from --files or one per line on stdin; each must be inside the root.
+function changedFiles(root, values) {
+  if (!values.files && !values.stdin) throw new Error(USAGE);
+  const list = values.stdin ? readFileSync(0, "utf8").split(/\r?\n/) : values.files.split(",");
+  return new Set(list.map((p) => p.trim()).filter(Boolean).map((p) => insideRoot(root, p)));
 }
 
 function refs(root, query) {
@@ -62,12 +74,13 @@ export async function main(argv) {
   try {
     const { values, positionals } = parseArgs({
       args: argv, allowPositionals: true,
-      options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" }, graphify: { type: "string" }, reports: { type: "string" }, mermaid: { type: "boolean" } },
+      options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" }, graphify: { type: "string" }, reports: { type: "string" }, mermaid: { type: "boolean" }, shard: { type: "boolean" }, stdin: { type: "boolean" } },
     });
     const [command, query] = positionals;
     const root = resolve(values.root);
     const run = {
       build: () => build(root, values),
+      update: () => build(root, values, changedFiles(root, values)),
       refs: () => refs(root, query),
       unused: () => unusedList(root, values),
       modules: () => moduleGraph(root, values),
@@ -83,4 +96,5 @@ export async function main(argv) {
   }
 }
 
-process.exitCode = await main(process.argv.slice(2));
+if (isMainThread) process.exitCode = await main(process.argv.slice(2));
+else await serveJobs();

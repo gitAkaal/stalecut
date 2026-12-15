@@ -15,7 +15,7 @@ const STRING_VIA = new Set(["string", "config", "i18n"]);
 const SHOWN = 3;
 
 const place = (r) => `${r.file}:${r.line}`;
-const listed = (items) => items.slice(0, SHOWN).join(", ") + (items.length > SHOWN ? `, +${items.length - SHOWN} more` : "");
+const listed = (refs, total) => refs.slice(0, SHOWN).map(place).join(", ") + (total > SHOWN ? `, +${total - SHOWN} more` : "");
 const push = (map, key, value) => (map.get(key) ?? map.set(key, []).get(key)).push(value);
 
 function makeContext(map) {
@@ -32,7 +32,6 @@ function makeContext(map) {
   return ctx;
 }
 
-const refsOf = (s, ctx) => [...(ctx.refsTo.get(s.id) ?? []), ...(ctx.nameRefs.get(s.name) ?? [])];
 const hiddenOf = (s, ctx) => [...(ctx.hiddenTo.get(s.id) ?? []), ...(ctx.hiddenName.get(s.name) ?? [])];
 
 // What keeps a symbol from "certain" on its own, whatever the refs say: { ask: [reason], likely: [reason] }.
@@ -72,13 +71,27 @@ function liveSet(map, ctx, own) {
   return live;
 }
 
-function verdictOf(s, ctx, own, live) {
-  const mine = refsOf(s, ctx);
-  const liveRefs = mine.filter((r) => fromLive(r, live, ctx));
+// The same-name refs of a name, and the live ones among them; every symbol of that name shares them, so they are sorted out once.
+function sharedNameRefs(ctx, live) {
+  const memo = new Map();
+  return (name) => {
+    if (!memo.has(name)) {
+      const all = ctx.nameRefs.get(name) ?? [];
+      memo.set(name, { all, live: all.filter((r) => fromLive(r, live, ctx)) });
+    }
+    return memo.get(name);
+  };
+}
+
+function verdictOf(s, ctx, own, live, named) {
+  const mine = ctx.refsTo.get(s.id) ?? [];
+  const same = named(s.name);
+  const liveMine = mine.filter((r) => fromLive(r, live, ctx));
   const verdict = (level, reasons) => ({ symbol: s.id, level, reasons, tools: [], covered: null });
-  if (liveRefs.some((r) => r.resolution === "resolved")) return verdict("used", [`resolved ref ${place(liveRefs.find((r) => r.resolution === "resolved"))}`]);
-  if (liveRefs.length) return verdict("ask", [`${liveRefs.length} ref(s) not bound to this symbol (same name or uncertain edge): ${listed(liveRefs.map(place))}`]);
-  const dead = mine.length ? [`referenced only from dead code: ${listed(mine.map(place))}`] : [];
+  const resolved = liveMine.find((r) => r.resolution === "resolved");
+  if (resolved) return verdict("used", [`resolved ref ${place(resolved)}`]);
+  if (liveMine.length + same.live.length) return verdict("ask", [`${liveMine.length + same.live.length} ref(s) not bound to this symbol (same name or uncertain edge): ${listed([...liveMine, ...same.live.slice(0, SHOWN)], liveMine.length + same.live.length)}`]);
+  const dead = mine.length + same.all.length ? [`referenced only from dead code: ${listed([...mine, ...same.all.slice(0, SHOWN)], mine.length + same.all.length)}`] : [];
   if (own.ask.length) return verdict("ask", [...own.ask, ...dead]);
   if (own.likely.length) return verdict("likely", [...own.likely, ...dead]);
   return verdict("certain", dead.length ? dead : ["no references"]);
@@ -89,5 +102,6 @@ export function computeVerdicts(map) {
   const ctx = makeContext(map);
   const own = new Map(map.symbols.map((s) => [s.id, intrinsic(s, ctx)]));
   const live = liveSet(map, ctx, own);
-  return map.symbols.map((s) => verdictOf(s, ctx, own.get(s.id), live));
+  const named = sharedNameRefs(ctx, live);
+  return map.symbols.map((s) => verdictOf(s, ctx, own.get(s.id), live, named));
 }

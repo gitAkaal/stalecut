@@ -7366,9 +7366,10 @@ var require_dist = __commonJS({
 });
 
 // src/cli.mjs
-import { writeFileSync } from "node:fs";
-import { join as join4, resolve as resolve4 } from "node:path";
+import { readFileSync as readFileSync7 } from "node:fs";
+import { resolve as resolve4 } from "node:path";
 import { parseArgs } from "node:util";
+import { isMainThread } from "node:worker_threads";
 
 // src/build-files.mjs
 import { posix } from "node:path";
@@ -12535,99 +12536,94 @@ var BUILD_FILES = {
 };
 var isBuildFile = (path) => Object.hasOwn(BUILD_FILES, posix.basename(path));
 
-// src/extract.mjs
+// src/cache.mjs
 import { createHash } from "node:crypto";
-var MAX_STRING = 200;
-var sha256 = (text2) => createHash("sha256").update(text2).digest("hex");
-var fieldAccess = (type, member, object) => (node) => node.type === type ? { member: node.childForFieldName(member), object: node.childForFieldName(object) } : null;
-var fieldCallee = (fields) => (node) => fields[node.type] ? node.childForFieldName(fields[node.type]) : null;
-function accessOf(node, access) {
-  const parts2 = node.parent && access(node.parent);
-  if (parts2?.member?.id === node.id) return { member: true, qualifier: parts2.object?.type === "identifier" ? parts2.object.text : null };
-  return parts2?.object?.id === node.id ? { qualifies: true } : {};
-}
-function isCallee(node, { access, callee }) {
-  if (node.parent && callee(node.parent)?.id === node.id) return true;
-  const target = node.parent && access(node.parent)?.member?.id === node.id ? node.parent : node;
-  return Boolean(target.parent && callee(target.parent)?.id === target.id);
-}
-var STRING_UP = 5;
-function stringContext(node, adapter) {
-  let partial = null;
-  let child = node;
-  for (let up = node.parent, hops = 0; up && hops < STRING_UP; child = up, up = up.parent, hops++) {
-    const callee = adapter.callee(up);
-    if (callee) return { callee: callee.text.slice(0, 100), partial };
-    if (up.type.includes("binary") && !partial) partial = up.child(0)?.id === child.id ? "left" : "right";
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { gunzipSync, gzipSync } from "node:zlib";
+import { join } from "node:path";
+
+// package.json
+var package_default = {
+  name: "stalecut-map",
+  version: "0.5.0-dev",
+  private: true,
+  type: "module",
+  description: "Reference map for Stalecut: symbols and references, queried instead of grepping.",
+  license: "MIT",
+  engines: {
+    node: ">=22.13"
+  },
+  scripts: {
+    bundle: "node bundle.mjs",
+    perf: "node perf.mjs",
+    test: 'node bundle.mjs --check && node --test "test/*.test.mjs"'
+  },
+  devDependencies: {
+    ajv: "8.20.0",
+    esbuild: "0.28.2"
+  },
+  dependencies: {
+    "@tree-sitter-grammars/tree-sitter-kotlin": "1.1.0",
+    "fast-xml-parser": "5.12.1",
+    "smol-toml": "1.9.1",
+    "tree-sitter-go": "0.25.0",
+    "tree-sitter-java": "0.23.5",
+    "tree-sitter-javascript": "0.25.0",
+    "tree-sitter-python": "0.25.0",
+    "tree-sitter-typescript": "0.23.2",
+    "web-tree-sitter": "0.27.3",
+    yaml: "2.9.1"
   }
-  return { callee: null, partial };
-}
-function symbolFor(decl, node, qualified, ctx) {
-  const base = `${ctx.code}:${ctx.path}#${qualified}`;
-  const seen = (ctx.ids.get(base) ?? 0) + 1;
-  ctx.ids.set(base, seen);
-  const outer = decl.outer ?? node;
-  return {
-    id: seen === 1 ? base : `${base}~${seen}`,
-    name: decl.name.text,
-    kind: decl.kind,
-    file: ctx.path,
-    span: [outer.startPosition.row + 1, outer.endPosition.row + 1],
-    visibility: decl.visibility ?? "public",
-    roots: decl.roots ?? [],
-    overrides: [],
-    fingerprint: sha256(outer.text.replace(/\s+/g, " ")).slice(0, 16)
-  };
-}
-function extract(tree2, adapter, ctx) {
-  const out2 = { symbols: [], refs: [], bindings: [], defaultExport: null, strings: [], annotations: [], contracts: [], namespace: adapter.namespace?.(tree2.rootNode) ?? null };
-  const notRefs = /* @__PURE__ */ new Set();
-  const stack = [{ node: tree2.rootNode, field: null, scope: { level: "top", prefix: "", from: null } }];
-  while (stack.length) {
-    const { node, field, scope } = stack.pop();
-    const line = node.startPosition.row + 1;
-    const bindings = adapter.imports?.(node);
-    if (bindings) {
-      out2.bindings.push(...bindings.map((binding) => ({ ...binding, line })));
-      continue;
-    }
-    out2.defaultExport = adapter.exportDefault?.(node) ?? out2.defaultExport;
-    let inner = scope;
-    for (const decl of adapter.declare(node, scope.level, ctx.path)) {
-      const qualified = [decl.prefix ?? scope.prefix, decl.name.text].filter(Boolean).join(".");
-      const symbol = symbolFor(decl, node, qualified, ctx);
-      out2.symbols.push(symbol);
-      for (const { name: name2, args: args2 } of decl.annotations ?? []) out2.annotations.push({ symbol: symbol.id, name: name2, args: args2, line });
-      if (decl.contract) out2.contracts.push({ symbol: symbol.id, methods: decl.contract });
-      notRefs.add(decl.name.id);
-      decl.skip?.forEach((skipped) => notRefs.add(skipped.id));
-      inner = decl.scope ? { level: "class", prefix: qualified, from: symbol.id } : { level: "inner", prefix: scope.prefix, from: symbol.id };
-    }
-    if (adapter.identTypes.has(node.type) && !notRefs.has(node.id) && !adapter.isDeclName(node.parent?.type, field, node)) {
-      const kind = adapter.special(node) ?? (isCallee(node, adapter) ? "call" : "use");
-      out2.refs.push({ name: node.text, kind, line, from: scope.from, ...accessOf(node, adapter.access) });
-    }
-    adapter.mentions?.(node).forEach(({ name: name2 }) => out2.refs.push({ name: name2, kind: "use", line, from: scope.from }));
-    const string = adapter.string?.(node);
-    if (string && string.text.length <= MAX_STRING && /^\S+$/.test(string.text)) {
-      const { callee, partial } = stringContext(node, adapter);
-      const text2 = partial ? partial === "left" ? `${string.text}*` : `*${string.text}` : string.text;
-      out2.strings.push({ text: text2, dynamic: Boolean(string.dynamic || partial), line, from: scope.from, callee });
-    }
-    for (let i2 = node.childCount - 1; i2 >= 0; i2--) {
-      stack.push({ node: node.child(i2), field: node.fieldNameForChild(i2), scope: inner });
-    }
+};
+
+// src/cache.mjs
+var RACY_MS = 2e3;
+var dirOf = (root) => join(root, ".stalecut", "cache");
+var sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+var build;
+var buildId = () => build ??= sha256(sha256(readFileSync(fileURLToPath(import.meta.url))) + JSON.stringify(package_default.dependencies));
+var keyOf = (path, sha) => sha256(`${buildId()}\0${path}\0${sha}`);
+var fileOf = (root, key) => join(dirOf(root), key.slice(0, 2), `${key}.gz`);
+function readEntry(root, path, sha) {
+  try {
+    return JSON.parse(gunzipSync(readFileSync(fileOf(root, keyOf(path, sha)))));
+  } catch {
+    return null;
   }
-  adapter.finish?.(out2);
-  return out2;
 }
+function writeEntry(root, path, sha, entry) {
+  const file = fileOf(root, keyOf(path, sha));
+  mkdirSync(join(file, ".."), { recursive: true });
+  const temp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}`;
+  writeFileSync(temp, gzipSync(JSON.stringify(entry), { level: 1 }));
+  renameSync(temp, file);
+}
+function pruneEntries(root, used) {
+  const keep = new Set([...used].map(([path, sha]) => `${keyOf(path, sha)}.gz`));
+  for (const bucket of readdirSync(dirOf(root), { withFileTypes: true }).filter((e) => e.isDirectory())) {
+    for (const name2 of readdirSync(join(dirOf(root), bucket.name)).filter((n) => !keep.has(n))) rmSync(join(dirOf(root), bucket.name, name2), { force: true });
+  }
+}
+function readIndex(root) {
+  try {
+    return JSON.parse(readFileSync(join(dirOf(root), "index.json"), "utf8"));
+  } catch {
+    return { at: 0, files: {} };
+  }
+}
+function writeIndex(root, files) {
+  mkdirSync(dirOf(root), { recursive: true });
+  writeFileSync(join(dirOf(root), "index.json"), JSON.stringify({ at: Date.now(), files }));
+}
+var isSettled = (index, mtimeMs) => mtimeMs < index.at - RACY_MS;
 
 // src/graphify.mjs
 import { existsSync, statSync as statSync2 } from "node:fs";
 import { resolve as resolve2 } from "node:path";
 
 // src/inputs.mjs
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync as readFileSync2, statSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
 var MAX_INPUT_BYTES = 64 * 1024 * 1024;
 function insideRoot(root, path) {
@@ -12640,7 +12636,7 @@ function readInput(root, path) {
   const rel = insideRoot(root, path);
   const size2 = statSync(resolve(root, rel)).size;
   if (size2 > MAX_INPUT_BYTES) throw new Error(`${rel} is ${size2} bytes; the limit is ${MAX_INPUT_BYTES}`);
-  return { path: rel, text: readFileSync(resolve(root, rel), "utf8") };
+  return { path: rel, text: readFileSync2(resolve(root, rel), "utf8") };
 }
 
 // src/graphify.mjs
@@ -12676,7 +12672,7 @@ function symbolFinder(root, symbols, graphTime) {
     if (!fresh.has(file)) fresh.set(file, statSync2(resolve2(root, file)).mtimeMs <= graphTime);
     return fresh.get(file);
   };
-  const fileOf = (path) => {
+  const fileOf2 = (path) => {
     try {
       const rel = insideRoot(root, String(path).replaceAll("\\", "/"));
       return byFile.has(rel) ? rel : void 0;
@@ -12685,7 +12681,7 @@ function symbolFinder(root, symbols, graphTime) {
     }
   };
   return (node) => {
-    const file = fileOf(node.source_file);
+    const file = fileOf2(node.source_file);
     if (!file || !isFresh(file)) return { file: void 0 };
     const line = lineOf(node.source_location);
     const name2 = bareName(node.label);
@@ -12757,7 +12753,17 @@ function groupTopLevel(symbols) {
   }
   return byName;
 }
-var topIn = (world, paths, name2) => paths.flatMap((p) => world.tops.get(p)?.get(name2) ?? []);
+var indexed = /* @__PURE__ */ new WeakMap();
+function topIn(world, paths2, name2) {
+  if (!indexed.has(paths2)) {
+    const byName = /* @__PURE__ */ new Map();
+    for (const path of paths2) {
+      for (const [key, symbols] of world.tops.get(path) ?? []) byName.set(key, [...byName.get(key) ?? [], ...symbols]);
+    }
+    indexed.set(paths2, byName);
+  }
+  return indexed.get(paths2).get(name2) ?? [];
+}
 function mentions(raw, bound, scope, world) {
   const base = { from: raw.from, name: raw.name, kind: raw.kind, line: raw.line };
   const pick = (candidates) => {
@@ -12805,12 +12811,101 @@ function bindTarget(binding, file, world) {
 }
 
 // src/scan.mjs
-import { createHash as createHash2 } from "node:crypto";
-import { readdirSync, readFileSync as readFileSync2 } from "node:fs";
-import { extname, join } from "node:path";
+import { createHash as createHash3 } from "node:crypto";
+import { readdirSync as readdirSync2, readFileSync as readFileSync3 } from "node:fs";
+import { extname, join as join2 } from "node:path";
 
 // src/langs/go.mjs
 import { posix as posix3 } from "node:path";
+
+// src/extract.mjs
+import { createHash as createHash2 } from "node:crypto";
+var MAX_STRING = 200;
+var sha2562 = (text2) => createHash2("sha256").update(text2).digest("hex");
+var fieldAccess = (type, member, object) => (node) => node.type === type ? { member: node.childForFieldName(member), object: node.childForFieldName(object) } : null;
+var fieldCallee = (fields) => (node) => fields[node.type] ? node.childForFieldName(fields[node.type]) : null;
+function accessOf(node, access) {
+  const parts2 = node.parent && access(node.parent);
+  if (parts2?.member?.id === node.id) return { member: true, qualifier: parts2.object?.type === "identifier" ? parts2.object.text : null };
+  return parts2?.object?.id === node.id ? { qualifies: true } : {};
+}
+function isCallee(node, { access, callee }) {
+  if (node.parent && callee(node.parent)?.id === node.id) return true;
+  const target = node.parent && access(node.parent)?.member?.id === node.id ? node.parent : node;
+  return Boolean(target.parent && callee(target.parent)?.id === target.id);
+}
+var STRING_UP = 5;
+function stringContext(node, adapter) {
+  let partial = null;
+  let child = node;
+  for (let up = node.parent, hops = 0; up && hops < STRING_UP; child = up, up = up.parent, hops++) {
+    const callee = adapter.callee(up);
+    if (callee) return { callee: callee.text.slice(0, 100), partial };
+    if (up.type.includes("binary") && !partial) partial = up.child(0)?.id === child.id ? "left" : "right";
+  }
+  return { callee: null, partial };
+}
+function symbolFor(decl, node, qualified, ctx) {
+  const base = `${ctx.code}:${ctx.path}#${qualified}`;
+  const seen = (ctx.ids.get(base) ?? 0) + 1;
+  ctx.ids.set(base, seen);
+  const outer = decl.outer ?? node;
+  return {
+    id: seen === 1 ? base : `${base}~${seen}`,
+    name: decl.name.text,
+    kind: decl.kind,
+    file: ctx.path,
+    span: [outer.startPosition.row + 1, outer.endPosition.row + 1],
+    visibility: decl.visibility ?? "public",
+    roots: decl.roots ?? [],
+    overrides: [],
+    fingerprint: sha2562(outer.text.replace(/\s+/g, " ")).slice(0, 16)
+  };
+}
+function extract(tree2, adapter, ctx) {
+  const out2 = { symbols: [], refs: [], bindings: [], defaultExport: null, strings: [], annotations: [], contracts: [], namespace: adapter.namespace?.(tree2.rootNode) ?? null };
+  const notRefs = /* @__PURE__ */ new Set();
+  const stack = [{ node: tree2.rootNode, field: null, scope: { level: "top", prefix: "", from: null } }];
+  while (stack.length) {
+    const { node, field, scope } = stack.pop();
+    const line = node.startPosition.row + 1;
+    const bindings = adapter.imports?.(node);
+    if (bindings) {
+      out2.bindings.push(...bindings.map((binding) => ({ ...binding, line })));
+      continue;
+    }
+    out2.defaultExport = adapter.exportDefault?.(node) ?? out2.defaultExport;
+    let inner = scope;
+    for (const decl of adapter.declare(node, scope.level, ctx.path)) {
+      const qualified = [decl.prefix ?? scope.prefix, decl.name.text].filter(Boolean).join(".");
+      const symbol = symbolFor(decl, node, qualified, ctx);
+      out2.symbols.push(symbol);
+      for (const { name: name2, args: args2 } of decl.annotations ?? []) out2.annotations.push({ symbol: symbol.id, name: name2, args: args2, line });
+      if (decl.contract) out2.contracts.push({ symbol: symbol.id, methods: decl.contract });
+      notRefs.add(decl.name.id);
+      decl.skip?.forEach((skipped) => notRefs.add(skipped.id));
+      inner = decl.scope ? { level: "class", prefix: qualified, from: symbol.id } : { level: "inner", prefix: scope.prefix, from: symbol.id };
+    }
+    if (adapter.identTypes.has(node.type) && !notRefs.has(node.id) && !adapter.isDeclName(node.parent?.type, field, node)) {
+      const kind = adapter.special(node) ?? (isCallee(node, adapter) ? "call" : "use");
+      out2.refs.push({ name: node.text, kind, line, from: scope.from, ...accessOf(node, adapter.access) });
+    }
+    adapter.mentions?.(node).forEach(({ name: name2 }) => out2.refs.push({ name: name2, kind: "use", line, from: scope.from }));
+    const string = adapter.string?.(node);
+    if (string && string.text.length <= MAX_STRING && /^\S+$/.test(string.text)) {
+      const { callee, partial } = stringContext(node, adapter);
+      const text2 = partial ? partial === "left" ? `${string.text}*` : `*${string.text}` : string.text;
+      out2.strings.push({ text: text2, dynamic: Boolean(string.dynamic || partial), line, from: scope.from, callee });
+    }
+    for (let i2 = node.childCount - 1; i2 >= 0; i2--) {
+      stack.push({ node: node.child(i2), field: node.fieldNameForChild(i2), scope: inner });
+    }
+  }
+  adapter.finish?.(out2);
+  return out2;
+}
+
+// src/langs/go.mjs
 var DECL_PARENTS = /^(function_declaration|method_declaration|type_spec|type_alias|var_spec|const_spec|parameter_declaration|variadic_parameter_declaration|field_declaration|method_elem|type_parameter_declaration)$/;
 var TYPE_KINDS = { struct_type: "class", interface_type: "interface" };
 function declaration(kind, name2, outer, path, extra = {}) {
@@ -13150,12 +13245,12 @@ var python_default = {
     return null;
   },
   imports: importBindings3,
-  targets(spec, from, { paths }) {
+  targets(spec, from, { paths: paths2 }) {
     const dots = spec.match(/^\.*/)[0].length;
     let base = dots ? posix4.dirname(from) : "";
     for (let i2 = 1; i2 < dots; i2++) base = posix4.dirname(base);
     const stem = posix4.join(base, ...spec.slice(dots).split(".").filter(Boolean));
-    const found = [`${stem}.py`, `${stem}/__init__.py`].find((p) => paths.has(p));
+    const found = [`${stem}.py`, `${stem}/__init__.py`].find((p) => paths2.has(p));
     return found ? [found] : [];
   },
   scopeFiles: (file) => [file]
@@ -13264,11 +13359,11 @@ var typescript_default = {
     const target = node.childForFieldName("declaration") ?? node.childForFieldName("value");
     return (target?.type === "identifier" ? target : target?.childForFieldName("name"))?.text ?? null;
   },
-  targets(spec, from, { paths }) {
+  targets(spec, from, { paths: paths2 }) {
     if (!spec.startsWith(".")) return [];
     const base = posix5.join(posix5.dirname(from), spec);
     const stem = base.replace(/\.[mc]?[jt]sx?$/, "");
-    const found = [base, ...EXTENSIONS.map((e) => stem + e), ...EXTENSIONS.map((e) => `${stem}/index${e}`)].find((p) => paths.has(p));
+    const found = [base, ...EXTENSIONS.map((e) => stem + e), ...EXTENSIONS.map((e) => `${stem}/index${e}`)].find((p) => paths2.has(p));
     return found ? [found] : [];
   },
   scopeFiles: (file) => [file]
@@ -13308,7 +13403,7 @@ var byExt = new Map(LANGS.flatMap((lang) => lang.exts.map((ext) => [ext, lang]))
 function listFiles(root, wants = () => false) {
   const found = [];
   const walk = (rel, generatedOnly) => {
-    for (const entry of readdirSync(join(root, rel), { withFileTypes: true })) {
+    for (const entry of readdirSync2(join2(root, rel), { withFileTypes: true })) {
       if (entry.isSymbolicLink()) continue;
       const path = rel ? `${rel}/${entry.name}` : entry.name;
       if (generatedOnly && !(entry.isDirectory() && entry.name.startsWith("generated"))) continue;
@@ -13326,11 +13421,11 @@ function listFiles(root, wants = () => false) {
   return found.sort((a, b) => a.path < b.path ? -1 : 1);
 }
 function readSource(root, path) {
-  const bytes = readFileSync2(join(root, path));
-  const sha2562 = createHash2("sha256").update(bytes).digest("hex");
-  if (bytes.length > MAX_BYTES) return { sha256: sha2562, skipped: "size" };
+  const bytes = readFileSync3(join2(root, path));
+  const sha2563 = createHash3("sha256").update(bytes).digest("hex");
+  if (bytes.length > MAX_BYTES) return { sha256: sha2563, skipped: "size" };
   const text2 = bytes.toString("utf8");
-  return text2.length / text2.split("\n").length > MINIFIED_LINE ? { sha256: sha2562, skipped: "minified" } : { sha256: sha2562, text: text2 };
+  return text2.length / text2.split("\n").length > MINIFIED_LINE ? { sha256: sha2563, skipped: "minified" } : { sha256: sha2563, text: text2 };
 }
 
 // src/hidden/bind.mjs
@@ -13649,7 +13744,7 @@ function makeBinder(symbols, parsed) {
   const nameOf = new Map(symbols.map((s) => [s.id, s.name]));
   const nameHit = (name2) => byName.has(name2) ? [{ to: byName.get(name2).length === 1 ? byName.get(name2)[0] : null, name: name2, match: "exact" }] : [];
   const hitsFor = (ids, match) => ids.map((to) => ({ to, name: nameOf.get(to), match }));
-  const topHits = (paths, match) => hitsFor(paths.flatMap((p) => (topOf.get(p) ?? []).map((s) => s.id)), match);
+  const topHits = (paths2, match) => hitsFor(paths2.flatMap((p) => (topOf.get(p) ?? []).map((s) => s.id)), match);
   const fqn = (raw) => {
     const value = raw.replace(/^\./, "").replace(/\(.*$|[#]\w*$|::\w*$/, "").replace(/[:$]/g, ".");
     if (/[*?]/.test(value)) {
@@ -13666,7 +13761,7 @@ function makeBinder(symbols, parsed) {
     const wanted = [relative3, OUTPUT_DIRS.has(first[0]) ? first.slice(1).join("/") : null].filter(Boolean);
     if (/[*?]/.test(relative3)) {
       const tests = wanted.map((w) => globToRegExp(`**/${w}`));
-      return { files: [...stems.entries()].filter(([stem]) => tests.some((t) => t.test(stem))).flatMap(([, paths]) => paths), match: "pattern" };
+      return { files: [...stems.entries()].filter(([stem]) => tests.some((t) => t.test(stem))).flatMap(([, paths2]) => paths2), match: "pattern" };
     }
     return { files: wanted.flatMap((w) => stemSuffix.get(w) ?? []), match: "exact" };
   };
@@ -13814,12 +13909,12 @@ function findHidden({ root, entries, parsed, symbols, rules }) {
 import { posix as posix8 } from "node:path";
 var BUILDS_FOR = { typescript: ["npm"], tsx: ["npm"], javascript: ["npm"], python: ["python"], go: ["go"], kotlin: ["gradle", "maven"], java: ["gradle", "maven"] };
 var SOURCES = ["build-file", "imports", "jdeps"];
-var dirOf = (path) => posix8.dirname(path);
+var dirOf2 = (path) => posix8.dirname(path);
 var within = (dir, path) => dir === "." || path.startsWith(`${dir}/`);
 function readModule(root, entry) {
   const spec = BUILD_FILES[posix8.basename(entry.path)];
   const source = readSource(root, entry.path);
-  const dir = dirOf(entry.path);
+  const dir = dirOf2(entry.path);
   let read = { name: void 0, deps: [] };
   try {
     if (source.text !== void 0) read = spec.read(source.text, dir);
@@ -13836,8 +13931,8 @@ function declaredEdges(found) {
 }
 var deepest = (found, file) => found.filter((m) => BUILDS_FOR[file.lang]?.includes(m.build) && within(m.path, file.path)).sort((a, b) => b.path.length - a.path.length)[0];
 function importEdges(files, symbols, refs2, moduleOf) {
-  const fileOf = new Map(symbols.map((s) => [s.id, s.file]));
-  return refs2.filter((r) => r.resolution === "resolved" && r.to).map((r) => [moduleOf.get(r.file), moduleOf.get(fileOf.get(r.to)), "imports"]).filter(([from, to]) => from && to && from !== to);
+  const fileOf2 = new Map(symbols.map((s) => [s.id, s.file]));
+  return refs2.filter((r) => r.resolution === "resolved" && r.to).map((r) => [moduleOf.get(r.file), moduleOf.get(fileOf2.get(r.to)), "imports"]).filter(([from, to]) => from && to && from !== to);
 }
 function moduleRecords(found, edges) {
   const best = /* @__PURE__ */ new Map();
@@ -13845,10 +13940,10 @@ function moduleRecords(found, edges) {
     const key = `${from}\0${to}`;
     best.set(key, Math.min(best.get(key) ?? Infinity, SOURCES.indexOf(source)));
   }
-  return found.map(({ id, path, build: build2 }) => {
+  return found.map(({ id, path, build: build3 }) => {
     const mine = [...best].filter(([key]) => key.startsWith(`${id}\0`)).map(([key, rank]) => [key.slice(id.length + 1), rank]);
     const source = SOURCES[Math.max(0, ...mine.map(([, rank]) => rank))];
-    return { id, path, build: build2, deps: mine.map(([to]) => to).sort(), source };
+    return { id, path, build: build3, deps: mine.map(([to]) => to).sort(), source };
   }).sort((a, b) => a.id < b.id ? -1 : 1);
 }
 function buildModules({ root, entries, files, symbols, refs: refs2 }) {
@@ -13863,9 +13958,43 @@ function buildModules({ root, entries, files, symbols, refs: refs2 }) {
   return moduleRecords(found, edges);
 }
 
+// src/pool.mjs
+import { availableParallelism } from "node:os";
+import { Worker, parentPort } from "node:worker_threads";
+
+// src/job.mjs
+import { statSync as statSync3 } from "node:fs";
+import { join as join3 } from "node:path";
+var statOf = (root, path) => {
+  const { mtimeMs, size: size2 } = statSync3(join3(root, path));
+  return [mtimeMs, size2];
+};
+async function parseJob(job, parse2) {
+  const { root, path, prior } = job;
+  const stat = prior?.forced ? prior.stat : statOf(root, path);
+  const unchanged = prior && (prior.forced || prior.settled && stat[0] === prior.stat[0] && stat[1] === prior.stat[1]);
+  let source = unchanged ? null : readSource(root, path);
+  const sha = source ? source.sha256 : prior.sha256;
+  let entry = readEntry(root, path, sha);
+  if (!entry) {
+    source ??= readSource(root, path);
+    entry = await parseEntry(LANGS.find((l) => l.name === job.lang), path, source, parse2);
+    writeEntry(root, path, sha, entry);
+  }
+  return { path, sha256: sha, stat, ...entry };
+}
+async function parseEntry(lang, path, source, parse2) {
+  const tree2 = source.text === void 0 ? null : await parse2(lang, source.text);
+  if (!tree2) return { status: `skipped:${source.skipped ?? "timeout"}`, extracted: null };
+  const extracted = extract(tree2, lang.adapter, { path, code: lang.code, ids: /* @__PURE__ */ new Map() });
+  const status = tree2.rootNode.hasError ? "errors" : "parsed";
+  tree2.delete();
+  return { status, extracted };
+}
+
 // src/parser.mjs
-import { readFileSync as readFileSync3 } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { readFileSync as readFileSync4 } from "node:fs";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
 
 // node_modules/web-tree-sitter/web-tree-sitter.js
 var __defProp2 = Object.defineProperty;
@@ -17886,7 +18015,7 @@ var Query = class {
 };
 
 // src/parser.mjs
-var wasmPath = (name2) => fileURLToPath(new URL(`./wasm/${name2}`, import.meta.url));
+var wasmPath = (name2) => fileURLToPath2(new URL(`./wasm/${name2}`, import.meta.url));
 var PARSE_TIMEOUT_MS = 5e3;
 async function createParser() {
   await Parser.init({ locateFile: wasmPath });
@@ -17894,7 +18023,7 @@ async function createParser() {
   const parserFor = async (lang) => {
     if (!parsers.has(lang.name)) {
       const parser = new Parser();
-      parser.setLanguage(await Language.load(readFileSync3(wasmPath(lang.wasm))));
+      parser.setLanguage(await Language.load(readFileSync4(wasmPath(lang.wasm))));
       parsers.set(lang.name, parser);
     }
     return parsers.get(lang.name);
@@ -17906,9 +18035,55 @@ async function createParser() {
   };
 }
 
+// src/pool.mjs
+var FILES_PER_WORKER = 25;
+var BATCH = 8;
+var PROGRAM = process.argv[1];
+function runJobs(jobs) {
+  if (!jobs.length) return Promise.resolve([]);
+  const size2 = Math.max(1, Math.min(availableParallelism() - 1, Math.ceil(jobs.length / FILES_PER_WORKER)));
+  const results = [];
+  let next = 0;
+  return new Promise((resolve5, reject) => {
+    const workers = [];
+    const finish = (error) => {
+      workers.forEach((w) => w.terminate());
+      if (error) reject(error);
+      else resolve5(results);
+    };
+    const feed = (worker) => {
+      if (next < jobs.length) worker.postMessage(jobs.slice(next, next += BATCH));
+      else if (results.length === jobs.length) finish();
+    };
+    for (let i2 = 0; i2 < size2; i2++) {
+      const worker = new Worker(PROGRAM, { workerData: "parse" });
+      worker.on("message", (message) => {
+        if (message.error) return finish(new Error(message.error));
+        results.push(...message.results);
+        feed(worker);
+      });
+      worker.on("error", finish);
+      workers.push(worker);
+      feed(worker);
+    }
+  });
+}
+async function serveJobs() {
+  const parse2 = await createParser();
+  parentPort.on("message", async (batch) => {
+    try {
+      const results = [];
+      for (const job of batch) results.push(await parseJob(job, parse2));
+      parentPort.postMessage({ results });
+    } catch (error) {
+      parentPort.postMessage({ error: error.message });
+    }
+  });
+}
+
 // src/reports/index.mjs
-import { readdirSync as readdirSync2 } from "node:fs";
-import { extname as extname2, join as join2, posix as posix10 } from "node:path";
+import { readdirSync as readdirSync3 } from "node:fs";
+import { extname as extname2, join as join4, posix as posix10 } from "node:path";
 
 // src/reports/json-tools.mjs
 var plain3 = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
@@ -17972,7 +18147,7 @@ function makeLocator(files, symbols) {
   for (const f of files) byBase.set(posix9.basename(f.path), [...byBase.get(posix9.basename(f.path)) ?? [], f.path]);
   const byFile = /* @__PURE__ */ new Map();
   for (const s of symbols) byFile.set(s.file, [...byFile.get(s.file) ?? [], s]);
-  const fileOf = (path) => {
+  const fileOf2 = (path) => {
     const n = normal(String(path));
     const fits = (byBase.get(posix9.basename(n)) ?? []).filter((p) => p === n || n.endsWith(`/${p}`) || p.endsWith(`/${n}`));
     return fits.length === 1 ? fits[0] : void 0;
@@ -17980,7 +18155,7 @@ function makeLocator(files, symbols) {
   const inFile = (file) => byFile.get(file) ?? [];
   const around = (file, line) => inFile(file).filter((s) => s.span[0] <= line && line <= s.span[1]).sort((a, b) => size(a) - size(b));
   return {
-    fileOf,
+    fileOf: fileOf2,
     inFile,
     /** The symbol a finding is about: same name, whose span holds the line, of a kind the rule allows. */
     named: (file, line, name2, rule) => around(file, line).find((s) => s.name === name2 && (!KINDS_BY_RULE[rule] || KINDS_BY_RULE[rule].includes(s.kind))),
@@ -18054,7 +18229,7 @@ var TEXT_PARSERS = [vulture, errorProne, jdeps];
 function listReports(root, dir) {
   const found = [];
   const walk = (rel, depth) => {
-    for (const entry of readdirSync2(join2(root, rel), { withFileTypes: true })) {
+    for (const entry of readdirSync3(join4(root, rel), { withFileTypes: true })) {
       const path = posix10.join(rel, entry.name);
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory() && depth < MAX_DEPTH) walk(path, depth + 1);
@@ -18170,7 +18345,7 @@ var SECURITY = /auth|crypt|passw|secret|token|credential|permission|session|logi
 var STRING_VIA = /* @__PURE__ */ new Set(["string", "config", "i18n"]);
 var SHOWN = 3;
 var place = (r) => `${r.file}:${r.line}`;
-var listed = (items) => items.slice(0, SHOWN).join(", ") + (items.length > SHOWN ? `, +${items.length - SHOWN} more` : "");
+var listed = (refs2, total) => refs2.slice(0, SHOWN).map(place).join(", ") + (total > SHOWN ? `, +${total - SHOWN} more` : "");
 var push = (map, key, value) => (map.get(key) ?? map.set(key, []).get(key)).push(value);
 function makeContext(map) {
   const ctx = { status: new Map(map.files.map((f) => [f.path, f])), byName: /* @__PURE__ */ new Map(), byId: new Map(map.symbols.map((s) => [s.id, s])), refsFrom: /* @__PURE__ */ new Map(), refsTo: /* @__PURE__ */ new Map(), nameRefs: /* @__PURE__ */ new Map(), hiddenTo: /* @__PURE__ */ new Map(), hiddenName: /* @__PURE__ */ new Map(), security: /* @__PURE__ */ new Map(), usedIn: /* @__PURE__ */ new Set() };
@@ -18185,7 +18360,6 @@ function makeContext(map) {
   ctx.skipped = map.files.filter((f) => f.status.startsWith("skipped")).map((f) => ({ family: FAMILY[f.lang], module: f.module }));
   return ctx;
 }
-var refsOf = (s, ctx) => [...ctx.refsTo.get(s.id) ?? [], ...ctx.nameRefs.get(s.name) ?? []];
 var hiddenOf = (s, ctx) => [...ctx.hiddenTo.get(s.id) ?? [], ...ctx.hiddenName.get(s.name) ?? []];
 function intrinsic(s, ctx) {
   const file = ctx.status.get(s.file);
@@ -18218,13 +18392,25 @@ function liveSet(map, ctx, own) {
   while (queue.length) ctx.refsFrom.get(queue.pop())?.forEach((r) => targets2(r, ctx).forEach(mark));
   return live;
 }
-function verdictOf(s, ctx, own, live) {
-  const mine = refsOf(s, ctx);
-  const liveRefs = mine.filter((r) => fromLive(r, live, ctx));
+function sharedNameRefs(ctx, live) {
+  const memo = /* @__PURE__ */ new Map();
+  return (name2) => {
+    if (!memo.has(name2)) {
+      const all2 = ctx.nameRefs.get(name2) ?? [];
+      memo.set(name2, { all: all2, live: all2.filter((r) => fromLive(r, live, ctx)) });
+    }
+    return memo.get(name2);
+  };
+}
+function verdictOf(s, ctx, own, live, named) {
+  const mine = ctx.refsTo.get(s.id) ?? [];
+  const same = named(s.name);
+  const liveMine = mine.filter((r) => fromLive(r, live, ctx));
   const verdict = (level, reasons) => ({ symbol: s.id, level, reasons, tools: [], covered: null });
-  if (liveRefs.some((r) => r.resolution === "resolved")) return verdict("used", [`resolved ref ${place(liveRefs.find((r) => r.resolution === "resolved"))}`]);
-  if (liveRefs.length) return verdict("ask", [`${liveRefs.length} ref(s) not bound to this symbol (same name or uncertain edge): ${listed(liveRefs.map(place))}`]);
-  const dead = mine.length ? [`referenced only from dead code: ${listed(mine.map(place))}`] : [];
+  const resolved = liveMine.find((r) => r.resolution === "resolved");
+  if (resolved) return verdict("used", [`resolved ref ${place(resolved)}`]);
+  if (liveMine.length + same.live.length) return verdict("ask", [`${liveMine.length + same.live.length} ref(s) not bound to this symbol (same name or uncertain edge): ${listed([...liveMine, ...same.live.slice(0, SHOWN)], liveMine.length + same.live.length)}`]);
+  const dead = mine.length + same.all.length ? [`referenced only from dead code: ${listed([...mine, ...same.all.slice(0, SHOWN)], mine.length + same.all.length)}`] : [];
   if (own.ask.length) return verdict("ask", [...own.ask, ...dead]);
   if (own.likely.length) return verdict("likely", [...own.likely, ...dead]);
   return verdict("certain", dead.length ? dead : ["no references"]);
@@ -18233,67 +18419,33 @@ function computeVerdicts(map) {
   const ctx = makeContext(map);
   const own = new Map(map.symbols.map((s) => [s.id, intrinsic(s, ctx)]));
   const live = liveSet(map, ctx, own);
-  return map.symbols.map((s) => verdictOf(s, ctx, own.get(s.id), live));
+  const named = sharedNameRefs(ctx, live);
+  return map.symbols.map((s) => verdictOf(s, ctx, own.get(s.id), live, named));
 }
-
-// package.json
-var package_default = {
-  name: "stalecut-map",
-  version: "0.5.0-dev",
-  private: true,
-  type: "module",
-  description: "Reference map for Stalecut: symbols and references, queried instead of grepping.",
-  license: "MIT",
-  engines: {
-    node: ">=22.13"
-  },
-  scripts: {
-    bundle: "node bundle.mjs",
-    test: 'node bundle.mjs --check && node --test "test/*.test.mjs"'
-  },
-  devDependencies: {
-    ajv: "8.20.0",
-    esbuild: "0.28.2"
-  },
-  dependencies: {
-    "@tree-sitter-grammars/tree-sitter-kotlin": "1.1.0",
-    "fast-xml-parser": "5.12.1",
-    "smol-toml": "1.9.1",
-    "tree-sitter-go": "0.25.0",
-    "tree-sitter-java": "0.23.5",
-    "tree-sitter-javascript": "0.25.0",
-    "tree-sitter-python": "0.25.0",
-    "tree-sitter-typescript": "0.23.2",
-    "web-tree-sitter": "0.27.3",
-    yaml: "2.9.1"
-  }
-};
 
 // src/build.mjs
 var NO_EVIDENCE = { sources: [], findings: [], tools: /* @__PURE__ */ new Map(), covered: /* @__PURE__ */ new Map(), edges: [] };
-async function parseFiles(root, entries) {
-  const parse2 = await createParser();
-  const files = [];
-  const parsed = [];
-  for (const { path, lang } of entries.filter((e) => e.lang)) {
-    const source = readSource(root, path);
-    const record = { id: path, path, lang: lang.name, sha256: source.sha256, module: null, status: "parsed" };
-    files.push(record);
-    const tree2 = source.text === void 0 ? null : await parse2(lang, source.text);
-    if (!tree2) {
-      record.status = `skipped:${source.skipped ?? "timeout"}`;
-      continue;
-    }
-    if (tree2.rootNode.hasError) record.status = "errors";
-    parsed.push({ path, lang, extracted: extract(tree2, lang.adapter, { path, code: lang.code, ids: /* @__PURE__ */ new Map() }) });
-    tree2.delete();
-  }
+function priorOf(index, path, only) {
+  const known = index.files[path];
+  if (!known) return null;
+  const [mtimeMs, size2, sha2563] = known;
+  return { sha256: sha2563, stat: [mtimeMs, size2], settled: isSettled(index, mtimeMs), forced: only !== null && !only.has(path) };
+}
+async function parseFiles(root, entries, only) {
+  const index = readIndex(root);
+  if (only && !Object.keys(index.files).length) throw new Error("No earlier build to update. Run the build command first.");
+  const sources = entries.filter((e) => e.lang);
+  const done = new Map((await runJobs(sources.map(({ path, lang }) => ({ root, path, lang: lang.name, prior: priorOf(index, path, only) })))).map((r) => [r.path, r]));
+  writeIndex(root, Object.fromEntries([...done.values()].map((r) => [r.path, [...r.stat, r.sha256]])));
+  pruneEntries(root, [...done.values()].map((r) => [r.path, r.sha256]));
+  const files = sources.map(({ path, lang }) => ({ id: path, path, lang: lang.name, sha256: done.get(path).sha256, module: null, status: done.get(path).status }));
+  const parsed = sources.filter(({ path }) => done.get(path).extracted).map(({ path, lang }) => ({ path, lang, extracted: done.get(path).extracted }));
   return { files, parsed };
 }
-async function buildMap(root, { graphify = null, reports = null } = {}) {
+async function buildMap(root, { graphify = null, reports = null, only = null } = {}) {
   const rules = loadRules();
   const entries = listFiles(root, (path) => rules.wants(path) || isBuildFile(path));
-  const { files, parsed } = await parseFiles(root, entries);
+  const { files, parsed } = await parseFiles(root, entries, only);
   const symbols = parsed.flatMap((f) => f.extracted.symbols);
   const parserRefs = resolveRefs(parsed);
   const graph = graphify ? readGraphify(root, graphify, symbols, parserRefs) : null;
@@ -18321,19 +18473,12 @@ async function buildMap(root, { graphify = null, reports = null } = {}) {
 }
 
 // src/card.mjs
-import { existsSync as existsSync2, readFileSync as readFileSync4 } from "node:fs";
-import { isAbsolute as isAbsolute2, join as join3, relative as relative2, resolve as resolve3 } from "node:path";
+import { readFileSync as readFileSync5 } from "node:fs";
+import { isAbsolute as isAbsolute2, relative as relative2, resolve as resolve3 } from "node:path";
 var BODY_LINES = 40;
 var MAX_REFS = 50;
 var MAX_HIDDEN = 20;
 var MAX_TEXT = 160;
-function loadMap(root) {
-  const file = join3(root, ".stalecut", "map.json");
-  if (!existsSync2(file)) throw new Error("No .stalecut/map.json here. Run the build command first.");
-  const map = JSON.parse(readFileSync4(file, "utf8"));
-  if (map.schema !== 1) throw new Error(`map.json has schema ${map.schema}; this tool reads schema 1. Run build again.`);
-  return map;
-}
 function findSymbol(map, query) {
   const found = /^(.+):(\d+)$/.exec(query);
   if (query.includes("#") || !found) return map.symbols.find((s) => s.id === query);
@@ -18344,7 +18489,7 @@ function sourceLines(root, file) {
   const full = resolve3(root, file);
   const rel = relative2(resolve3(root), full);
   if (rel.startsWith("..") || isAbsolute2(rel)) throw new Error(`${file} is outside the root`);
-  return readFileSync4(full, "utf8").split(/\r?\n/);
+  return readFileSync5(full, "utf8").split(/\r?\n/);
 }
 function cap2(lines2) {
   if (lines2.length <= BODY_LINES) return lines2;
@@ -18468,23 +18613,89 @@ function cardQueue(root, map, budget) {
   return { budget, tokens, listed: listed2, cards: cards2, remaining: queue.length - cards2.length };
 }
 
+// src/store.mjs
+import { closeSync, existsSync as existsSync2, mkdirSync as mkdirSync2, openSync, readFileSync as readFileSync6, readSync, rmSync as rmSync2, writeFileSync as writeFileSync2, writeSync } from "node:fs";
+import { StringDecoder } from "node:string_decoder";
+import { join as join5 } from "node:path";
+var SHARD_FILES = 5e4;
+var LISTS = ["files", "symbols", "refs", "hidden", "modules", "findings", "verdicts"];
+var LINES_PER_WRITE = 2e3;
+var CHUNK_BYTES = 8 * 1024 * 1024;
+var paths = (root) => ({ single: join5(root, ".stalecut", "map.json"), dir: join5(root, ".stalecut", "map") });
+function writeLines(file, records) {
+  const fd = openSync(file, "w");
+  try {
+    for (let i2 = 0; i2 < records.length; i2 += LINES_PER_WRITE) {
+      writeSync(fd, `${records.slice(i2, i2 + LINES_PER_WRITE).map((r) => JSON.stringify(r)).join("\n")}
+`);
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+function* readLines(file) {
+  const fd = openSync(file, "r");
+  const decoder = new StringDecoder("utf8");
+  const buffer = Buffer.alloc(CHUNK_BYTES);
+  let rest = "";
+  try {
+    for (let n = readSync(fd, buffer, 0, CHUNK_BYTES, null); n > 0; n = readSync(fd, buffer, 0, CHUNK_BYTES, null)) {
+      const lines2 = (rest + decoder.write(buffer.subarray(0, n))).split("\n");
+      rest = lines2.pop();
+      for (const line of lines2) yield JSON.parse(line);
+    }
+  } finally {
+    closeSync(fd);
+  }
+  if (rest) yield JSON.parse(rest);
+}
+function saveMap(root, map, shard) {
+  const where = paths(root);
+  const sharded = shard || map.files.length > SHARD_FILES;
+  rmSync2(where.single, { force: true });
+  rmSync2(where.dir, { recursive: true, force: true });
+  if (!sharded) {
+    writeFileSync2(where.single, JSON.stringify(map));
+    return ".stalecut/map.json";
+  }
+  mkdirSync2(where.dir, { recursive: true });
+  const meta = Object.fromEntries(Object.entries(map).filter(([key]) => !LISTS.includes(key)));
+  writeFileSync2(join5(where.dir, "meta.json"), JSON.stringify(meta));
+  for (const list2 of LISTS) writeLines(join5(where.dir, `${list2}.jsonl`), map[list2]);
+  return ".stalecut/map/";
+}
+function loadMap(root) {
+  const where = paths(root);
+  const sharded = existsSync2(join5(where.dir, "meta.json"));
+  if (!sharded && !existsSync2(where.single)) throw new Error("No .stalecut/map.json here. Run the build command first.");
+  const map = sharded ? { ...JSON.parse(readFileSync6(join5(where.dir, "meta.json"), "utf8")), ...Object.fromEntries(LISTS.map((list2) => [list2, [...readLines(join5(where.dir, `${list2}.jsonl`))]])) } : JSON.parse(readFileSync6(where.single, "utf8"));
+  if (map.schema !== 1) throw new Error(`The map has schema ${map.schema}; this tool reads schema 1. Run build again.`);
+  return map;
+}
+
 // src/cli.mjs
 var DEFAULT_BUDGET = 4e4;
 var USAGE = `Usage: stalecut-map <command> [--root DIR] [--text]
-  build [--graphify FILE] [--reports DIR]   parse the project and write .stalecut/map.json; reads graphify-out/graph.json when it exists
+  build [--graphify FILE] [--reports DIR] [--shard]   parse the project and write .stalecut/map.json (shards in .stalecut/map/ with --shard or above 50000 files); reads graphify-out/graph.json when it exists
+  update --files a,b | --stdin   rebuild after a change: only the listed files are read again, the rest comes from the cache
   refs <symbol-id|file:line>   print one card: the symbol, its body, its refs and its verdict
   unused [--files a,b] [--module ID]   symbols that are not used, with verdict and reasons
   modules [--mermaid]          the module graph, its cycles and leaf modules; --mermaid draws it as a flowchart
   cards [--budget TOKENS]      the sweep queue as cards under a token budget (default ${DEFAULT_BUDGET})`;
-async function build(root, values) {
-  const map = await buildMap(root, { graphify: graphPath(root, values.graphify), reports: values.reports });
-  writeFileSync(join4(root, ".stalecut", "map.json"), JSON.stringify(map));
+async function build2(root, values, only = null) {
+  const map = await buildMap(root, { graphify: graphPath(root, values.graphify), reports: values.reports, only });
+  const out2 = saveMap(root, map, values.shard);
   const count = (test) => map.files.filter((f) => test(f.status)).length;
   const levels = Object.fromEntries(["certain", "likely", "ask", "used"].map((l) => [l, map.verdicts.filter((v) => v.level === l).length]));
-  const result = { files: map.files.length, symbols: map.symbols.length, refs: map.refs.length, errors: count((s) => s === "errors"), skipped: count((s) => s.startsWith("skipped")), verdicts: levels, out: ".stalecut/map.json" };
-  const text2 = `Map built: ${result.files} files, ${result.symbols} symbols, ${result.refs} refs (${result.errors} with syntax errors, ${result.skipped} skipped) -> ${result.out}
+  const result = { files: map.files.length, symbols: map.symbols.length, refs: map.refs.length, errors: count((s) => s === "errors"), skipped: count((s) => s.startsWith("skipped")), verdicts: levels, out: out2 };
+  const text2 = `Map ${only ? "updated" : "built"}: ${result.files} files, ${result.symbols} symbols, ${result.refs} refs (${result.errors} with syntax errors, ${result.skipped} skipped) -> ${result.out}
 Verdicts: ${Object.entries(levels).map(([l, n]) => `${n} ${l}`).join(", ")}`;
   return { result, text: text2 };
+}
+function changedFiles(root, values) {
+  if (!values.files && !values.stdin) throw new Error(USAGE);
+  const list2 = values.stdin ? readFileSync7(0, "utf8").split(/\r?\n/) : values.files.split(",");
+  return new Set(list2.map((p) => p.trim()).filter(Boolean).map((p) => insideRoot(root, p)));
 }
 function refs(root, query) {
   if (!query) throw new Error(USAGE);
@@ -18520,12 +18731,13 @@ async function main(argv) {
     const { values, positionals } = parseArgs({
       args: argv,
       allowPositionals: true,
-      options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" }, graphify: { type: "string" }, reports: { type: "string" }, mermaid: { type: "boolean" } }
+      options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" }, graphify: { type: "string" }, reports: { type: "string" }, mermaid: { type: "boolean" }, shard: { type: "boolean" }, stdin: { type: "boolean" } }
     });
     const [command, query] = positionals;
     const root = resolve4(values.root);
     const run2 = {
-      build: () => build(root, values),
+      build: () => build2(root, values),
+      update: () => build2(root, values, changedFiles(root, values)),
       refs: () => refs(root, query),
       unused: () => unusedList(root, values),
       modules: () => moduleGraph(root, values),
@@ -18540,7 +18752,8 @@ async function main(argv) {
     return 2;
   }
 }
-process.exitCode = await main(process.argv.slice(2));
+if (isMainThread) process.exitCode = await main(process.argv.slice(2));
+else await serveJobs();
 export {
   main
 };

@@ -47,7 +47,18 @@ function groupTopLevel(symbols) {
   return byName;
 }
 
-const topIn = (world, paths, name) => paths.flatMap((p) => world.tops.get(p)?.get(name) ?? []);
+// The top-level symbols named `name` in `paths`. A package's file list is one shared array, so its names are indexed once.
+const indexed = new WeakMap();
+function topIn(world, paths, name) {
+  if (!indexed.has(paths)) {
+    const byName = new Map();
+    for (const path of paths) {
+      for (const [key, symbols] of world.tops.get(path) ?? []) byName.set(key, [...(byName.get(key) ?? []), ...symbols]);
+    }
+    indexed.set(paths, byName);
+  }
+  return indexed.get(paths).get(name) ?? [];
+}
 
 // What one mention of a name refers to, as partial refs. A unique candidate gives a resolved ref;
 // otherwise the ref stays a same-name mention.

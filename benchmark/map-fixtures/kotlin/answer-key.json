@@ -1,7 +1,7 @@
 {
   "lang": "kt",
   "deletable": [
-    { "id": "kt:src/main/kotlin/com/acme/notes/Util.kt#unusedUtil", "why": "no mention" },
+    { "id": "kt:src/main/kotlin/com/acme/notes/Util.kt#unusedUtil", "why": "no mention", "public": true },
     { "id": "kt:src/main/kotlin/com/acme/notes/Util.kt#deadHelper", "why": "private, no mention" }
   ],
   "mustKeep": [

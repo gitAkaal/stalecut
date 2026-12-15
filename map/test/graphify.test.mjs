@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { project, run } from "./helpers.mjs";
 
-const LIB = "export function viaGraph() {\n  return 1;\n}\nexport function inferredOnly() {\n  return 2;\n}\nexport function ambiguousOnly() {\n  return 3;\n}\nexport function untouched() {\n  return 4;\n}\n";
+const LIB = "function viaGraph() {\n  return 1;\n}\nfunction inferredOnly() {\n  return 2;\n}\nfunction ambiguousOnly() {\n  return 3;\n}\nfunction untouched() {\n  return 4;\n}\n";
 const USE = "export function runner(x: any) {\n  return x();\n}\nrunner(null);\n";
 const node = (id, label, file, line) => ({ id, label, source_file: file, source_location: `L${line}` });
 const edge = (target, confidence, relation = "calls") => ({ source: "run", target, relation, confidence, confidence_score: 0.8, source_file: "src/use.ts", source_location: "L2" });

@@ -99,11 +99,11 @@
   <p>Once a month you can ask for a sweep of the whole project. Deleting code is where reviewers get people into trouble, so the sweep is careful in a few specific ways.</p>
   <dl class="levels">
     <dt>Certain</dt>
-    <dd>The compiler or a linter says it's unused, or it's private with no references. These are deleted for you.</dd>
+    <dd>It's private, nothing refers to it by any means, and its file parsed cleanly. A linter's word is not enough. These are deleted for you.</dd>
     <dt>Likely</dt>
-    <dd>Nothing seems to call it, but something could reach it indirectly: reflection, a route built from a string, a config file. These wait for your yes.</dd>
+    <dd>Nothing seems to call it, but it's public, or something could reach it indirectly: reflection, a route built from a string, a config file. These wait for your yes.</dd>
     <dt>Ask</dt>
-    <dd>Saved-data keys, public APIs and security code. Never touched without you.</dd>
+    <dd>Saved-data keys, entry points and security code. Never touched without you.</dd>
   </dl>
   <p>Your build and tests must pass before it starts. Code with no tests gets tests first. Deletions go in small batches, each one built and tested, and any batch that breaks something is reverted. It all lands on a separate branch, and nothing is merged or pushed for you.</p>
 </section>

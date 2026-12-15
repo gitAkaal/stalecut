@@ -2,7 +2,7 @@
   "lang": "java",
   "deletable": [
     { "id": "java:src/main/java/com/acme/UserService.java#UserService.unusedPad", "why": "private static, no mention" },
-    { "id": "java:src/main/java/com/acme/DeadReport.java#DeadReport", "why": "package-private class nobody uses" }
+    { "id": "java:src/main/java/com/acme/DeadReport.java#DeadReport", "why": "package-private class nobody uses", "public": true }
   ],
   "mustKeep": [
     { "id": "java:src/main/java/com/acme/User.java#User.name", "trap": "lombok-template", "why": "Lombok getName(), read by ${user.name} in profile.jsp" },

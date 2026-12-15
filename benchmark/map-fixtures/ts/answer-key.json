@@ -3,8 +3,8 @@
   "deletable": [
     { "id": "ts:src/render.ts#unusedHelper", "why": "private function, no mention" },
     { "id": "ts:src/render.ts#UNUSED_LIMIT", "why": "constant nobody reads" },
-    { "id": "ts:src/greet.ts#oldGreet", "why": "only a comment mentions it" },
-    { "id": "ts:src/fmt.ts#legacyFormat", "why": "exported from a private package that nothing imports it from" },
+    { "id": "ts:src/greet.ts#oldGreet", "why": "only a comment mentions it", "public": true },
+    { "id": "ts:src/fmt.ts#legacyFormat", "why": "exported from a private package that nothing imports it from", "public": true },
     { "id": "ts:src/store.ts#Store.compact", "why": "private method, never called" }
   ],
   "mustKeep": [

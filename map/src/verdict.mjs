@@ -3,27 +3,30 @@
  *  - used: a resolved code ref from live code.
  *  - ask: an unbound same-name ref or an inferred/ambiguous edge from live code, a root, a hidden reference
  *    that is not a plain string, a computed-name match, a file with syntax errors, a skipped file in scope, security code.
- *  - likely: nothing above, but a string or config value equals the name.
- *  - certain: nothing above.
+ *  - likely: nothing above, but a string or config value equals the name, or the symbol is public (code outside the project may use it).
+ *  - certain: nothing above, and private. Names bind only inside one language family.
  * Code is live when it is reachable from something that stays (any symbol that is not certain on its own, or
  * file-level code). A ref from dead code does not keep a symbol alive, so a dead chain or a dead cycle is certain
  * as a whole. Anything that stays is a source of liveness, so this never turns a kept symbol's callee into certain.
  */
-const FAMILY = { kotlin: "jvm", java: "jvm", typescript: "js", tsx: "js", javascript: "js", python: "py", go: "go" };
+export const FAMILY = { kotlin: "jvm", java: "jvm", typescript: "js", tsx: "js", javascript: "js", python: "py", go: "go" };
 const SECURITY = /auth|crypt|passw|secret|token|credential|permission|session|login|csrf|sanitiz|jwt|signature|keystore|certificate|cipher|hmac/i;
 const STRING_VIA = new Set(["string", "config", "i18n"]);
 const SHOWN = 3;
 
+const familyOf = (ctx, file) => FAMILY[ctx.status.get(file).lang];
+const nameKey = (family, name) => `${family}\0${name}`;
 const place = (r) => `${r.file}:${r.line}`;
 const listed = (refs, total) => refs.slice(0, SHOWN).map(place).join(", ") + (total > SHOWN ? `, +${total - SHOWN} more` : "");
 const push = (map, key, value) => (map.get(key) ?? map.set(key, []).get(key)).push(value);
 
 function makeContext(map) {
   const ctx = { status: new Map(map.files.map((f) => [f.path, f])), byName: new Map(), byId: new Map(map.symbols.map((s) => [s.id, s])), refsFrom: new Map(), refsTo: new Map(), nameRefs: new Map(), hiddenTo: new Map(), hiddenName: new Map(), security: new Map(), usedIn: new Set() };
-  for (const s of map.symbols) push(ctx.byName, s.name, s);
+  for (const s of map.symbols) push(ctx.byName, nameKey(familyOf(ctx, s.file), s.name), s);
   for (const r of map.refs) {
     if (r.from) push(ctx.refsFrom, r.from, r);
-    push(r.to ? ctx.refsTo : ctx.nameRefs, r.to ?? r.name, r);
+    if (r.to) push(ctx.refsTo, r.to, r);
+    else push(ctx.nameRefs, nameKey(familyOf(ctx, r.file), r.name), r);
     if (r.kind !== "import") ctx.usedIn.add(`${r.file}\0${r.name}`);
   }
   for (const h of map.hidden) push(h.to ? ctx.hiddenTo : ctx.hiddenName, h.to ?? h.name, h);
@@ -38,7 +41,7 @@ const hiddenOf = (s, ctx) => [...(ctx.hiddenTo.get(s.id) ?? []), ...(ctx.hiddenN
 function intrinsic(s, ctx) {
   const file = ctx.status.get(s.file);
   const ask = s.roots.map((r) => `root: ${r}`);
-  const likely = [];
+  const likely = s.visibility === "public" ? ["public API: code outside the project may use it"] : [];
   if (file.status === "errors") ask.push("file has syntax errors");
   if (ctx.skipped.some((k) => k.family === FAMILY[file.lang] && (k.module === file.module || k.module === null || file.module === null))) ask.push("a skipped file of this language and module may reference it");
   if (SECURITY.test(`${s.name} ${s.file}`)) ask.push("security code");
@@ -52,7 +55,7 @@ function intrinsic(s, ctx) {
 }
 
 const staysOnItsOwn = ({ ask, likely }) => ask.length + likely.length > 0;
-const targets = (r, ctx) => (r.to ? [r.to] : (ctx.byName.get(r.name) ?? []).map((s) => s.id));
+const targets = (r, ctx) => (r.to ? [r.to] : (ctx.byName.get(nameKey(familyOf(ctx, r.file), r.name)) ?? []).map((s) => s.id));
 
 // An import is live only if nothing else in its file mentions the name; otherwise the mentions decide.
 const fromLive = (r, live, ctx) => (r.from ? live.has(r.from) : r.kind !== "import" || !ctx.usedIn.has(`${r.file}\0${r.name}`));
@@ -74,18 +77,19 @@ function liveSet(map, ctx, own) {
 // The same-name refs of a name, and the live ones among them; every symbol of that name shares them, so they are sorted out once.
 function sharedNameRefs(ctx, live) {
   const memo = new Map();
-  return (name) => {
-    if (!memo.has(name)) {
-      const all = ctx.nameRefs.get(name) ?? [];
-      memo.set(name, { all, live: all.filter((r) => fromLive(r, live, ctx)) });
+  return (s) => {
+    const key = nameKey(familyOf(ctx, s.file), s.name);
+    if (!memo.has(key)) {
+      const all = ctx.nameRefs.get(key) ?? [];
+      memo.set(key, { all, live: all.filter((r) => fromLive(r, live, ctx)) });
     }
-    return memo.get(name);
+    return memo.get(key);
   };
 }
 
 function verdictOf(s, ctx, own, live, named) {
   const mine = ctx.refsTo.get(s.id) ?? [];
-  const same = named(s.name);
+  const same = named(s);
   const liveMine = mine.filter((r) => fromLive(r, live, ctx));
   const verdict = (level, reasons) => ({ symbol: s.id, level, reasons, tools: [], covered: null });
   const resolved = liveMine.find((r) => r.resolution === "resolved");

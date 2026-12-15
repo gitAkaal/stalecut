@@ -1,4 +1,4 @@
-0e47f5c315f5ef6619d9f645a8d4f4985d1a70941970c9896350217496c2e8d9  stalecut-map.core.mjs
+dec7ce95256fad6ecb119f98e137559d639c2ec1c0851dc2131a207bdf2e56e8  stalecut-map.core.mjs
 9504573f352b20be7f2f1911754d710622aedc15afff16d5ed8fb5645681aee7  wasm/tree-sitter-go.wasm
 4fdeac4ca6ca089f06c6f7e562abcac1733cd465728cc7031ebb73c2019122c4  wasm/tree-sitter-java.wasm
 5fb488d0cabb4775a594bab85682de5ad6ce83c0d6ac997a9f82dd084d571240  wasm/tree-sitter-javascript.wasm

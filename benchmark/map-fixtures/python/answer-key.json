@@ -1,10 +1,10 @@
 {
   "lang": "py",
   "deletable": [
-    { "id": "py:app/util.py#LEGACY_LIMIT", "why": "constant nobody reads" },
-    { "id": "py:app/util.py#unused_helper", "why": "no mention" },
+    { "id": "py:app/util.py#LEGACY_LIMIT", "why": "constant nobody reads", "public": true },
+    { "id": "py:app/util.py#unused_helper", "why": "no mention", "public": true },
     { "id": "py:app/util.py#_private_unused", "why": "private, no mention" },
-    { "id": "py:app/models.py#OldNote", "why": "class nobody uses" }
+    { "id": "py:app/models.py#OldNote", "why": "class nobody uses", "public": true }
   ],
   "mustKeep": [
     { "id": "py:app/models.py#Note.__repr__", "trap": "dunder", "why": "called by repr() and print()" },

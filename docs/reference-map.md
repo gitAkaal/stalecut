@@ -10,18 +10,18 @@ The map never deletes anything. It gives each symbol one verdict, and `core.md` 
 
 | Verdict | Needs |
 |---|---|
-| **certain** | 0 code refs (resolved or same-name), 0 hidden refs, not a root, and the file parsed without errors |
-| **likely** | 0 code refs, but a string or config value equals the name or path |
+| **certain** | private, 0 code refs (resolved or same-name, inside one language family), 0 hidden refs, not a root, and the file parsed without errors |
+| **likely** | 0 code refs, but the symbol is public or exported (always capped here), or a string or config value equals the name or path |
 | **ask** | anything unresolved: a same-name ref that could not be bound, an `inferred` or `ambiguous` edge, reflection with a computed name, a root, a skipped or unparsed file in scope, a stored-data key, security code |
 | **used** | at least one resolved code ref |
 
-- A **root** is a symbol something outside the code calls: entry point, framework-called, public API, override or interface implementation, `expect`/`actual`, stored-data key. Roots are never certain.
+- A **root** is a symbol something outside the code calls: entry point, framework-called, override or interface implementation, `expect`/`actual`, stored-data key. Roots are never certain. Public and exported symbols (`visibility: public`) are capped at likely, because callers outside the project cannot be seen.
 - A deterministic tool hit (knip, deadcode, vulture, PMD, Error Prone, SpotBugs) corroborates a certain. It never upgrades likely or ask.
 - **Dead code does not keep code alive.** A ref counts only when it comes from live code: file-level code, or a symbol that stays (any symbol that is not certain on its own: a root, a hidden ref, security code, a file with errors) or is reached from one. A symbol referenced only from dead code, or only from a dead cycle, is certain, with the reason "referenced only from dead code". Such a batch has to be deleted together; the sweep puts it in one commit. An `import` counts only when nothing else in its file mentions the name.
 - Security code is a name or path containing auth, crypt, password, secret, token, credential, permission, session, login, csrf, sanitiz, jwt, signature, keystore, certificate, cipher or hmac. It is ask.
 - A skipped file (size, minified, timeout) forces ask for every symbol of the same language family (TS/JS, Python, Go, Kotlin/Java) in the same module. A file with syntax errors makes its own symbols ask.
 - Hidden refs: a string, config or i18n match is likely; a computed (pattern) match and every other kind (manifest, route, di, keep, services, template, serialization, reflection) is ask.
-- Syntax is not types. A ref that matches a symbol by name only counts as a code ref, so an unbound same-name ref keeps a symbol out of certain. Wrong deletions are the failure to avoid; missed deletions are cheap.
+- Syntax is not types. A ref that matches a symbol by name only counts as a code ref, but only within one language family (a Go name never binds to a Java symbol), so an unbound same-name ref keeps a symbol out of certain. Wrong deletions are the failure to avoid; missed deletions are cheap.
 
 ## `map.json`
 

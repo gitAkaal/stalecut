@@ -49,7 +49,9 @@ test("benchmark fixtures: no wrong deletions, every deletable found", () => {
     const out = execFileSync(process.execPath, [fileURLToPath(new URL("../../benchmark/map-score.mjs", import.meta.url)), fixture(name), certain], { encoding: "utf8" });
     const key = JSON.parse(readFileSync(`${fixture(name)}answer-key.json`, "utf8"));
     assert.match(out, /Wrong deletions: 0 /, `${name}\n${out}`);
-    assert.match(out, new RegExp(`Recall at certain: ${key.deletable.length}/${key.deletable.length}`), `${name}\n${out}`);
+    const publicApi = key.deletable.filter((i) => i.public);
+    assert.match(out, new RegExp(`Recall at certain: ${key.deletable.length - publicApi.length}/${key.deletable.length}`), `${name}\n${out}`);
+    for (const { id } of publicApi) assert.equal(map.verdicts.find((v) => v.symbol === id).level, "likely", `${id}: public, so at most likely`);
   }
 });
 

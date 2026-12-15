@@ -34,7 +34,7 @@ test("each tool corroborates the symbols it names, and only those", () => {
 
 test("tools never change a level; certain stays certain and the sweep lists it", () => {
   assert.equal(done.status, 0, done.stderr);
-  assert.equal(verdict(map, "ts:src/app.ts#deadExport").level, "certain");
+  assert.equal(verdict(map, "ts:src/app.ts#deadExport").level, "likely", "exported: a tool hit does not make it certain");
   assert.equal(verdict(map, `${REPO}.cleanup`).level, "certain");
   const queue = JSON.parse(run(["cards", "--root", root, "--budget", "100000"]).stdout);
   assert.ok(queue.listed.some((l) => l.symbol === `${REPO}.cleanup` && l.tools.includes("pmd")));

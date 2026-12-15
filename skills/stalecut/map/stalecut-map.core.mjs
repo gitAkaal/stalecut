@@ -7514,6 +7514,96 @@ function bindTarget(binding, file, world) {
 // src/card.mjs
 import { readFileSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
+
+// src/verdict.mjs
+var FAMILY = { kotlin: "jvm", java: "jvm", typescript: "js", tsx: "js", javascript: "js", python: "py", go: "go" };
+var SECURITY = /auth|crypt|passw|secret|token|credential|permission|session|login|csrf|sanitiz|jwt|signature|keystore|certificate|cipher|hmac/i;
+var STRING_VIA = /* @__PURE__ */ new Set(["string", "config", "i18n"]);
+var SHOWN = 3;
+var familyOf = (ctx, file) => FAMILY[ctx.status.get(file).lang];
+var nameKey = (family, name2) => `${family}\0${name2}`;
+var place = (r) => `${r.file}:${r.line}`;
+var listed = (refs2, total) => refs2.slice(0, SHOWN).map(place).join(", ") + (total > SHOWN ? `, +${total - SHOWN} more` : "");
+var push = (map, key, value) => (map.get(key) ?? map.set(key, []).get(key)).push(value);
+function makeContext(map) {
+  const ctx = { status: new Map(map.files.map((f) => [f.path, f])), byName: /* @__PURE__ */ new Map(), byId: new Map(map.symbols.map((s) => [s.id, s])), refsFrom: /* @__PURE__ */ new Map(), refsTo: /* @__PURE__ */ new Map(), nameRefs: /* @__PURE__ */ new Map(), hiddenTo: /* @__PURE__ */ new Map(), hiddenName: /* @__PURE__ */ new Map(), security: /* @__PURE__ */ new Map(), usedIn: /* @__PURE__ */ new Set() };
+  for (const s of map.symbols) push(ctx.byName, nameKey(familyOf(ctx, s.file), s.name), s);
+  for (const r of map.refs) {
+    if (r.from) push(ctx.refsFrom, r.from, r);
+    if (r.to) push(ctx.refsTo, r.to, r);
+    else push(ctx.nameRefs, nameKey(familyOf(ctx, r.file), r.name), r);
+    if (r.kind !== "import") ctx.usedIn.add(`${r.file}\0${r.name}`);
+  }
+  for (const h of map.hidden) push(h.to ? ctx.hiddenTo : ctx.hiddenName, h.to ?? h.name, h);
+  for (const f of map.findings.filter((x) => x.kind === "security" && x.symbol)) push(ctx.security, f.symbol, f);
+  ctx.skipped = map.files.filter((f) => f.status.startsWith("skipped")).map((f) => ({ family: FAMILY[f.lang], module: f.module }));
+  return ctx;
+}
+var hiddenOf = (s, ctx) => [...ctx.hiddenTo.get(s.id) ?? [], ...ctx.hiddenName.get(s.name) ?? []];
+function intrinsic(s, ctx) {
+  const file = ctx.status.get(s.file);
+  const ask = s.roots.map((r) => `root: ${r}`);
+  const likely = s.visibility === "public" ? ["public API: code outside the project may use it"] : [];
+  if (file.status === "errors") ask.push("file has syntax errors");
+  if (ctx.skipped.some((k) => k.family === FAMILY[file.lang] && (k.module === file.module || k.module === null || file.module === null))) ask.push("a skipped file of this language and module may reference it");
+  if (SECURITY.test(`${s.name} ${s.file}`)) ask.push("security code");
+  for (const f of ctx.security.get(s.id) ?? []) ask.push(`security finding: ${f.tool} ${f.rule} ${f.file}:${f.line}`);
+  for (const h of hiddenOf(s, ctx)) {
+    const reason = `${h.via} ${place(h)}`;
+    if (h.match === "pattern") ask.push(`computed name matches: ${reason}`);
+    else (STRING_VIA.has(h.via) ? likely : ask).push(`named by ${reason}`);
+  }
+  return { ask, likely };
+}
+var staysOnItsOwn = ({ ask, likely }) => ask.length + likely.length > 0;
+var targets = (r, ctx) => r.to ? [r.to] : (ctx.byName.get(nameKey(familyOf(ctx, r.file), r.name)) ?? []).map((s) => s.id);
+var fromLive = (r, live, ctx) => r.from ? live.has(r.from) : r.kind !== "import" || !ctx.usedIn.has(`${r.file}\0${r.name}`);
+function liveSet(map, ctx, own) {
+  const live = /* @__PURE__ */ new Set();
+  const queue = [];
+  const mark = (id) => {
+    if (live.has(id)) return;
+    live.add(id);
+    queue.push(id);
+  };
+  map.symbols.filter((s) => staysOnItsOwn(own.get(s.id))).forEach((s) => mark(s.id));
+  map.refs.filter((r) => !r.from && fromLive(r, live, ctx)).forEach((r) => targets(r, ctx).forEach(mark));
+  while (queue.length) ctx.refsFrom.get(queue.pop())?.forEach((r) => targets(r, ctx).forEach(mark));
+  return live;
+}
+function sharedNameRefs(ctx, live) {
+  const memo = /* @__PURE__ */ new Map();
+  return (s) => {
+    const key = nameKey(familyOf(ctx, s.file), s.name);
+    if (!memo.has(key)) {
+      const all2 = ctx.nameRefs.get(key) ?? [];
+      memo.set(key, { all: all2, live: all2.filter((r) => fromLive(r, live, ctx)) });
+    }
+    return memo.get(key);
+  };
+}
+function verdictOf(s, ctx, own, live, named) {
+  const mine = ctx.refsTo.get(s.id) ?? [];
+  const same = named(s);
+  const liveMine = mine.filter((r) => fromLive(r, live, ctx));
+  const verdict = (level, reasons) => ({ symbol: s.id, level, reasons, tools: [], covered: null });
+  const resolved = liveMine.find((r) => r.resolution === "resolved");
+  if (resolved) return verdict("used", [`resolved ref ${place(resolved)}`]);
+  if (liveMine.length + same.live.length) return verdict("ask", [`${liveMine.length + same.live.length} ref(s) not bound to this symbol (same name or uncertain edge): ${listed([...liveMine, ...same.live.slice(0, SHOWN)], liveMine.length + same.live.length)}`]);
+  const dead = mine.length + same.all.length ? [`referenced only from dead code: ${listed([...mine, ...same.all.slice(0, SHOWN)], mine.length + same.all.length)}`] : [];
+  if (own.ask.length) return verdict("ask", [...own.ask, ...dead]);
+  if (own.likely.length) return verdict("likely", [...own.likely, ...dead]);
+  return verdict("certain", dead.length ? dead : ["no references"]);
+}
+function computeVerdicts(map) {
+  const ctx = makeContext(map);
+  const own = new Map(map.symbols.map((s) => [s.id, intrinsic(s, ctx)]));
+  const live = liveSet(map, ctx, own);
+  const named = sharedNameRefs(ctx, live);
+  return map.symbols.map((s) => verdictOf(s, ctx, own.get(s.id), live, named));
+}
+
+// src/card.mjs
 var BODY_LINES = 40;
 var MAX_REFS = 50;
 var MAX_HIDDEN = 20;
@@ -7537,7 +7627,9 @@ function cap(lines2) {
 }
 function makeCard(root, map, symbol) {
   const lines2 = sourceLines(root, symbol.file).slice(symbol.span[0] - 1, symbol.span[1]);
-  const mine = map.refs.filter((r) => r.to === symbol.id || r.to === null && r.name === symbol.name);
+  const family = new Map(map.files.map((f) => [f.path, FAMILY[f.lang]]));
+  const named = (x) => x.to === null && x.name === symbol.name && family.get(x.file) === family.get(symbol.file);
+  const mine = map.refs.filter((r) => r.to === symbol.id || named(r));
   const cache = /* @__PURE__ */ new Map();
   const lineAt = (r) => {
     if (!cache.has(r.file)) cache.set(r.file, sourceLines(root, r.file));
@@ -13189,7 +13281,7 @@ function importBindings2(spec, { alias = null, wildcard = false } = {}) {
   const last2 = parts2.at(-1);
   return wildcard ? classes : [...classes, { local: alias ?? last2, name: last2, spec }];
 }
-var targets = (spec, _from, { namespaces }) => namespaces.get(spec.slice(0, spec.lastIndexOf("."))) ?? [];
+var targets2 = (spec, _from, { namespaces }) => namespaces.get(spec.slice(0, spec.lastIndexOf("."))) ?? [];
 var scopeFiles = (file, { namespaces, nsOf }) => namespaces.get(nsOf.get(file)) ?? [file];
 var wordEntries = (words, wanted) => wanted.filter((w) => words.has(w)).map((name2) => ({ name: name2, args: "" }));
 
@@ -13281,7 +13373,7 @@ var java_default = {
   namespace: (root) => root.children.find((c) => c.type === "package_declaration")?.children.find((c) => c.type === "scoped_identifier" || c.type === "identifier")?.text ?? null,
   string: (node) => node.type === "string_literal" ? { text: node.children.filter((c) => c.type.endsWith("fragment") || c.type === "escape_sequence").map((c) => c.text).join("") } : null,
   imports,
-  targets,
+  targets: targets2,
   scopeFiles,
   finish: lombok
 };
@@ -13389,7 +13481,7 @@ var kotlin_default = {
   },
   string: (node) => node.type === "string_literal" ? { text: stringText(node), dynamic: node.children.some((c) => c.type === "interpolation" || c.text === "$") } : null,
   imports: imports2,
-  targets,
+  targets: targets2,
   scopeFiles
 };
 
@@ -18552,90 +18644,6 @@ function addJdepsEdges(modules, edges, files) {
     found.get(a).source = "jdeps";
   }
   return [...found.values()].map((m) => ({ ...m, deps: m.deps.sort() }));
-}
-
-// src/verdict.mjs
-var FAMILY = { kotlin: "jvm", java: "jvm", typescript: "js", tsx: "js", javascript: "js", python: "py", go: "go" };
-var SECURITY = /auth|crypt|passw|secret|token|credential|permission|session|login|csrf|sanitiz|jwt|signature|keystore|certificate|cipher|hmac/i;
-var STRING_VIA = /* @__PURE__ */ new Set(["string", "config", "i18n"]);
-var SHOWN = 3;
-var place = (r) => `${r.file}:${r.line}`;
-var listed = (refs2, total) => refs2.slice(0, SHOWN).map(place).join(", ") + (total > SHOWN ? `, +${total - SHOWN} more` : "");
-var push = (map, key, value) => (map.get(key) ?? map.set(key, []).get(key)).push(value);
-function makeContext(map) {
-  const ctx = { status: new Map(map.files.map((f) => [f.path, f])), byName: /* @__PURE__ */ new Map(), byId: new Map(map.symbols.map((s) => [s.id, s])), refsFrom: /* @__PURE__ */ new Map(), refsTo: /* @__PURE__ */ new Map(), nameRefs: /* @__PURE__ */ new Map(), hiddenTo: /* @__PURE__ */ new Map(), hiddenName: /* @__PURE__ */ new Map(), security: /* @__PURE__ */ new Map(), usedIn: /* @__PURE__ */ new Set() };
-  for (const s of map.symbols) push(ctx.byName, s.name, s);
-  for (const r of map.refs) {
-    if (r.from) push(ctx.refsFrom, r.from, r);
-    push(r.to ? ctx.refsTo : ctx.nameRefs, r.to ?? r.name, r);
-    if (r.kind !== "import") ctx.usedIn.add(`${r.file}\0${r.name}`);
-  }
-  for (const h of map.hidden) push(h.to ? ctx.hiddenTo : ctx.hiddenName, h.to ?? h.name, h);
-  for (const f of map.findings.filter((x) => x.kind === "security" && x.symbol)) push(ctx.security, f.symbol, f);
-  ctx.skipped = map.files.filter((f) => f.status.startsWith("skipped")).map((f) => ({ family: FAMILY[f.lang], module: f.module }));
-  return ctx;
-}
-var hiddenOf = (s, ctx) => [...ctx.hiddenTo.get(s.id) ?? [], ...ctx.hiddenName.get(s.name) ?? []];
-function intrinsic(s, ctx) {
-  const file = ctx.status.get(s.file);
-  const ask = s.roots.map((r) => `root: ${r}`);
-  const likely = [];
-  if (file.status === "errors") ask.push("file has syntax errors");
-  if (ctx.skipped.some((k) => k.family === FAMILY[file.lang] && (k.module === file.module || k.module === null || file.module === null))) ask.push("a skipped file of this language and module may reference it");
-  if (SECURITY.test(`${s.name} ${s.file}`)) ask.push("security code");
-  for (const f of ctx.security.get(s.id) ?? []) ask.push(`security finding: ${f.tool} ${f.rule} ${f.file}:${f.line}`);
-  for (const h of hiddenOf(s, ctx)) {
-    const reason = `${h.via} ${place(h)}`;
-    if (h.match === "pattern") ask.push(`computed name matches: ${reason}`);
-    else (STRING_VIA.has(h.via) ? likely : ask).push(`named by ${reason}`);
-  }
-  return { ask, likely };
-}
-var staysOnItsOwn = ({ ask, likely }) => ask.length + likely.length > 0;
-var targets2 = (r, ctx) => r.to ? [r.to] : (ctx.byName.get(r.name) ?? []).map((s) => s.id);
-var fromLive = (r, live, ctx) => r.from ? live.has(r.from) : r.kind !== "import" || !ctx.usedIn.has(`${r.file}\0${r.name}`);
-function liveSet(map, ctx, own) {
-  const live = /* @__PURE__ */ new Set();
-  const queue = [];
-  const mark = (id) => {
-    if (live.has(id)) return;
-    live.add(id);
-    queue.push(id);
-  };
-  map.symbols.filter((s) => staysOnItsOwn(own.get(s.id))).forEach((s) => mark(s.id));
-  map.refs.filter((r) => !r.from && fromLive(r, live, ctx)).forEach((r) => targets2(r, ctx).forEach(mark));
-  while (queue.length) ctx.refsFrom.get(queue.pop())?.forEach((r) => targets2(r, ctx).forEach(mark));
-  return live;
-}
-function sharedNameRefs(ctx, live) {
-  const memo = /* @__PURE__ */ new Map();
-  return (name2) => {
-    if (!memo.has(name2)) {
-      const all2 = ctx.nameRefs.get(name2) ?? [];
-      memo.set(name2, { all: all2, live: all2.filter((r) => fromLive(r, live, ctx)) });
-    }
-    return memo.get(name2);
-  };
-}
-function verdictOf(s, ctx, own, live, named) {
-  const mine = ctx.refsTo.get(s.id) ?? [];
-  const same = named(s.name);
-  const liveMine = mine.filter((r) => fromLive(r, live, ctx));
-  const verdict = (level, reasons) => ({ symbol: s.id, level, reasons, tools: [], covered: null });
-  const resolved = liveMine.find((r) => r.resolution === "resolved");
-  if (resolved) return verdict("used", [`resolved ref ${place(resolved)}`]);
-  if (liveMine.length + same.live.length) return verdict("ask", [`${liveMine.length + same.live.length} ref(s) not bound to this symbol (same name or uncertain edge): ${listed([...liveMine, ...same.live.slice(0, SHOWN)], liveMine.length + same.live.length)}`]);
-  const dead = mine.length + same.all.length ? [`referenced only from dead code: ${listed([...mine, ...same.all.slice(0, SHOWN)], mine.length + same.all.length)}`] : [];
-  if (own.ask.length) return verdict("ask", [...own.ask, ...dead]);
-  if (own.likely.length) return verdict("likely", [...own.likely, ...dead]);
-  return verdict("certain", dead.length ? dead : ["no references"]);
-}
-function computeVerdicts(map) {
-  const ctx = makeContext(map);
-  const own = new Map(map.symbols.map((s) => [s.id, intrinsic(s, ctx)]));
-  const live = liveSet(map, ctx, own);
-  const named = sharedNameRefs(ctx, live);
-  return map.symbols.map((s) => verdictOf(s, ctx, own.get(s.id), live, named));
 }
 
 // src/build.mjs

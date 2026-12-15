@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
+import { FAMILY } from "./verdict.mjs";
 
 const BODY_LINES = 40;
 const MAX_REFS = 50;
@@ -32,7 +33,9 @@ function cap(lines) {
 /** One card: signature, body capped at 40 lines, and each ref as file:line plus that line. */
 export function makeCard(root, map, symbol) {
   const lines = sourceLines(root, symbol.file).slice(symbol.span[0] - 1, symbol.span[1]);
-  const mine = map.refs.filter((r) => r.to === symbol.id || (r.to === null && r.name === symbol.name));
+  const family = new Map(map.files.map((f) => [f.path, FAMILY[f.lang]]));
+  const named = (x) => x.to === null && x.name === symbol.name && family.get(x.file) === family.get(symbol.file);
+  const mine = map.refs.filter((r) => r.to === symbol.id || named(r));
   const cache = new Map();
   const lineAt = (r) => {
     if (!cache.has(r.file)) cache.set(r.file, sourceLines(root, r.file));

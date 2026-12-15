@@ -39,7 +39,7 @@ test("a changed file is parsed again, and entries of files that are gone are pru
   rmSync(join(root, "src/b.ts"));
   built(root, "build");
   assert.equal(entries(root).length, 1);
-  assert.equal(levelOf(mapOf(root), "alpha"), "certain");
+  assert.equal(levelOf(mapOf(root), "alpha"), "likely", "exported, so at most likely");
 });
 
 test("update reads only the listed files and takes the rest from the cache", () => {

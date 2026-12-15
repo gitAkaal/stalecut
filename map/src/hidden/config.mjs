@@ -143,12 +143,23 @@ function lineList(rule, text) {
 const KEEP_NOISE = new Set(["class", "interface", "enum", "public", "private", "protected", "static", "final", "abstract", "extends", "implements", "!public", "!final", "!abstract", "!static"]);
 const MEMBER_ALL = /(^|[\s;])(\*|<fields>|<methods>|<init>)\s*(;|$)/;
 
+// A statement starts on a line that begins with `-word` and runs to the next such line. Split by line: a regular
+// expression with a lookahead at every line start is quadratic on a file of blank lines.
+function keepStatements(text) {
+  const statements = [];
+  for (const content of text.split(/\r?\n/)) {
+    if (/^\s*-\w/.test(content) || !statements.length) statements.push(content);
+    else statements[statements.length - 1] += `\n${content}`;
+  }
+  return statements.filter((s) => /^\s*-keep/.test(s));
+}
+
 // ProGuard / R8: each `-keep...` statement names classes (`members` is true for `*`, `<methods>` and the like,
 // else the member names) and may extend or be annotated by other classes, which stay too.
 function keepRules(rule, text) {
   const line = locator(text);
   const found = [];
-  const statements = text.replace(/#[^\n]*/g, "").split(/(?=^\s*-\w)/m).filter((s) => /^\s*-keep/.test(s));
+  const statements = keepStatements(text.replace(/#[^\n]*/g, ""));
   for (const statement of statements.slice(0, MAX_NODES)) {
     const [head, ...rest] = statement.replace(/^\s*-keep\w*(?:,\w+)*/, "").split("{");
     const body = rest.join("{").split("}")[0];

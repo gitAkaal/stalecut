@@ -7710,13 +7710,18 @@ function makeCard(root, map, symbol2) {
   const { id, name: name2, kind, file, span: span2, visibility, roots } = symbol2;
   return { symbol: { id, name: name2, kind, file, span: span2, visibility, roots }, signature: lines2[0].trim(), body: cap(lines2).join("\n"), refs: refs3, refsTotal: mine.length, hidden: hidden2, findings: findings2, verdict };
 }
-function cardText({ symbol: s, body: body2, refs: refs3, refsTotal, hidden: hidden2, findings: findings2, verdict }) {
+var plain = (text2) => text2.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
+function cardText(card) {
+  return plain(cardLines(card));
+}
+function cardLines({ symbol: s, body: body2, refs: refs3, refsTotal, hidden: hidden2, findings: findings2, verdict }) {
   const head = `${s.id}  ${s.kind}  ${s.file}:${s.span[0]}-${s.span[1]}  ${s.visibility}${s.roots.length ? `  roots: ${s.roots.join(", ")}` : ""}`;
   const list3 = refs3.map((r) => `  ${r.file}:${r.line}  ${r.kind}  ${r.resolution}  ${r.text}`);
   const named = hidden2.map((h) => `  ${h.file}:${h.line}  ${h.via}  ${h.match}  ${h.text}`);
   const reported = findings2.map((f) => `  ${f.tool}  ${f.rule}  ${f.file}:${f.line}  ${f.detail}`);
   const verdictLines = verdict ? [`verdict: ${verdict.level}${verdict.tools.length ? `  tools: ${verdict.tools.join(", ")}` : ""}${verdict.covered === null ? "" : `  covered: ${verdict.covered}`}`, ...verdict.reasons.map((r) => `  - ${r}`)] : [];
-  return [head, "```", body2, "```", ...verdictLines, `refs (${refsTotal}${refsTotal > refs3.length ? `, first ${refs3.length} shown` : ""}):`, ...list3, ...named.length ? ["hidden refs:", ...named] : [], ...reported.length ? ["tool findings:", ...reported] : []].join("\n");
+  const fence = "`".repeat(Math.max(3, ...[...body2.matchAll(/`+/g)].map((m) => m[0].length + 1)));
+  return [head, fence, body2, fence, ...verdictLines, `refs (${refsTotal}${refsTotal > refs3.length ? `, first ${refs3.length} shown` : ""}):`, ...list3, ...named.length ? ["hidden refs:", ...named] : [], ...reported.length ? ["tool findings:", ...reported] : []].join("\n");
 }
 
 // src/queue.mjs
@@ -12941,10 +12946,19 @@ function lineList(rule, text2) {
 }
 var KEEP_NOISE = /* @__PURE__ */ new Set(["class", "interface", "enum", "public", "private", "protected", "static", "final", "abstract", "extends", "implements", "!public", "!final", "!abstract", "!static"]);
 var MEMBER_ALL = /(^|[\s;])(\*|<fields>|<methods>|<init>)\s*(;|$)/;
+function keepStatements(text2) {
+  const statements = [];
+  for (const content of text2.split(/\r?\n/)) {
+    if (/^\s*-\w/.test(content) || !statements.length) statements.push(content);
+    else statements[statements.length - 1] += `
+${content}`;
+  }
+  return statements.filter((s) => /^\s*-keep/.test(s));
+}
 function keepRules(rule, text2) {
   const line2 = locator(text2);
   const found = [];
-  const statements = text2.replace(/#[^\n]*/g, "").split(/(?=^\s*-\w)/m).filter((s) => /^\s*-keep/.test(s));
+  const statements = keepStatements(text2.replace(/#[^\n]*/g, ""));
   for (const statement of statements.slice(0, MAX_NODES)) {
     const [head, ...rest] = statement.replace(/^\s*-keep\w*(?:,\w+)*/, "").split("{");
     const body2 = rest.join("{").split("}")[0];
@@ -12996,23 +13010,23 @@ function extractText(rule, text2, path2) {
 // src/build-files.mjs
 var pom = new XMLParser({ ...XML_OPTIONS, preserveOrder: false, isArray: (tag) => tag === "dependency" });
 var GRADLE_PROJECT = /project\(\s*(?:path\s*=\s*)?["']:([\w:.-]+)["']/g;
-var GO_REQUIRE = /^\s*(?:require\s+)?([^\s()]+)\s+v[\w.+-]+/gm;
-var GO_REPLACE = /^\s*(?:replace\s+)?[^\s()]+(?:\s+v[\w.+-]+)?\s*=>\s*(\.{1,2}\/?[^\s]*)/gm;
+var GO_REQUIRE = /^[ \t]*(?:require[ \t]+)?([^\s()]+)[ \t]+v[\w.+-]+/gm;
+var GO_REPLACE = /^[ \t]*(?:replace[ \t]+)?[^\s()]+(?:[ \t]+v[\w.+-]+)?[ \t]*=>[ \t]*(\.{1,2}\/?[^\s]*)/gm;
 var NPM_DEPS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
-var plain = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
+var plain2 = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
 var text = (value) => typeof value === "string" ? value : void 0;
 var pythonName = (value) => value.toLowerCase().replace(/[-_.]+/g, "-");
 function npm(source) {
-  const pkg = plain(JSON.parse(source));
-  return { name: text(pkg.name), deps: NPM_DEPS.flatMap((key) => Object.keys(plain(pkg[key]))).map((name2) => ({ name: name2 })) };
+  const pkg = plain2(JSON.parse(source));
+  return { name: text(pkg.name), deps: NPM_DEPS.flatMap((key) => Object.keys(plain2(pkg[key]))).map((name2) => ({ name: name2 })) };
 }
 function gradle(source) {
   return { name: void 0, deps: [...source.matchAll(GRADLE_PROJECT)].map((m) => ({ path: m[1].replaceAll(":", "/") })) };
 }
 function maven(source) {
-  const project = plain(pom.parse(source).project);
-  const deps = plain(project.dependencies).dependency ?? [];
-  return { name: text(project.artifactId), deps: deps.map((d) => text(plain(d).artifactId)).filter(Boolean).map((name2) => ({ name: name2 })) };
+  const project = plain2(pom.parse(source).project);
+  const deps = plain2(project.dependencies).dependency ?? [];
+  return { name: text(project.artifactId), deps: deps.map((d) => text(plain2(d).artifactId)).filter(Boolean).map((name2) => ({ name: name2 })) };
 }
 function go(source, dir) {
   const name2 = /^module\s+(\S+)/m.exec(source)?.[1];
@@ -13021,11 +13035,11 @@ function go(source, dir) {
   return { name: name2, deps: [...required, ...replaced] };
 }
 function python(source) {
-  const doc = plain(parse(source));
-  const poetry = plain(plain(doc.tool).poetry);
-  const listed2 = [...Array.isArray(plain(doc.project).dependencies) ? doc.project.dependencies : []].map((d) => /^[A-Za-z0-9_.-]+/.exec(String(d))?.[0]).filter(Boolean);
-  const names = [...listed2, ...Object.keys(plain(poetry.dependencies))];
-  return { name: text(plain(doc.project).name) ?? text(poetry.name), deps: names.map((name2) => ({ name: name2 })) };
+  const doc = plain2(parse(source));
+  const poetry = plain2(plain2(doc.tool).poetry);
+  const listed2 = [...Array.isArray(plain2(doc.project).dependencies) ? doc.project.dependencies : []].map((d) => /^[A-Za-z0-9_.-]+/.exec(String(d))?.[0]).filter(Boolean);
+  const names = [...listed2, ...Object.keys(plain2(poetry.dependencies))];
+  return { name: text(plain2(doc.project).name) ?? text(poetry.name), deps: names.map((name2) => ({ name: name2 })) };
 }
 var BUILD_FILES = {
   "package.json": { build: "npm", read: npm, key: (n) => n },
@@ -13148,7 +13162,7 @@ var RESOLUTION = { EXTRACTED: "inferred", INFERRED: "inferred" };
 var LINE = /\d+/;
 var lineOf = (value) => value === void 0 ? void 0 : Math.max(1, Number(LINE.exec(String(value))?.[0] ?? 1));
 var bareName = (label) => String(label ?? "").replace(/\(\)$/, "").replaceAll('"', "").split(/[.:]+/).filter(Boolean).at(-1);
-var plain2 = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
+var plain3 = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
 function symbolFinder(root, symbols, graphTime) {
   const byFile = /* @__PURE__ */ new Map();
   for (const s of symbols) byFile.set(s.file, [...byFile.get(s.file) ?? [], s]);
@@ -13185,21 +13199,21 @@ function readGraphify(root, path2, symbols) {
   const { path: rel, text: text2 } = readInput(root, path2);
   let data;
   try {
-    data = plain2(JSON.parse(text2));
+    data = plain3(JSON.parse(text2));
   } catch {
     console.error(`stalecut-map: ${rel} is not valid JSON. Ignoring the graph.`);
     return null;
   }
-  const meta = plain2(data.graph);
+  const meta = plain3(data.graph);
   const version = meta.schema_version ?? data.schema_version;
   if (String(version).split(".")[0] !== SUPPORTED_MAJOR) {
     console.error(`stalecut-map: ${rel} has schema_version ${JSON.stringify(version)}; this tool reads ${SUPPORTED_MAJOR}.x. Ignoring the graph.`);
     return null;
   }
   const find = symbolFinder(root, symbols, statSync(resolve2(root, rel)).mtimeMs);
-  const nodes = new Map((Array.isArray(data.nodes) ? data.nodes : []).map((n) => [plain2(n).id, find(plain2(n))]));
+  const nodes = new Map((Array.isArray(data.nodes) ? data.nodes : []).map((n) => [plain3(n).id, find(plain3(n))]));
   const edges = data.links ?? data.edges;
-  const refs3 = (Array.isArray(edges) ? edges : []).map((e) => edgeRef(plain2(e), nodes)).filter(Boolean);
+  const refs3 = (Array.isArray(edges) ? edges : []).map((e) => edgeRef(plain3(e), nodes)).filter(Boolean);
   return { info: { version: String(meta.graphify_version ?? meta.version ?? "unknown"), schema_version: version }, refs: refs3 };
 }
 
@@ -13777,21 +13791,8 @@ var LANGS = [
 ];
 
 // src/scan.mjs
-var SKIP_DIRS = /* @__PURE__ */ new Set([
-  "node_modules",
-  "vendor",
-  ".git",
-  ".stalecut",
-  ".venv",
-  "venv",
-  "__pycache__",
-  ".gradle",
-  ".idea",
-  "dist",
-  "out",
-  "coverage",
-  ".next"
-]);
+var SKIP_DIRS = /* @__PURE__ */ new Set(["node_modules", ".git", ".stalecut", ".venv", "venv", "__pycache__", ".gradle", ".idea", ".next"]);
+var OUTPUT_DIRS = /* @__PURE__ */ new Set(["vendor", "dist", "out", "coverage"]);
 var BUILD_OUTPUT = /* @__PURE__ */ new Set(["build", "target"]);
 var MAX_BYTES = 1e6;
 var MINIFIED_LINE = 300;
@@ -13799,13 +13800,15 @@ var byExt = new Map(LANGS.flatMap((lang) => lang.exts.map((ext) => [ext, lang]))
 function listFiles(root, wants = () => false) {
   const found = [];
   const walk = (rel, generatedOnly) => {
-    for (const entry of readdirSync2(join4(root, rel), { withFileTypes: true })) {
+    const entries = readdirSync2(join4(root, rel), { withFileTypes: true });
+    const moduleRoot = rel === "" || entries.some((e) => e.isFile() && isBuildFile(e.name));
+    for (const entry of entries) {
       const path2 = rel ? `${rel}/${entry.name}` : entry.name;
       if (generatedOnly && !(entry.isDirectory() && entry.name.startsWith("generated"))) continue;
       if (!entry.isDirectory() && !entry.isFile()) continue;
       if (entry.isDirectory()) {
         if (BUILD_OUTPUT.has(entry.name)) walk(path2, true);
-        else if (!SKIP_DIRS.has(entry.name)) walk(path2, false);
+        else if (!SKIP_DIRS.has(entry.name) && !(moduleRoot && OUTPUT_DIRS.has(entry.name))) walk(path2, false);
       } else if (byExt.has(extname(entry.name))) {
         found.push({ path: path2, lang: byExt.get(extname(entry.name)) });
       } else if (wants(path2)) {
@@ -14100,7 +14103,7 @@ function loadRules(packs = [kotlin_android_default, typescript_default2, python_
 }
 
 // src/hidden/bind.mjs
-var OUTPUT_DIRS = /* @__PURE__ */ new Set(["dist", "build", "lib", "out", "esm", "cjs", "es"]);
+var OUTPUT_DIRS2 = /* @__PURE__ */ new Set(["dist", "build", "lib", "out", "esm", "cjs", "es"]);
 var MAX_PATTERN_HITS = 5e3;
 var cap2 = (name2) => name2[0].toUpperCase() + name2.slice(1);
 var stemOf = (path2) => path2.replace(/\.[A-Za-z0-9]+$/, "");
@@ -14155,7 +14158,7 @@ function makeBinder(symbols, parsed) {
     let value = stemOf(raw.replace(/^(classpath\*?:|file:)/, "")).replace(/\/index$/, "");
     const relative2 = value.startsWith(".") ? posix6.join(posix6.dirname(from), value) : value.replace(/^\/+/, "");
     const first = relative2.split("/");
-    const wanted = [relative2, OUTPUT_DIRS.has(first[0]) ? first.slice(1).join("/") : null].filter(Boolean);
+    const wanted = [relative2, OUTPUT_DIRS2.has(first[0]) ? first.slice(1).join("/") : null].filter(Boolean);
     if (/[*?]/.test(relative2)) {
       const tests = wanted.map((w) => globToRegExp(`**/${w}`));
       return { files: [...stems.entries()].filter(([stem]) => tests.some((t) => t.test(stem))).flatMap(([, paths2]) => paths2), match: "pattern" };
@@ -18485,22 +18488,22 @@ import { readdirSync as readdirSync3 } from "node:fs";
 import { extname as extname2, join as join6, posix as posix10 } from "node:path";
 
 // src/reports/json-tools.mjs
-var plain3 = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
+var plain4 = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
 var list2 = (value) => Array.isArray(value) ? value : [];
 var KNIP_KINDS = ["exports", "types", "classMembers", "enumMembers"];
 var unusedItem = (tool, rule, file, line2, name2, detail) => ({ type: "finding", tool, rule, kind: "unused", file: String(file), line: Number(line2) || 1, name: name2, detail });
 function knip(data) {
   const items = list2(data.files).map((file) => ({ type: "unused-file", tool: "knip", file: String(file) }));
-  for (const issue of list2(data.issues).map(plain3)) {
+  for (const issue of list2(data.issues).map(plain4)) {
     for (const key of KNIP_KINDS) {
-      const found = Array.isArray(issue[key]) ? issue[key] : Object.values(plain3(issue[key])).flat();
-      items.push(...found.map(plain3).filter((e) => typeof e.name === "string").map((e) => unusedItem("knip", `unused ${key}`, issue.file, e.line, e.name, `unused ${key.replace(/s$/, "")} ${e.name}`)));
+      const found = Array.isArray(issue[key]) ? issue[key] : Object.values(plain4(issue[key])).flat();
+      items.push(...found.map(plain4).filter((e) => typeof e.name === "string").map((e) => unusedItem("knip", `unused ${key}`, issue.file, e.line, e.name, `unused ${key.replace(/s$/, "")} ${e.name}`)));
     }
   }
   return items;
 }
 function deadcode(data) {
-  return list2(data).flatMap((pkg) => list2(plain3(pkg).Funcs).map(plain3)).map((fn) => {
+  return list2(data).flatMap((pkg) => list2(plain4(pkg).Funcs).map(plain4)).map((fn) => {
     const [, file, line2] = /^(.*):(\d+):\d+$/.exec(String(fn.Posn)) ?? [];
     const name2 = String(fn.RelName ?? fn.Name).split(".").at(-1);
     return file ? unusedItem("deadcode", "unreachable function", file, line2, name2, `unreachable ${fn.Name}`) : null;
@@ -18514,16 +18517,16 @@ function pmdFinding(rule, file, line2, name2, message) {
 }
 var quoted = (message) => /'([A-Za-z_$][\w$]*)/.exec(String(message))?.[1];
 function pmdSarif(data) {
-  return list2(data.runs).flatMap((run2) => list2(plain3(run2).results)).map(plain3).map((result) => {
-    const place2 = plain3(plain3(list2(result.locations)[0]).physicalLocation);
-    const message = String(plain3(result.message).text ?? "");
-    return pmdFinding(String(result.ruleId), plain3(place2.artifactLocation).uri ?? "", plain3(place2.region).startLine, quoted(message), message);
+  return list2(data.runs).flatMap((run2) => list2(plain4(run2).results)).map(plain4).map((result) => {
+    const place2 = plain4(plain4(list2(result.locations)[0]).physicalLocation);
+    const message = String(plain4(result.message).text ?? "");
+    return pmdFinding(String(result.ruleId), plain4(place2.artifactLocation).uri ?? "", plain4(place2.region).startLine, quoted(message), message);
   }).filter(Boolean);
 }
 function classifyJson(data) {
-  if (Array.isArray(data) && data.some((p) => Array.isArray(plain3(p).Funcs))) return ["deadcode", deadcode];
-  if (Array.isArray(plain3(data).runs)) return ["pmd", pmdSarif];
-  if (Array.isArray(plain3(data).issues) || Array.isArray(plain3(data).files)) return ["knip", knip];
+  if (Array.isArray(data) && data.some((p) => Array.isArray(plain4(p).Funcs))) return ["deadcode", deadcode];
+  if (Array.isArray(plain4(data).runs)) return ["pmd", pmdSarif];
+  if (Array.isArray(plain4(data).issues) || Array.isArray(plain4(data).files)) return ["knip", knip];
   return null;
 }
 
@@ -18583,13 +18586,13 @@ function jdeps(text2) {
 // src/reports/xml-tools.mjs
 var REPEATED = /* @__PURE__ */ new Set(["file", "violation", "duplication", "BugInstance", "SourceLine", "package", "sourcefile", "line", "Method", "Field"]);
 var xml2 = new XMLParser({ ...XML_OPTIONS, preserveOrder: false, isArray: (tag) => REPEATED.has(tag) });
-var plain4 = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
-var all = (value) => Array.isArray(value) ? value.map(plain4) : [];
+var plain5 = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
+var all = (value) => Array.isArray(value) ? value.map(plain5) : [];
 function pmd(root) {
-  return all(plain4(root.pmd).file).flatMap((file) => all(file.violation).map((v) => pmdFinding(String(v.rule), file.name, v.beginline, v.variable ?? v.method, String(v["#text"] ?? v.rule))).filter(Boolean));
+  return all(plain5(root.pmd).file).flatMap((file) => all(file.violation).map((v) => pmdFinding(String(v.rule), file.name, v.beginline, v.variable ?? v.method, String(v["#text"] ?? v.rule))).filter(Boolean));
 }
 function cpd(root) {
-  return all(plain4(root["pmd-cpd"]).duplication).flatMap((dup) => {
+  return all(plain5(root["pmd-cpd"]).duplication).flatMap((dup) => {
     const places = all(dup.file).map((f) => `${f.path}:${f.line}`);
     return all(dup.file).map((f, i2) => ({ type: "duplicate", tool: "cpd", rule: "duplicate", kind: "duplicate", file: String(f.path), line: Number(f.line) || 1, other: places[(i2 + 1) % places.length], detail: `${dup.lines} duplicated lines also at ${places[(i2 + 1) % places.length]}` }));
   });
@@ -18601,7 +18604,7 @@ function bugPlace(bug) {
   return source ? { file: String(source.sourcepath), line: Number(source.start) || 1, name: named?.name } : null;
 }
 function spotbugs(root) {
-  return all(plain4(root.BugCollection).BugInstance).map((bug) => {
+  return all(plain5(root.BugCollection).BugInstance).map((bug) => {
     const place2 = bugPlace(bug);
     if (!place2) return null;
     const base = { type: "finding", tool: "spotbugs", rule: String(bug.type), ...place2, detail: String(bug.type) };
@@ -18610,7 +18613,7 @@ function spotbugs(root) {
   }).filter(Boolean);
 }
 function jacoco(root) {
-  return all(plain4(root.report).package).flatMap((pkg) => all(pkg.sourcefile).flatMap((src) => all(src.line).map((l) => ({ type: "coverage", tool: "jacoco", file: `${pkg.name}/${src.name}`, line: Number(l.nr), covered: Number(l.ci) > 0 }))));
+  return all(plain5(root.report).package).flatMap((pkg) => all(pkg.sourcefile).flatMap((src) => all(src.line).map((l) => ({ type: "coverage", tool: "jacoco", file: `${pkg.name}/${src.name}`, line: Number(l.nr), covered: Number(l.ci) > 0 }))));
 }
 var ROOTS = [["pmd-cpd", "cpd", cpd], ["pmd", "pmd", pmd], ["BugCollection", "spotbugs", spotbugs], ["report", "jacoco", jacoco]];
 function readXml(text2) {

@@ -96,3 +96,36 @@ import("node:fs").then(async ({ readFileSync, writeFileSync }) => {
   const done = run(["build", "--root", project({ "a.ts": "export const a = 1;\n" })], { launcher: join(copy, "stalecut-map.mjs") });
   assert.deepEqual(JSON.parse(done.stdout.split("\n").find((l) => l.startsWith("{\"read\""))), { read: "ERR_ACCESS_DENIED", write: "ERR_ACCESS_DENIED", spawn: "ERR_ACCESS_DENIED" });
 });
+
+test("a 900,000-line file of blank lines does not stall a rule (no quadratic regular expression)", () => {
+  const blank = "\n".repeat(900_000);
+  const root = project({ "a.ts": "function spare() {\n  return 1;\n}\n", "proguard-rules.pro": `-keep class a.B\n${blank}`, "go.mod": `module x\n${blank}require y v1.0.0\n`, "sub/go.mod": `module z\n${blank}` });
+  const start = Date.now();
+  const done = run(["build", "--root", root]);
+  assert.equal(done.status, 0, done.stderr);
+  assert.ok(Date.now() - start < 20_000, `took ${Date.now() - start} ms`);
+});
+
+test("a file over the size limit is hashed in chunks and skipped, and the walk goes on", () => {
+  const root = project({ "ok.ts": "export const a = 1;\n" });
+  writeFileSync(join(root, "big.ts"), Buffer.alloc(2_100_000, "x"));
+  const map = buildMap(root);
+  assert.equal(map.files.find((f) => f.path === "big.ts").status, "skipped:size");
+  assert.equal(map.files.find((f) => f.path === "ok.ts").status, "parsed");
+});
+
+test("a card fence outgrows backticks in the code, and control characters never reach the text output", () => {
+  const root = project({ "a.ts": "function spare() {\n  return \"```\\n\\u001b[31m\";\n}\n// \u001b[2J\n", "go.mod": "module x\n" });
+  buildMap(root);
+  const text = run(["refs", "ts:a.ts#spare", "--root", root, "--text"]).stdout;
+  assert.match(text, /\n````\n/, "four backticks around a body that holds three");
+  assert.doesNotMatch(text, /\u001b/);
+});
+
+test("output and vendor folders are skipped at module roots only, not deeper", () => {
+  const map = buildMap(project({
+    "package.json": "{\"name\":\"x\"}", "dist/gen.ts": "export const gen = 1;\n", "src/a.ts": "export const a = 1;\n",
+    "src/vendor/real.ts": "export const real = 1;\n", "src/out/also.ts": "export const also = 1;\n",
+  }));
+  assert.deepEqual(map.files.map((f) => f.path), ["src/a.ts", "src/out/also.ts", "src/vendor/real.ts"]);
+});

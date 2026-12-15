@@ -55,6 +55,9 @@ jobs:
           node "$t/.claude/skills/stalecut/map/stalecut-map.mjs" baseline check --baseline .stalecut/baseline.json --root "$p"
           l=$(mktemp -d); mkdir -p "$l/.claude/skills" "$l/elsewhere"; ln -s "$l/elsewhere" "$l/.claude/skills/stalecut"
           ! sh install.sh "$l" --force
+          m=$(mktemp -d); mkdir -p "$m/elsewhere"; ln -s "$m/elsewhere" "$m/.claude"
+          ! sh install.sh "$m" --force
+          test ! -e "$m/elsewhere/skills"
 
       - name: Skill follows the Agent Skills spec
         run: |
@@ -67,6 +70,8 @@ jobs:
       - name: Reference map tests
         run: |
           npm ci --ignore-scripts --prefix map
+          npm audit --omit=dev --audit-level=high --prefix map
+          npm audit signatures --prefix map
           npm test --prefix map
 
       - name: Reference map on the oldest supported Node

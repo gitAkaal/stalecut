@@ -19,7 +19,9 @@ for a in "$@"; do
   esac
 done
 dst="$target/.$tool"; skill="$dst/skills/stalecut"
-if [ -L "$skill" ]; then echo "$skill is a link; remove it yourself first." >&2; exit 1; fi
+for p in "$dst" "$dst/skills" "$skill"; do
+  if [ -L "$p" ]; then echo "$p is a link; remove it yourself first." >&2; exit 1; fi
+done
 if [ -e "$skill" ]; then
   [ $force -eq 1 ] || { echo "$skill already exists. Re-run with --force to replace it (rule edits there will be lost)." >&2; exit 1; }
   rm -rf "$skill"

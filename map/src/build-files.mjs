@@ -10,8 +10,8 @@ import { XML_OPTIONS } from "./hidden/config.mjs";
  */
 const pom = new XMLParser({ ...XML_OPTIONS, preserveOrder: false, isArray: (tag) => tag === "dependency" });
 const GRADLE_PROJECT = /project\(\s*(?:path\s*=\s*)?["']:([\w:.-]+)["']/g;
-const GO_REQUIRE = /^\s*(?:require\s+)?([^\s()]+)\s+v[\w.+-]+/gm;
-const GO_REPLACE = /^\s*(?:replace\s+)?[^\s()]+(?:\s+v[\w.+-]+)?\s*=>\s*(\.{1,2}\/?[^\s]*)/gm;
+const GO_REQUIRE = /^[ \t]*(?:require[ \t]+)?([^\s()]+)[ \t]+v[\w.+-]+/gm;
+const GO_REPLACE = /^[ \t]*(?:replace[ \t]+)?[^\s()]+(?:[ \t]+v[\w.+-]+)?[ \t]*=>[ \t]*(\.{1,2}\/?[^\s]*)/gm;
 const NPM_DEPS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
 const plain = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
 const text = (value) => (typeof value === "string" ? value : undefined);

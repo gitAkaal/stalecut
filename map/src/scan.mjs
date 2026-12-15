@@ -1,13 +1,14 @@
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { extname, join } from "node:path";
+import { isBuildFile } from "./build-files.mjs";
 import { hashFile, regularFile } from "./inputs.mjs";
 import { LANGS } from "./langs.mjs";
 
-const SKIP_DIRS = new Set([
-  "node_modules", "vendor", ".git", ".stalecut", ".venv", "venv", "__pycache__", ".gradle", ".idea",
-  "dist", "out", "coverage", ".next",
-]);
+const SKIP_DIRS = new Set(["node_modules", ".git", ".stalecut", ".venv", "venv", "__pycache__", ".gradle", ".idea", ".next"]);
+// Output and vendored folders are skipped only at the project root or beside a build file (a module root); deeper, a folder
+// of that name may hold real code, and skipping it would hide callers.
+const OUTPUT_DIRS = new Set(["vendor", "dist", "out", "coverage"]);
 // Build output is skipped, except the `generated*` folders where annotation processors write sources.
 const BUILD_OUTPUT = new Set(["build", "target"]);
 const MAX_BYTES = 1_000_000;
@@ -22,13 +23,15 @@ const byExt = new Map(LANGS.flatMap((lang) => lang.exts.map((ext) => [ext, lang]
 export function listFiles(root, wants = () => false) {
   const found = [];
   const walk = (rel, generatedOnly) => {
-    for (const entry of readdirSync(join(root, rel), { withFileTypes: true })) {
+    const entries = readdirSync(join(root, rel), { withFileTypes: true });
+    const moduleRoot = rel === "" || entries.some((e) => e.isFile() && isBuildFile(e.name));
+    for (const entry of entries) {
       const path = rel ? `${rel}/${entry.name}` : entry.name;
       if (generatedOnly && !(entry.isDirectory() && entry.name.startsWith("generated"))) continue;
       if (!entry.isDirectory() && !entry.isFile()) continue;
       if (entry.isDirectory()) {
         if (BUILD_OUTPUT.has(entry.name)) walk(path, true);
-        else if (!SKIP_DIRS.has(entry.name)) walk(path, false);
+        else if (!SKIP_DIRS.has(entry.name) && !(moduleRoot && OUTPUT_DIRS.has(entry.name))) walk(path, false);
       } else if (byExt.has(extname(entry.name))) {
         found.push({ path, lang: byExt.get(extname(entry.name)) });
       } else if (wants(path)) {

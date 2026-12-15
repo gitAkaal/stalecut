@@ -1,4 +1,4 @@
-import { closeSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { createHash } from "node:crypto";
 
@@ -73,18 +73,25 @@ export function hashFile(full) {
   return hash.digest("hex");
 }
 
+/** Throws when `rel` (a path under `root`) is a link. A missing path is fine. */
+export function refuseLink(root, rel) {
+  if (lstatOrNull(join(root, rel))?.isSymbolicLink()) throw new Error(`${rel} is a link. Remove it and run again.`);
+}
+
 /**
  * Makes sure `.stalecut/` is a real directory (never a link, so nothing is written or deleted through it), that its
- * `cache` and `map` folders are not links either, and that it carries a `.gitignore`.
+ * `cache` and `map` folders and every `cache/<xx>` folder are not links either, and that it carries a `.gitignore`.
+ * It runs before anything is created, written or deleted.
  */
 export function ensureStore(root) {
   const dir = join(root, STORE);
   const found = lstatOrNull(dir);
   if (found && !found.isDirectory()) throw new Error(`${STORE} is a link or not a directory. Remove it and run again.`);
-  mkdirSync(dir, { recursive: true });
-  for (const sub of ["cache", "map"]) {
-    if (lstatOrNull(join(dir, sub))?.isSymbolicLink()) throw new Error(`${STORE}/${sub} is a link. Remove it and run again.`);
+  for (const sub of ["cache", "map"]) refuseLink(root, `${STORE}/${sub}`);
+  if (lstatOrNull(join(dir, "cache"))) {
+    for (const { name } of readdirSync(join(dir, "cache"), { withFileTypes: true })) refuseLink(root, `${STORE}/cache/${name}`);
   }
+  mkdirSync(dir, { recursive: true });
   if (!lstatOrNull(join(dir, ".gitignore"))) writeFileSync(join(dir, ".gitignore"), GITIGNORE, { flag: "wx" });
 }
 

@@ -7376,7 +7376,7 @@ import { createHash as createHash2 } from "node:crypto";
 import { join as join2 } from "node:path";
 
 // src/inputs.mjs
-import { closeSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { createHash } from "node:crypto";
 var MAX_INPUT_BYTES = 64 * 1024 * 1024;
@@ -7431,14 +7431,18 @@ function hashFile(full) {
   }
   return hash2.digest("hex");
 }
+function refuseLink(root, rel) {
+  if (lstatOrNull(join(root, rel))?.isSymbolicLink()) throw new Error(`${rel} is a link. Remove it and run again.`);
+}
 function ensureStore(root) {
   const dir = join(root, STORE);
   const found = lstatOrNull(dir);
   if (found && !found.isDirectory()) throw new Error(`${STORE} is a link or not a directory. Remove it and run again.`);
-  mkdirSync(dir, { recursive: true });
-  for (const sub of ["cache", "map"]) {
-    if (lstatOrNull(join(dir, sub))?.isSymbolicLink()) throw new Error(`${STORE}/${sub} is a link. Remove it and run again.`);
+  for (const sub of ["cache", "map"]) refuseLink(root, `${STORE}/${sub}`);
+  if (lstatOrNull(join(dir, "cache"))) {
+    for (const { name: name2 } of readdirSync(join(dir, "cache"), { withFileTypes: true })) refuseLink(root, `${STORE}/cache/${name2}`);
   }
+  mkdirSync(dir, { recursive: true });
   if (!lstatOrNull(join(dir, ".gitignore"))) writeFileSync(join(dir, ".gitignore"), GITIGNORE, { flag: "wx" });
 }
 function writeStore(root, rel, data) {
@@ -13053,7 +13057,7 @@ var isBuildFile = (path2) => Object.hasOwn(BUILD_FILES, posix2.basename(path2));
 
 // src/cache.mjs
 import { createHash as createHash3 } from "node:crypto";
-import { mkdirSync as mkdirSync2, readFileSync as readFileSync2, readdirSync, renameSync, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { mkdirSync as mkdirSync2, readFileSync as readFileSync2, readdirSync as readdirSync2, renameSync, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { join as join3 } from "node:path";
@@ -13112,6 +13116,7 @@ function readEntry(root, path2, sha2, ino) {
 }
 function writeEntry(root, path2, sha2, ino, entry) {
   const file = join3(root, entryPath(keyOf(path2, sha2, ino)));
+  refuseLink(root, join3(CACHE, keyOf(path2, sha2, ino).slice(0, 2)));
   mkdirSync2(join3(file, ".."), { recursive: true });
   const temp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}`;
   writeFileSync2(temp, gzipSync(JSON.stringify(entry), { level: 1 }), { flag: "wx" });
@@ -13119,8 +13124,8 @@ function writeEntry(root, path2, sha2, ino, entry) {
 }
 function pruneEntries(root, used) {
   const keep = new Set([...used].map(([path2, sha2, ino]) => `${keyOf(path2, sha2, ino)}.gz`));
-  for (const bucket of readdirSync(dirOf(root), { withFileTypes: true }).filter((e) => e.isDirectory())) {
-    for (const name2 of readdirSync(join3(dirOf(root), bucket.name)).filter((n) => !keep.has(n))) rmSync2(join3(dirOf(root), bucket.name, name2), { force: true });
+  for (const bucket of readdirSync2(dirOf(root), { withFileTypes: true }).filter((e) => e.isDirectory())) {
+    for (const name2 of readdirSync2(join3(dirOf(root), bucket.name)).filter((n) => !keep.has(n))) rmSync2(join3(dirOf(root), bucket.name, name2), { force: true });
   }
 }
 function readIndex(root) {
@@ -13222,7 +13227,7 @@ import { posix as posix7 } from "node:path";
 
 // src/scan.mjs
 import { createHash as createHash5 } from "node:crypto";
-import { readFileSync as readFileSync3, readdirSync as readdirSync2 } from "node:fs";
+import { readFileSync as readFileSync3, readdirSync as readdirSync3 } from "node:fs";
 import { extname, join as join4 } from "node:path";
 
 // src/langs/go.mjs
@@ -13800,7 +13805,7 @@ var byExt = new Map(LANGS.flatMap((lang) => lang.exts.map((ext) => [ext, lang]))
 function listFiles(root, wants = () => false) {
   const found = [];
   const walk = (rel, generatedOnly) => {
-    const entries = readdirSync2(join4(root, rel), { withFileTypes: true });
+    const entries = readdirSync3(join4(root, rel), { withFileTypes: true });
     const moduleRoot = rel === "" || entries.some((e) => e.isFile() && isBuildFile(e.name));
     for (const entry of entries) {
       const path2 = rel ? `${rel}/${entry.name}` : entry.name;
@@ -18484,7 +18489,7 @@ async function serveJobs() {
 }
 
 // src/reports/index.mjs
-import { readdirSync as readdirSync3 } from "node:fs";
+import { readdirSync as readdirSync4 } from "node:fs";
 import { extname as extname2, join as join6, posix as posix10 } from "node:path";
 
 // src/reports/json-tools.mjs
@@ -18631,7 +18636,7 @@ var TEXT_PARSERS = [vulture, errorProne, jdeps];
 function listReports(root, dir) {
   const found = [];
   const walk = (rel, depth) => {
-    for (const entry of readdirSync3(join6(root, rel), { withFileTypes: true })) {
+    for (const entry of readdirSync4(join6(root, rel), { withFileTypes: true })) {
       const path2 = posix10.join(rel, entry.name);
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory() && depth < MAX_DEPTH) walk(path2, depth + 1);

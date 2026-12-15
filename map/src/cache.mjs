@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { validEntry, validIndex } from "./validate.mjs";
 import { join } from "node:path";
-import { readBytes, readInput, writeStore } from "./inputs.mjs";
+import { readBytes, readInput, refuseLink, writeStore } from "./inputs.mjs";
 import pkg from "../package.json" with { type: "json" };
 
 /**
@@ -41,6 +41,7 @@ export function readEntry(root, path, sha, ino) {
 /** Stores a parse result. The write is atomic, so a crash never leaves half an entry. */
 export function writeEntry(root, path, sha, ino, entry) {
   const file = join(root, entryPath(keyOf(path, sha, ino)));
+  refuseLink(root, join(CACHE, keyOf(path, sha, ino).slice(0, 2)));
   mkdirSync(join(file, ".."), { recursive: true });
   const temp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}`;
   writeFileSync(temp, gzipSync(JSON.stringify(entry), { level: 1 }), { flag: "wx" });

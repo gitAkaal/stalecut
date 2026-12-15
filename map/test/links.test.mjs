@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { writeEntry } from "../src/cache.mjs";
 import { buildMap, core, link, project, run, tempDir } from "./helpers.mjs";
 
 const SRC = { "src/a.ts": "function spare() {\n  return 1;\n}\n" };
@@ -99,4 +100,33 @@ test("a baseline.json that is a file link is replaced, not written through", (t)
   buildMap(root);
   assert.equal(run(["baseline", "write", "--root", root]).status, 0);
   assert.equal(readFileSync(join(far, "target.txt"), "utf8"), "mine");
+});
+
+test("a cache/<xx> folder that is a link is refused before anything is created, written or deleted", () => {
+  for (const flags of [[]]) {
+    const far = outside();
+    const before = far.listing();
+    const root = project(SRC);
+    mkdirSync(join(root, ".stalecut", "cache"), { recursive: true });
+    link(far.dir, join(root, ".stalecut", "cache", "ab"));
+    const done = run(["build", "--root", root, ...flags]);
+    assert.equal(done.status, 2, done.stderr);
+    assert.match(done.stderr, /cache\/ab is a link/);
+    assert.deepEqual(far.listing(), before);
+    assert.ok(lstatSync(join(root, ".stalecut", "cache", "ab")).isSymbolicLink(), "--fresh must not delete anything before the link check");
+    assert.ok(!existsSync(join(root, ".stalecut", "map.json")));
+  }
+});
+
+test("a cache bucket that turns into a link after the start is refused when an entry is written", () => {
+  const far = outside();
+  const root = project(SRC);
+  const write = () => writeEntry(root, "src/a.ts", "ab".repeat(32), 1, { status: "skipped:big", extracted: null });
+  write();
+  const bucket = join(root, ".stalecut", "cache", readdirSync(join(root, ".stalecut", "cache"))[0]);
+  rmSync(bucket, { recursive: true });
+  link(far.dir, bucket);
+  const before = far.listing();
+  assert.throws(write, /is a link/);
+  assert.deepEqual(far.listing(), before);
 });

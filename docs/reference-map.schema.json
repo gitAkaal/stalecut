@@ -1,0 +1,121 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/gitAkaal/stalecut/docs/reference-map.schema.json",
+  "title": "Stalecut reference map",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "tool", "root", "builtAt", "sources", "files", "symbols", "refs", "hidden", "modules", "verdicts"],
+  "properties": {
+    "schema": { "const": 1 },
+    "tool": { "type": "string", "pattern": "^stalecut-map@" },
+    "root": { "type": "string" },
+    "builtAt": { "type": "string" },
+    "sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["parser", "graphify", "reports"],
+      "properties": {
+        "parser": { "type": "array", "items": { "type": "string" } },
+        "graphify": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "object", "additionalProperties": false, "required": ["version", "schema_version"], "properties": { "version": { "type": "string" }, "schema_version": {} } }
+          ]
+        },
+        "reports": {
+          "type": "array",
+          "items": { "type": "object", "additionalProperties": false, "required": ["tool", "file"], "properties": { "tool": { "type": "string" }, "file": { "type": "string" } } }
+        }
+      }
+    },
+    "files": { "type": "array", "items": { "$ref": "#/definitions/file" } },
+    "symbols": { "type": "array", "items": { "$ref": "#/definitions/symbol" } },
+    "refs": { "type": "array", "items": { "$ref": "#/definitions/ref" } },
+    "hidden": { "type": "array", "items": { "$ref": "#/definitions/hidden" } },
+    "modules": { "type": "array", "items": { "$ref": "#/definitions/module" } },
+    "verdicts": { "type": "array", "items": { "$ref": "#/definitions/verdict" } }
+  },
+  "definitions": {
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "path", "lang", "sha256", "module", "status"],
+      "properties": {
+        "id": { "type": "string" },
+        "path": { "type": "string" },
+        "lang": { "enum": ["typescript", "tsx", "javascript", "python", "go", "kotlin", "java"] },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "module": { "type": ["string", "null"] },
+        "status": { "type": "string", "pattern": "^(parsed|errors|skipped:(size|minified|timeout))$" }
+      }
+    },
+    "symbol": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "kind", "file", "span", "visibility", "roots", "overrides", "fingerprint"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^(ts|js|py|go|kt|java):[^#]+#.+" },
+        "name": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["function", "method", "class", "interface", "type", "enum", "variable", "field"] },
+        "file": { "type": "string" },
+        "span": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 2, "maxItems": 2 },
+        "visibility": { "enum": ["public", "private"] },
+        "roots": { "type": "array", "items": { "type": "string" } },
+        "overrides": { "type": "array", "items": { "type": "string" } },
+        "fingerprint": { "type": "string", "pattern": "^[0-9a-f]{16}$" }
+      }
+    },
+    "ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "name", "kind", "file", "line", "resolution", "source"],
+      "properties": {
+        "from": { "type": ["string", "null"] },
+        "to": { "type": ["string", "null"] },
+        "name": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["call", "import", "type", "inherit", "annotation", "use"] },
+        "file": { "type": "string" },
+        "line": { "type": "integer", "minimum": 1 },
+        "resolution": { "enum": ["resolved", "name", "inferred", "ambiguous"] },
+        "source": { "enum": ["parser", "graphify"] }
+      }
+    },
+    "hidden": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["to", "name", "via", "file", "line", "match"],
+      "properties": {
+        "to": { "type": ["string", "null"] },
+        "name": { "type": "string" },
+        "via": { "enum": ["manifest", "route", "di", "keep", "i18n", "config", "reflection", "services", "template", "serialization", "string"] },
+        "file": { "type": "string" },
+        "line": { "type": "integer", "minimum": 1 },
+        "match": { "enum": ["exact", "pattern"] }
+      }
+    },
+    "module": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "path", "build", "deps", "source"],
+      "properties": {
+        "id": { "type": "string" },
+        "path": { "type": "string" },
+        "build": { "enum": ["gradle", "maven", "npm", "go", "python"] },
+        "deps": { "type": "array", "items": { "type": "string" } },
+        "source": { "enum": ["build-file", "jdeps", "imports"] }
+      }
+    },
+    "verdict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["symbol", "level", "reasons", "tools", "covered"],
+      "properties": {
+        "symbol": { "type": "string" },
+        "level": { "enum": ["certain", "likely", "ask", "used"] },
+        "reasons": { "type": "array", "items": { "type": "string" } },
+        "tools": { "type": "array", "items": { "type": "string" } },
+        "covered": { "type": ["boolean", "null"] }
+      }
+    }
+  }
+}

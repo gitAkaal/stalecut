@@ -1,7 +1,7 @@
 version: 2
 updates:
   # Keeps the pinned action commits in the workflows current.
-  # The benchmark fixture's package.json is test data and is left alone.
+  # The benchmark fixtures's package.json is test data and is left alone.
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -9,3 +9,8 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  # The reference map pins exact versions; Dependabot proposes each bump as a reviewed pull request.
+  - package-ecosystem: npm
+    directory: /map
+    schedule:
+      interval: weekly

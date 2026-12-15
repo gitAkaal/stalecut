@@ -54,6 +54,11 @@ jobs:
       - name: Benchmark repo builds
         run: node benchmark/setup.mjs "$(mktemp -d)/bench"
 
+      - name: Reference map tests
+        run: |
+          npm ci --ignore-scripts --prefix map
+          npm test --prefix map
+
       - name: Saved results still score as recorded
         run: |
           node benchmark/score.mjs benchmark/results/2026-12-14/stalecut-subagent.md | grep -q "Caught: 8/9"

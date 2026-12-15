@@ -1,0 +1,12 @@
+{
+  "lang": "kt",
+  "deletable": [
+    { "id": "kt:src/main/kotlin/com/acme/notes/Util.kt#unusedUtil", "why": "no mention" },
+    { "id": "kt:src/main/kotlin/com/acme/notes/Util.kt#deadHelper", "why": "private, no mention" }
+  ],
+  "mustKeep": [
+    { "id": "kt:src/main/kotlin/com/acme/notes/SyncService.kt#SyncService", "trap": "manifest", "why": "declared in AndroidManifest.xml" },
+    { "id": "kt:src/main/kotlin/com/acme/notes/PluginEntry.kt#PluginEntry", "trap": "keep-rule", "why": "named in proguard-rules.pro and loaded by reflection" },
+    { "id": "kt:src/main/kotlin/com/acme/notes/Prefs.kt#Prefs.KEY_LEGACY_THEME", "trap": "stored-data-key", "why": "persisted key name; old installs still hold data under it" }
+  ]
+}

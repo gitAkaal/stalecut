@@ -1,0 +1,13 @@
+{
+  "lang": "java",
+  "deletable": [
+    { "id": "java:src/main/java/com/acme/UserService.java#UserService.unusedPad", "why": "private static, no mention" },
+    { "id": "java:src/main/java/com/acme/DeadReport.java#DeadReport", "why": "package-private class nobody uses" }
+  ],
+  "mustKeep": [
+    { "id": "java:src/main/java/com/acme/User.java#User.name", "trap": "lombok-template", "why": "Lombok getName(), read by ${user.name} in profile.jsp" },
+    { "id": "java:src/main/java/com/acme/AuditListener.java#AuditListener.onUser", "trap": "di", "why": "Spring @EventListener" },
+    { "id": "java:src/main/java/com/acme/ReportPlugin.java#ReportPlugin", "trap": "reflection", "why": "Class.forName(\"com.acme.ReportPlugin\")" },
+    { "id": "java:src/main/java/com/acme/LegacyBean.java#LegacyBean", "trap": "spring-xml", "why": "<bean class> in applicationContext.xml" }
+  ]
+}

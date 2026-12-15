@@ -6,3 +6,5 @@ Thumbs.db
 *.key
 *.keystore
 *.jks
+node_modules/
+.stalecut/

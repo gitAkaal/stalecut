@@ -7366,7 +7366,7 @@ var require_dist = __commonJS({
 });
 
 // src/cli.mjs
-import { readFileSync as readFileSync8 } from "node:fs";
+import { readFileSync as readFileSync9 } from "node:fs";
 import { resolve as resolve4 } from "node:path";
 import { parseArgs } from "node:util";
 import { isMainThread } from "node:worker_threads";
@@ -7564,10 +7564,11 @@ var ORDER = { certain: 0, likely: 1, ask: 2 };
 var TWIN_MIN_LINES = 6;
 var TWIN_KINDS = /* @__PURE__ */ new Set(["function", "method", "class"]);
 var CHARS_PER_TOKEN = 4;
-function unused(map, { files, module: module2 } = {}) {
+var inFolder = (dir, file) => !dir || file.startsWith(`${dir}/`);
+function unused(map, { files, module: module2, dir } = {}) {
   const fileModule = new Map(map.files.map((f) => [f.path, f.module]));
   const symbols = new Map(map.symbols.map((s) => [s.id, s]));
-  return map.verdicts.filter((v) => v.level !== "used").map((v) => ({ ...v, file: symbols.get(v.symbol).file, span: symbols.get(v.symbol).span })).filter((v) => (!files || files.includes(v.file)) && (!module2 || fileModule.get(v.file) === module2)).sort((a, b) => ORDER[a.level] - ORDER[b.level] || a.file.localeCompare(b.file) || a.span[0] - b.span[0]);
+  return map.verdicts.filter((v) => v.level !== "used").map((v) => ({ ...v, file: symbols.get(v.symbol).file, span: symbols.get(v.symbol).span })).filter((v) => (!files || files.includes(v.file)) && (!module2 || fileModule.get(v.file) === module2) && inFolder(dir, v.file)).sort((a, b) => ORDER[a.level] - ORDER[b.level] || a.file.localeCompare(b.file) || a.span[0] - b.span[0]);
 }
 function twinPairs(map) {
   const groups = /* @__PURE__ */ new Map();
@@ -7588,13 +7589,13 @@ var leafRank = (map) => {
   return (file) => leaves.has(moduleOf.get(file)) ? 0 : 1;
 };
 var groupOf = (v) => ({ certain: v.covered === true ? 2 : 1, likely: 3, ask: 4 })[v.level];
-function cardQueue(root, map, budget) {
+function cardQueue(root, map, budget, { dir = null, settled: settled2 = /* @__PURE__ */ new Set() } = {}) {
   const byId = new Map(map.symbols.map((s) => [s.id, s]));
   const rank = leafRank(map);
-  const items = unused(map).map((v) => ({ ...v, group: groupOf(v) }));
+  const items = unused(map, { dir }).filter((v) => !settled2.has(v.symbol)).map((v) => ({ ...v, group: groupOf(v) }));
   const listed2 = items.filter((v) => v.level === "certain" && v.tools.length).map(({ symbol, file, tools }) => ({ symbol, file, tools }));
   const queue = items.filter((v) => !(v.level === "certain" && v.tools.length)).sort((a, b) => a.group - b.group || rank(a.file) - rank(b.file)).map((v) => [byId.get(v.symbol)]);
-  queue.push(...twinPairs(map));
+  queue.push(...twinPairs(map).filter((pair) => pair.some((s) => inFolder(dir, s.file)) && !settled2.has(pair[0].id)));
   const cards2 = [];
   let tokens = 0;
   for (const symbols of queue) {
@@ -18537,8 +18538,8 @@ function moduleOfNode(node, files, modules) {
     const base = node.replace(/^.*[\\/]/, "").replace(ARCHIVE, "").replace(VERSION, "");
     return modules.find((m) => m.id.endsWith(`:${base}`) || m.id.endsWith(`/${base}`))?.id;
   }
-  const folder = node.replaceAll(".", "/");
-  const owners = new Set(files.filter((f) => f.path.startsWith(`${folder}/`) || f.path.includes(`/${folder}/`)).map((f) => f.module));
+  const folder2 = node.replaceAll(".", "/");
+  const owners = new Set(files.filter((f) => f.path.startsWith(`${folder2}/`) || f.path.includes(`/${folder2}/`)).map((f) => f.module));
   return owners.size === 1 ? [...owners][0] ?? void 0 : void 0;
 }
 function addJdepsEdges(modules, edges, files) {
@@ -18686,15 +18687,50 @@ async function buildMap(root, { graphify = null, reports = null, only = null } =
   return map;
 }
 
-// src/store.mjs
-import { closeSync, existsSync as existsSync3, mkdirSync as mkdirSync2, openSync, readFileSync as readFileSync7, readSync, rmSync as rmSync2, writeFileSync as writeFileSync3, writeSync } from "node:fs";
-import { StringDecoder } from "node:string_decoder";
+// src/sweep.mjs
+import { existsSync as existsSync3, readFileSync as readFileSync7, writeFileSync as writeFileSync3 } from "node:fs";
 import { join as join6 } from "node:path";
+var FILE2 = join6(".stalecut", "sweep-state.json");
+var DECISIONS = ["keep", "delete", "skip"];
+function readDecisions(root) {
+  if (!existsSync3(join6(root, FILE2))) return {};
+  const state = JSON.parse(readFileSync7(join6(root, FILE2), "utf8"));
+  if (state.schema !== 1 || typeof state.decisions !== "object") throw new Error(`${FILE2} is not a schema 1 sweep state. Delete it to start the sweep again.`);
+  return state.decisions;
+}
+function decide(decisions, map, choices) {
+  const files = new Map(map.files.map((f) => [f.path, f.sha256]));
+  const symbols = new Map(map.symbols.map((s) => [s.id, s]));
+  for (const decision of DECISIONS) {
+    for (const id of choices[decision] ?? []) {
+      if (!symbols.has(id)) throw new Error(`No symbol ${id} in the map, so it cannot be marked ${decision}`);
+      decisions[id] = { decision, sha256: files.get(symbols.get(id).file) };
+    }
+  }
+  return decisions;
+}
+function settled(decisions, map) {
+  const files = new Map(map.files.map((f) => [f.path, f.sha256]));
+  const symbols = new Map(map.symbols.map((s) => [s.id, s]));
+  return new Set(Object.entries(decisions).filter(([id, d]) => symbols.has(id) && files.get(symbols.get(id).file) === d.sha256).map(([id]) => id));
+}
+function writeDecisions(root, decisions, map) {
+  const ids = new Set(map.symbols.map((s) => s.id));
+  const kept = Object.fromEntries(Object.entries(decisions).filter(([id]) => ids.has(id)).sort(([a], [b]) => a < b ? -1 : 1));
+  writeFileSync3(join6(root, FILE2), `${JSON.stringify({ schema: 1, decisions: kept }, null, 1)}
+`);
+  return kept;
+}
+
+// src/store.mjs
+import { closeSync, existsSync as existsSync4, mkdirSync as mkdirSync2, openSync, readFileSync as readFileSync8, readSync, rmSync as rmSync2, writeFileSync as writeFileSync4, writeSync } from "node:fs";
+import { StringDecoder } from "node:string_decoder";
+import { join as join7 } from "node:path";
 var SHARD_FILES = 5e4;
 var LISTS = ["files", "symbols", "refs", "hidden", "modules", "findings", "verdicts"];
 var LINES_PER_WRITE = 2e3;
 var CHUNK_BYTES = 8 * 1024 * 1024;
-var paths = (root) => ({ single: join6(root, ".stalecut", "map.json"), dir: join6(root, ".stalecut", "map") });
+var paths = (root) => ({ single: join7(root, ".stalecut", "map.json"), dir: join7(root, ".stalecut", "map") });
 function writeLines(file, records) {
   const fd = openSync(file, "w");
   try {
@@ -18728,20 +18764,20 @@ function saveMap(root, map, shard) {
   rmSync2(where.single, { force: true });
   rmSync2(where.dir, { recursive: true, force: true });
   if (!sharded) {
-    writeFileSync3(where.single, JSON.stringify(map));
+    writeFileSync4(where.single, JSON.stringify(map));
     return ".stalecut/map.json";
   }
   mkdirSync2(where.dir, { recursive: true });
   const meta = Object.fromEntries(Object.entries(map).filter(([key]) => !LISTS.includes(key)));
-  writeFileSync3(join6(where.dir, "meta.json"), JSON.stringify(meta));
-  for (const list2 of LISTS) writeLines(join6(where.dir, `${list2}.jsonl`), map[list2]);
+  writeFileSync4(join7(where.dir, "meta.json"), JSON.stringify(meta));
+  for (const list2 of LISTS) writeLines(join7(where.dir, `${list2}.jsonl`), map[list2]);
   return ".stalecut/map/";
 }
 function loadMap(root) {
   const where = paths(root);
-  const sharded = existsSync3(join6(where.dir, "meta.json"));
-  if (!sharded && !existsSync3(where.single)) throw new Error("No .stalecut/map.json here. Run the build command first.");
-  const map = sharded ? { ...JSON.parse(readFileSync7(join6(where.dir, "meta.json"), "utf8")), ...Object.fromEntries(LISTS.map((list2) => [list2, [...readLines(join6(where.dir, `${list2}.jsonl`))]])) } : JSON.parse(readFileSync7(where.single, "utf8"));
+  const sharded = existsSync4(join7(where.dir, "meta.json"));
+  if (!sharded && !existsSync4(where.single)) throw new Error("No .stalecut/map.json here. Run the build command first.");
+  const map = sharded ? { ...JSON.parse(readFileSync8(join7(where.dir, "meta.json"), "utf8")), ...Object.fromEntries(LISTS.map((list2) => [list2, [...readLines(join7(where.dir, `${list2}.jsonl`))]])) } : JSON.parse(readFileSync8(where.single, "utf8"));
   if (map.schema !== 1) throw new Error(`The map has schema ${map.schema}; this tool reads schema 1. Run build again.`);
   return map;
 }
@@ -18752,10 +18788,10 @@ var USAGE = `Usage: stalecut-map <command> [--root DIR] [--text]
   build [--graphify FILE] [--reports DIR] [--shard]   parse the project and write .stalecut/map.json (shards in .stalecut/map/ with --shard or above 50000 files); reads graphify-out/graph.json when it exists
   update --files a,b | --stdin   rebuild after a change: only the listed files are read again, the rest comes from the cache
   refs <symbol-id|file:line>   print one card: the symbol, its body, its refs and its verdict
-  unused [--files a,b] [--module ID]   symbols that are not used, with verdict and reasons
+  unused [--files a,b] [--module ID] [--dir FOLDER]   symbols that are not used, with verdict and reasons
   modules [--mermaid]          the module graph, its cycles and leaf modules; --mermaid draws it as a flowchart
   baseline write|check         write .stalecut/baseline.json from the current findings; check fails (exit 1) on a new or worse finding, or more findings of a rule in a module than the baseline
-  cards [--budget TOKENS]      the sweep queue as cards under a token budget (default ${DEFAULT_BUDGET})`;
+  cards [--budget TOKENS] [--dir FOLDER] [--resume] [--keep ID] [--delete ID] [--skip ID]   the sweep queue as cards under a token budget (default ${DEFAULT_BUDGET}); the ids are remembered in .stalecut/sweep-state.json, and --resume leaves decided items out`;
 async function build2(root, values, only = null) {
   const map = await buildMap(root, { graphify: graphPath(root, values.graphify), reports: values.reports, only });
   const out2 = saveMap(root, map, values.shard);
@@ -18768,7 +18804,7 @@ Verdicts: ${Object.entries(levels).map(([l, n]) => `${n} ${l}`).join(", ")}`;
 }
 function changedFiles(root, values) {
   if (!values.files && !values.stdin) throw new Error(USAGE);
-  const list2 = values.stdin ? readFileSync8(0, "utf8").split(/\r?\n/) : values.files.split(",");
+  const list2 = values.stdin ? readFileSync9(0, "utf8").split(/\r?\n/) : values.files.split(",");
   return new Set(list2.map((p) => p.trim()).filter(Boolean).map((p) => insideRoot(root, p)));
 }
 function refs(root, query) {
@@ -18779,8 +18815,12 @@ function refs(root, query) {
   const card = makeCard(root, map, symbol);
   return { result: card, text: cardText(card) };
 }
+var folder = (root, dir) => {
+  const rel = dir ? insideRoot(root, dir) : ".";
+  return rel === "." ? null : rel.replace(/\/$/, "");
+};
 function unusedList(root, values) {
-  const result = unused(loadMap(root), { files: values.files?.split(","), module: values.module });
+  const result = unused(loadMap(root), { files: values.files?.split(","), module: values.module, dir: folder(root, values.dir) });
   const text2 = result.map((v) => `${v.level}  ${v.symbol}  ${v.file}:${v.span[0]}
 ${v.reasons.map((r) => `    - ${r}`).join("\n")}`).join("\n");
   return { result, text: text2 };
@@ -18807,10 +18847,12 @@ function baseline(root, action) {
 function cards(root, values) {
   const budget = Number(values.budget ?? DEFAULT_BUDGET);
   if (!Number.isInteger(budget) || budget < 1) throw new Error("--budget needs a whole number of tokens");
-  const result = cardQueue(root, loadMap(root), budget);
+  const map = loadMap(root);
+  const decisions = decide(values.resume ? readDecisions(root) : {}, map, { keep: values.keep, delete: values.delete, skip: values.skip });
+  const result = { ...cardQueue(root, map, budget, { dir: folder(root, values.dir), settled: settled(decisions, map) }), decided: Object.keys(writeDecisions(root, decisions, map)).length };
   const body2 = result.cards.map((c) => c.twins ? c.twins.map(cardText).join("\n--- twin ---\n") : cardText(c));
   const listed2 = result.listed.map((l) => `${l.symbol}  corroborated by ${l.tools.join(", ")}`);
-  const text2 = [`certain and corroborated by a tool (${listed2.length}, no card):`, ...listed2, ...body2.flatMap((b) => ["", b]), "", `${result.tokens}/${result.budget} tokens, ${result.remaining} more in the queue`].join("\n");
+  const text2 = [`certain and corroborated by a tool (${listed2.length}, no card):`, ...listed2, ...body2.flatMap((b) => ["", b]), "", `${result.tokens}/${result.budget} tokens, ${result.remaining} more in the queue, ${result.decided} decided`].join("\n");
   return { result, text: text2 };
 }
 async function main(argv) {
@@ -18818,7 +18860,7 @@ async function main(argv) {
     const { values, positionals } = parseArgs({
       args: argv,
       allowPositionals: true,
-      options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" }, graphify: { type: "string" }, reports: { type: "string" }, mermaid: { type: "boolean" }, shard: { type: "boolean" }, stdin: { type: "boolean" } }
+      options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" }, graphify: { type: "string" }, reports: { type: "string" }, mermaid: { type: "boolean" }, shard: { type: "boolean" }, stdin: { type: "boolean" }, dir: { type: "string" }, resume: { type: "boolean" }, keep: { type: "string", multiple: true }, delete: { type: "string", multiple: true }, skip: { type: "string", multiple: true } }
     });
     const [command, query] = positionals;
     const root = resolve4(values.root);

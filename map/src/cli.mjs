@@ -10,6 +10,7 @@ import { insideRoot } from "./inputs.mjs";
 import { analyseModules, mermaid } from "./module-graph.mjs";
 import { serveJobs } from "./pool.mjs";
 import { cardQueue, unused } from "./queue.mjs";
+import { decide, readDecisions, settled, writeDecisions } from "./sweep.mjs";
 import { loadMap, saveMap } from "./store.mjs";
 
 const DEFAULT_BUDGET = 40000;
@@ -17,10 +18,10 @@ const USAGE = `Usage: stalecut-map <command> [--root DIR] [--text]
   build [--graphify FILE] [--reports DIR] [--shard]   parse the project and write .stalecut/map.json (shards in .stalecut/map/ with --shard or above 50000 files); reads graphify-out/graph.json when it exists
   update --files a,b | --stdin   rebuild after a change: only the listed files are read again, the rest comes from the cache
   refs <symbol-id|file:line>   print one card: the symbol, its body, its refs and its verdict
-  unused [--files a,b] [--module ID]   symbols that are not used, with verdict and reasons
+  unused [--files a,b] [--module ID] [--dir FOLDER]   symbols that are not used, with verdict and reasons
   modules [--mermaid]          the module graph, its cycles and leaf modules; --mermaid draws it as a flowchart
   baseline write|check         write .stalecut/baseline.json from the current findings; check fails (exit 1) on a new or worse finding, or more findings of a rule in a module than the baseline
-  cards [--budget TOKENS]      the sweep queue as cards under a token budget (default ${DEFAULT_BUDGET})`;
+  cards [--budget TOKENS] [--dir FOLDER] [--resume] [--keep ID] [--delete ID] [--skip ID]   the sweep queue as cards under a token budget (default ${DEFAULT_BUDGET}); the ids are remembered in .stalecut/sweep-state.json, and --resume leaves decided items out`;
 
 async function build(root, values, only = null) {
   const map = await buildMap(root, { graphify: graphPath(root, values.graphify), reports: values.reports, only });
@@ -48,8 +49,14 @@ function refs(root, query) {
   return { result: card, text: cardText(card) };
 }
 
+// The --dir folder as a path relative to the root, or null.
+const folder = (root, dir) => {
+  const rel = dir ? insideRoot(root, dir) : ".";
+  return rel === "." ? null : rel.replace(/\/$/, "");
+};
+
 function unusedList(root, values) {
-  const result = unused(loadMap(root), { files: values.files?.split(","), module: values.module });
+  const result = unused(loadMap(root), { files: values.files?.split(","), module: values.module, dir: folder(root, values.dir) });
   const text = result.map((v) => `${v.level}  ${v.symbol}  ${v.file}:${v.span[0]}\n${v.reasons.map((r) => `    - ${r}`).join("\n")}`).join("\n");
   return { result, text };
 }
@@ -78,10 +85,12 @@ function baseline(root, action) {
 function cards(root, values) {
   const budget = Number(values.budget ?? DEFAULT_BUDGET);
   if (!Number.isInteger(budget) || budget < 1) throw new Error("--budget needs a whole number of tokens");
-  const result = cardQueue(root, loadMap(root), budget);
+  const map = loadMap(root);
+  const decisions = decide(values.resume ? readDecisions(root) : {}, map, { keep: values.keep, delete: values.delete, skip: values.skip });
+  const result = { ...cardQueue(root, map, budget, { dir: folder(root, values.dir), settled: settled(decisions, map) }), decided: Object.keys(writeDecisions(root, decisions, map)).length };
   const body = result.cards.map((c) => (c.twins ? c.twins.map(cardText).join("\n--- twin ---\n") : cardText(c)));
   const listed = result.listed.map((l) => `${l.symbol}  corroborated by ${l.tools.join(", ")}`);
-  const text = [`certain and corroborated by a tool (${listed.length}, no card):`, ...listed, ...body.flatMap((b) => ["", b]), "", `${result.tokens}/${result.budget} tokens, ${result.remaining} more in the queue`].join("\n");
+  const text = [`certain and corroborated by a tool (${listed.length}, no card):`, ...listed, ...body.flatMap((b) => ["", b]), "", `${result.tokens}/${result.budget} tokens, ${result.remaining} more in the queue, ${result.decided} decided`].join("\n");
   return { result, text };
 }
 
@@ -90,7 +99,7 @@ export async function main(argv) {
   try {
     const { values, positionals } = parseArgs({
       args: argv, allowPositionals: true,
-      options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" }, graphify: { type: "string" }, reports: { type: "string" }, mermaid: { type: "boolean" }, shard: { type: "boolean" }, stdin: { type: "boolean" } },
+      options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" }, graphify: { type: "string" }, reports: { type: "string" }, mermaid: { type: "boolean" }, shard: { type: "boolean" }, stdin: { type: "boolean" }, dir: { type: "string" }, resume: { type: "boolean" }, keep: { type: "string", multiple: true }, delete: { type: "string", multiple: true }, skip: { type: "string", multiple: true } },
     });
     const [command, query] = positionals;
     const root = resolve(values.root);

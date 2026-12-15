@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reference map review fixes: public and exported symbols are never certain; names bind only within one language family; one definition of certain; links are refused and never followed; `.stalecut/`, baselines and graphs are not trusted (baseline and Graphify graph only when named); every sweep item gets a card; Node 22.22, 24.13 or 25.3+ required (CVE-2025-55130); no quadratic regular expressions; SECURITY.md states only what the code guarantees.
+
 ## 0.5.0 - 2026-12-15
 - Reference map: `skills/stalecut/map/` is a local program (Node 22.22+, no network, runs no project code) that parses TypeScript/JavaScript, Python, Go, Kotlin and Java with WASM parsers and records symbols, references, hidden references (manifests, Spring/JPA/Jackson/Lombok, keep rules, templates, routes, strings) and modules. Every unused-looking symbol gets a verdict, certain, likely or ask. Commands: `build`, `update`, `refs`, `unused`, `modules --mermaid`, `cards --budget --resume`, `baseline write|check`. Design and numbers: `docs/reference-map.md`.
 - The reviewer and the sweep use it: map facts first, the model judges only the cards of likely and ask items and candidate twins. Without Node 22.22+ or with the map left out, they search as before and say so in the report. `SKILL.md`, `reviewer.md`, `core.md` rule 6 and every profile say how; new `profile-java.md`.

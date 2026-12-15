@@ -1,4 +1,5 @@
 import { posix } from "node:path";
+import { fieldAccess, fieldCallee } from "../extract.mjs";
 
 const DECL_PARENTS = /^(function_declaration|method_declaration|type_spec|type_alias|var_spec|const_spec|parameter_declaration|variadic_parameter_declaration|field_declaration|method_elem|type_parameter_declaration)$/;
 const TYPE_KINDS = { struct_type: "class", interface_type: "interface" };
@@ -50,8 +51,10 @@ function importBindings(node) {
 /** Adapter for Go. A package is a directory, so its files share one top-level scope. */
 export default {
   identTypes: new Set(["identifier", "type_identifier", "field_identifier"]),
-  access: { type: "selector_expression", member: "field", object: "operand" },
-  calls: { call_expression: "function" },
+  access: fieldAccess("selector_expression", "field", "operand"),
+  callee: fieldCallee({ call_expression: "function" }),
+
+  string: (node) => (node.type === "interpreted_string_literal" || node.type === "raw_string_literal" ? { text: node.text.slice(1, -1) } : null),
 
   declare: (node, level, path) => (level === "top" ? topDecl(node, path) : []),
 

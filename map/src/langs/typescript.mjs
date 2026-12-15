@@ -1,4 +1,5 @@
 import { posix } from "node:path";
+import { fieldAccess, fieldCallee } from "../extract.mjs";
 
 const TOP = {
   function_declaration: "function",
@@ -69,8 +70,15 @@ function importBindings(node) {
 /** Adapter for TypeScript, TSX and JavaScript (the grammars share these node types). */
 export default {
   identTypes: new Set([...NAMES, "shorthand_property_identifier"]),
-  access: { type: "member_expression", member: "property", object: "object" },
-  calls: { call_expression: "function", new_expression: "constructor" },
+  access: fieldAccess("member_expression", "property", "object"),
+  callee: fieldCallee({ call_expression: "function", new_expression: "constructor" }),
+
+  string(node) {
+    if (node.type === "string") return { text: node.text.slice(1, -1) };
+    if (node.type !== "template_string") return null;
+    const parts = node.children.slice(1, -1);
+    return { text: parts.map((c) => (c.type === "template_substitution" ? "*" : c.text)).join(""), dynamic: parts.some((c) => c.type === "template_substitution") };
+  },
 
   declare(node, level) {
     if (level === "top") return topDecl(node);

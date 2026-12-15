@@ -1,4 +1,5 @@
 import { posix } from "node:path";
+import { fieldAccess, fieldCallee } from "../extract.mjs";
 
 const DECL_PARENTS = /^(function_definition|class_definition|keyword_argument|default_parameter|typed_default_parameter)$/;
 
@@ -32,8 +33,14 @@ function importBindings(node) {
 /** Adapter for Python. */
 export default {
   identTypes: new Set(["identifier"]),
-  access: { type: "attribute", member: "attribute", object: "object" },
-  calls: { call: "function" },
+  access: fieldAccess("attribute", "attribute", "object"),
+  callee: fieldCallee({ call: "function" }),
+
+  string(node) {
+    if (node.type !== "string") return null;
+    const parts = node.children.filter((c) => c.type === "string_content" || c.type === "interpolation");
+    return { text: parts.map((c) => (c.type === "interpolation" ? "*" : c.text)).join(""), dynamic: parts.some((c) => c.type === "interpolation") };
+  },
 
   declare(node, level) {
     if (level === "inner") return [];

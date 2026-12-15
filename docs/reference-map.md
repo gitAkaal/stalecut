@@ -48,6 +48,7 @@ All paths are relative to `root`, with `/` separators.
 - `ref.source`: `parser` or `graphify`.
 - `hidden.via`: `manifest`, `route`, `di`, `keep`, `i18n`, `config`, `reflection`, `services`, `template`, `serialization`, `string`.
 - Comments are never refs.
+- Kotlin and Java: top-level names are shared by every file of a package; an import binds to the one class or function of that name in that package. Members are bound by name only. Lombok (`@Data`, `@Getter`, `@Setter`, `@Value`, `@With`) writes accessors at compile time, so a call to `getX()`, `isX()`, `setX()` or `withX()` counts as a mention of the field `x`. The Kotlin grammar (tree-sitter-kotlin 1.1.0) recovers poorly from some one-line constructs; a file with such errors keeps the symbols it could read, is marked `errors`, and never gets "certain".
 - Above about 50k files, `--shard` writes the same records as `.stalecut/map/{meta.json,files,symbols,refs,hidden}.jsonl`.
 
 ## Command line
@@ -58,7 +59,7 @@ The launcher (`stalecut-map.mjs`) checks the SHA-256 of the program (`stalecut-m
 
 | Command | Does |
 |---|---|
-| `build` | parses every supported file (TypeScript, TSX, JavaScript, Python, Go so far) and writes `.stalecut/map.json` |
+| `build` | parses every supported file (TypeScript, TSX, JavaScript, Python, Go, Kotlin, Java) and writes `.stalecut/map.json` |
 | `refs <symbol-id\|file:line>` | one card for a symbol (the innermost one at `file:line`) |
 
 Later stages add `update`, `unused`, `modules`, `baseline` and `cards`.

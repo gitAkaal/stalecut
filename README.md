@@ -121,6 +121,7 @@ To change a limit, install with the script and edit `skills/stalecut/references/
 | `typescript` | TypeScript and JavaScript, React, Next.js, Node; knip, ESLint with sonarjs, `tsc` |
 | `python` | Python, Django, FastAPI, Flask; vulture, ruff, complexipy, mypy or pyright |
 | `go` | Go; deadcode, golangci-lint (gocognit, gocyclo, funlen, gosec), govulncheck |
+| `java` | Java, Spring, JPA, Lombok, legacy JSP apps; Error Prone, PMD, SpotBugs, JaCoCo |
 
 All profiles are installed; the reviewer reads the ones for the languages in each change, so mixed projects work as they are.
 

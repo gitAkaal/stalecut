@@ -14,9 +14,16 @@ export function resolveRefs(files) {
   const byFile = new Map(files.map((f) => [f.path, f]));
   const dirs = new Map();
   for (const { path } of files) dirs.set(posix.dirname(path), [...(dirs.get(posix.dirname(path)) ?? []), path]);
+  const namespaces = new Map();
+  const nsOf = new Map();
+  for (const { path, extracted } of files) {
+    if (!extracted.namespace) continue;
+    nsOf.set(path, extracted.namespace);
+    namespaces.set(extracted.namespace, [...(namespaces.get(extracted.namespace) ?? []), path]);
+  }
   const world = {
     byFile,
-    index: { paths: new Set(byFile.keys()), dirs },
+    index: { paths: new Set(byFile.keys()), dirs, namespaces, nsOf },
     tops: new Map(files.map((f) => [f.path, groupTopLevel(f.extracted.symbols)])),
     names: new Set(files.flatMap((f) => f.extracted.symbols.map((s) => s.name))),
   };

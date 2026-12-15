@@ -102,8 +102,8 @@ test("a baseline.json that is a file link is replaced, not written through", (t)
   assert.equal(readFileSync(join(far, "target.txt"), "utf8"), "mine");
 });
 
-test("a cache/<xx> folder that is a link is refused before anything is created, written or deleted", () => {
-  for (const flags of [[]]) {
+test("a cache/<xx> folder that is a link is refused before anything is created, written or deleted, with and without --fresh", () => {
+  for (const flags of [[], ["--fresh"]]) {
     const far = outside();
     const before = far.listing();
     const root = project(SRC);

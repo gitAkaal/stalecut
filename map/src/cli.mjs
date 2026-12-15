@@ -103,7 +103,7 @@ export async function main(argv) {
     });
     const [command, query] = positionals;
     const root = realpathSync(resolve(values.root));
-    ensureStore(root);
+    ensureStore(root); // first: the link check comes before anything is created or deleted (`build --fresh` included)
     const run = {
       build: () => build(root, values),
       update: () => build(root, values, changedFiles(root, values)),

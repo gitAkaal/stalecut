@@ -1,0 +1,1 @@
+{"files":["src/orphan.ts"],"issues":[{"file":"src/app.ts","dependencies":[],"devDependencies":[],"exports":[{"name":"deadExport","line":5,"col":17,"pos":80}],"types":[],"duplicates":[]}]}

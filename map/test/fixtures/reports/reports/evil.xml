@@ -1,0 +1,3 @@
+<?xml version="1.0"?>
+<!DOCTYPE pmd [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;"><!ENTITY c "&b;&b;&b;&b;&b;&b;&b;&b;&b;&b;">]>
+<pmd><file name="java/src/main/java/com/acme/Repo.java"><violation beginline="10" rule="UnusedPrivateMethod" method="cleanup">&c;</violation></file></pmd>

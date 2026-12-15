@@ -1,0 +1,2 @@
+py/tool.py:5: unused function 'unused_func' (60% confidence)
+py/tool.py:1: unused import 'used' (90% confidence)

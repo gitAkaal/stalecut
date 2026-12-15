@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<pmd-cpd>
+<duplication lines="8" tokens="60">
+<file line="14" endline="17" path="/ci/work/java/src/main/java/com/acme/Repo.java"/>
+<file line="4" endline="7" path="/ci/work/java/src/main/java/com/acme/Other.java"/>
+<codefragment><![CDATA[public void heavy() { run(); }]]></codefragment>
+</duplication>
+</pmd-cpd>

@@ -17,6 +17,7 @@ const sample = () => ({
   refs: [{ from: null, to: "ts:a.ts#f", name: "f", kind: "call", file: "b.ts", line: 3, resolution: "resolved", source: "parser" }],
   hidden: [],
   modules: [],
+  findings: [],
   verdicts: [],
 });
 

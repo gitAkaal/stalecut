@@ -26,7 +26,7 @@ The map never deletes anything. It gives each symbol one verdict, and `core.md` 
 ## `map.json`
 
 ```
-{ schema, tool, root, builtAt, sources, files, symbols, refs, hidden, modules, verdicts }
+{ schema, tool, root, builtAt, sources, files, symbols, refs, hidden, modules, findings, verdicts }
 ```
 
 All paths are relative to `root`, with `/` separators.
@@ -39,6 +39,7 @@ All paths are relative to `root`, with `/` separators.
 | `refs` | `from` (the symbol id that contains the ref, or `null` at file level), `to`, `name`, `kind`, `file`, `line`, `resolution`, `source` |
 | `hidden` | `to`, `name`, `via`, `file`, `line`, `match` |
 | `modules` | `id`, `path`, `build`, `deps`, `source` |
+| `findings` | `tool`, `rule`, `kind` (`complexity`, `duplicate`, `security`, `unused-local`), `symbol` (the innermost symbol at the line, or `null`), `file`, `line`, `detail` |
 | `verdicts` | `symbol`, `level`, `reasons`, `tools`, `covered` |
 
 - `status`: `parsed`, `errors` (the grammar found syntax errors; its symbols and refs are kept but its symbols are never certain), or `skipped:<why>` (`size`, `minified`, `timeout`).
@@ -63,7 +64,7 @@ The launcher (`stalecut-map.mjs`) checks the SHA-256 of the program (`stalecut-m
 
 | Command | Does |
 |---|---|
-| `build [--graphify FILE]` | parses every supported file, applies the hidden-reference rule packs, (TypeScript, TSX, JavaScript, Python, Go, Kotlin, Java) and writes `.stalecut/map.json` |
+| `build [--graphify FILE] [--reports DIR]` | parses every supported file, applies the hidden-reference rule packs, (TypeScript, TSX, JavaScript, Python, Go, Kotlin, Java) and writes `.stalecut/map.json` |
 | `refs <symbol-id\|file:line>` | one card for a symbol (the innermost one at `file:line`) |
 | `unused [--files a,b] [--module id]` | every symbol that is not used, with verdict and reasons, sorted certain, likely, ask |
 | `modules [--mermaid]` | the module graph with its cycles and leaf modules; `--mermaid` prints a `flowchart LR` (an arrow means "depends on", cycle edges red, leaf modules green) |
@@ -106,6 +107,26 @@ Not covered yet: Go struct fields are not symbols, so struct tags need no rule; 
 - Edges with the relations calls, imports, imports_from, inherits, extends, implements, uses, references or instantiates become refs with `source: "graphify"`. EXTRACTED is `resolved`, INFERRED is `inferred`, AMBIGUOUS or anything else is `ambiguous`. The last two keep a symbol out of "certain" and make it "ask". A resolved edge our own parser found too is not added twice.
 - Edges from a file modified after the graph file was written are skipped, because their lines no longer fit; the map's own parse covers that file. The rule packs for hidden references always run.
 - The file is capped at 64 MB and is only read as JSON data.
+
+## Tool reports
+
+`build --reports DIR` reads what the project's own build already wrote under `DIR` (inside the root, three levels deep, 200 files at most, 64 MB per file). The map never runs a tool. Each file is recognised by its content; an unknown or unreadable file is noted on stderr and skipped. `sources.reports` lists `{tool, file}` for every recognised report.
+
+| Tool | Input | Used for |
+|---|---|---|
+| knip (6.x) | `--reporter json` | unused exports, types and members; an unused file marks every symbol in it |
+| deadcode (Go) | `-json` | unreachable functions |
+| vulture | text, one `path:line: unused function 'x' (60% confidence)` per line | unused functions, methods, classes, variables; unused imports are left out |
+| PMD 7 | XML or SARIF | `UnusedPrivateMethod`, `UnusedPrivateField` (unused); `UnusedLocalVariable`, `CognitiveComplexity`, `CyclomaticComplexity` (findings) |
+| CPD | XML | duplicates, as findings on the symbol that holds the lines |
+| SpotBugs 4.10 | XML | `UPM_UNCALLED_PRIVATE_METHOD`, `URF_UNREAD_FIELD`, `UUF_UNUSED_FIELD` (unused); every bug of category SECURITY (finding) |
+| Error Prone 2.x | the compiler log | `UnusedMethod`, `UnusedVariable`, `UnusedClass` |
+| jdeps | `-dotoutput` `.dot` | module edges: a jar names the module with that folder or artifact name, a package names the module of its files; new edges get `source: "jdeps"` |
+| JaCoCo 0.8 | XML | `covered` on each verdict: true when a line in the symbol ran, false when its lines did not, `null` when it has no executable line |
+
+- An unused report is matched by file, line and **name**: the symbol must have the reported name, hold the line, and be of a kind the rule is about (a method rule never marks a field). A local variable therefore never marks the method around it. Report paths may be absolute or relative to another folder; a path matches a map file when one ends with the other and exactly one file fits.
+- A tool hit adds the tool to the verdict's `tools`. It never changes the level: it corroborates a certain and the sweep lists such items without a card. A security finding on a symbol makes it ask.
+- Report text (messages) is untrusted data, shortened to 200 characters.
 
 ## Modules
 

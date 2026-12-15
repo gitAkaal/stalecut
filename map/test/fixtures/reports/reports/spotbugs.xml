@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<BugCollection version="4.10.5" sequence="0">
+<BugInstance type="UPM_UNCALLED_PRIVATE_METHOD" priority="2" rank="18" abbrev="UPM" category="PERFORMANCE">
+<Class classname="com.acme.Repo"><SourceLine classname="com.acme.Repo" start="3" end="18" sourcefile="Repo.java" sourcepath="com/acme/Repo.java"/></Class>
+<Method classname="com.acme.Repo" name="cleanup" signature="()V" isStatic="false"><SourceLine classname="com.acme.Repo" start="10" end="12" sourcefile="Repo.java" sourcepath="com/acme/Repo.java"/></Method>
+<SourceLine classname="com.acme.Repo" primary="true" start="10" end="12" sourcefile="Repo.java" sourcepath="com/acme/Repo.java"/>
+</BugInstance>
+<BugInstance type="URF_UNREAD_FIELD" priority="2" rank="18" abbrev="UrF" category="PERFORMANCE">
+<Class classname="com.acme.Repo"><SourceLine classname="com.acme.Repo" start="3" end="18" sourcefile="Repo.java" sourcepath="com/acme/Repo.java"/></Class>
+<Field classname="com.acme.Repo" name="legacy" signature="I" isStatic="false"><SourceLine classname="com.acme.Repo" start="4" end="4" sourcefile="Repo.java" sourcepath="com/acme/Repo.java"/></Field>
+<SourceLine classname="com.acme.Repo" primary="true" start="4" end="4" sourcefile="Repo.java" sourcepath="com/acme/Repo.java"/>
+</BugInstance>
+<BugInstance type="PATH_TRAVERSAL_IN" priority="1" rank="9" abbrev="SECPTI" category="SECURITY">
+<Class classname="com.acme.Other"><SourceLine classname="com.acme.Other" start="3" end="7" sourcefile="Other.java" sourcepath="com/acme/Other.java"/></Class>
+<Method classname="com.acme.Other" name="twin" signature="()I" isStatic="false"><SourceLine classname="com.acme.Other" start="4" end="6" sourcefile="Other.java" sourcepath="com/acme/Other.java"/></Method>
+<SourceLine classname="com.acme.Other" primary="true" start="5" end="5" sourcefile="Other.java" sourcepath="com/acme/Other.java"/>
+</BugInstance>
+</BugCollection>

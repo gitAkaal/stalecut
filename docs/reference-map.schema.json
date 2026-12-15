@@ -4,7 +4,7 @@
   "title": "Stalecut reference map",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema", "tool", "root", "builtAt", "sources", "files", "symbols", "refs", "hidden", "modules", "verdicts"],
+  "required": ["schema", "tool", "root", "builtAt", "sources", "files", "symbols", "refs", "hidden", "modules", "findings", "verdicts"],
   "properties": {
     "schema": { "const": 1 },
     "tool": { "type": "string", "pattern": "^stalecut-map@" },
@@ -33,6 +33,7 @@
     "refs": { "type": "array", "items": { "$ref": "#/definitions/ref" } },
     "hidden": { "type": "array", "items": { "$ref": "#/definitions/hidden" } },
     "modules": { "type": "array", "items": { "$ref": "#/definitions/module" } },
+    "findings": { "type": "array", "items": { "$ref": "#/definitions/finding" } },
     "verdicts": { "type": "array", "items": { "$ref": "#/definitions/verdict" } }
   },
   "definitions": {
@@ -103,6 +104,20 @@
         "build": { "enum": ["gradle", "maven", "npm", "go", "python"] },
         "deps": { "type": "array", "items": { "type": "string" } },
         "source": { "enum": ["build-file", "jdeps", "imports"] }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool", "rule", "kind", "symbol", "file", "line", "detail"],
+      "properties": {
+        "tool": { "type": "string" },
+        "rule": { "type": "string" },
+        "kind": { "enum": ["complexity", "duplicate", "security", "unused-local"] },
+        "symbol": { "type": ["string", "null"] },
+        "file": { "type": "string" },
+        "line": { "type": "integer", "minimum": 1 },
+        "detail": { "type": "string" }
       }
     },
     "verdict": {

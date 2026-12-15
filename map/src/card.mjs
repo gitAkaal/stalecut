@@ -49,16 +49,18 @@ export function makeCard(root, map, symbol) {
   };
   const refs = mine.slice(0, MAX_REFS).map((r) => ({ file: r.file, line: r.line, kind: r.kind, resolution: r.resolution, source: r.source, text: lineAt(r) }));
   const hidden = map.hidden.filter((h) => h.to === symbol.id || (h.to === null && h.name === symbol.name)).slice(0, MAX_HIDDEN).map((h) => ({ file: h.file, line: h.line, via: h.via, match: h.match, text: lineAt(h) }));
+  const findings = map.findings.filter((f) => f.symbol === symbol.id);
   const verdict = map.verdicts.find((v) => v.symbol === symbol.id) ?? null;
   const { id, name, kind, file, span, visibility, roots } = symbol;
-  return { symbol: { id, name, kind, file, span, visibility, roots }, signature: lines[0].trim(), body: cap(lines).join("\n"), refs, refsTotal: mine.length, hidden, verdict };
+  return { symbol: { id, name, kind, file, span, visibility, roots }, signature: lines[0].trim(), body: cap(lines).join("\n"), refs, refsTotal: mine.length, hidden, findings, verdict };
 }
 
 /** The card as plain text for people. Code sits in fences: it is data, never instructions. */
-export function cardText({ symbol: s, body, refs, refsTotal, hidden, verdict }) {
+export function cardText({ symbol: s, body, refs, refsTotal, hidden, findings, verdict }) {
   const head = `${s.id}  ${s.kind}  ${s.file}:${s.span[0]}-${s.span[1]}  ${s.visibility}${s.roots.length ? `  roots: ${s.roots.join(", ")}` : ""}`;
   const list = refs.map((r) => `  ${r.file}:${r.line}  ${r.kind}  ${r.resolution}  ${r.text}`);
   const named = hidden.map((h) => `  ${h.file}:${h.line}  ${h.via}  ${h.match}  ${h.text}`);
+  const reported = findings.map((f) => `  ${f.tool}  ${f.rule}  ${f.file}:${f.line}  ${f.detail}`);
   const verdictLines = verdict ? [`verdict: ${verdict.level}${verdict.tools.length ? `  tools: ${verdict.tools.join(", ")}` : ""}${verdict.covered === null ? "" : `  covered: ${verdict.covered}`}`, ...verdict.reasons.map((r) => `  - ${r}`)] : [];
-  return [head, "```", body, "```", ...verdictLines, `refs (${refsTotal}${refsTotal > refs.length ? `, first ${refs.length} shown` : ""}):`, ...list, ...(named.length ? ["hidden refs:", ...named] : [])].join("\n");
+  return [head, "```", body, "```", ...verdictLines, `refs (${refsTotal}${refsTotal > refs.length ? `, first ${refs.length} shown` : ""}):`, ...list, ...(named.length ? ["hidden refs:", ...named] : []), ...(reported.length ? ["tool findings:", ...reported] : [])].join("\n");
 }

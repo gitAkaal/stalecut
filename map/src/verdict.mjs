@@ -19,7 +19,7 @@ const listed = (items) => items.slice(0, SHOWN).join(", ") + (items.length > SHO
 const push = (map, key, value) => (map.get(key) ?? map.set(key, []).get(key)).push(value);
 
 function makeContext(map) {
-  const ctx = { status: new Map(map.files.map((f) => [f.path, f])), byName: new Map(), byId: new Map(map.symbols.map((s) => [s.id, s])), refsFrom: new Map(), refsTo: new Map(), nameRefs: new Map(), hiddenTo: new Map(), hiddenName: new Map(), usedIn: new Set() };
+  const ctx = { status: new Map(map.files.map((f) => [f.path, f])), byName: new Map(), byId: new Map(map.symbols.map((s) => [s.id, s])), refsFrom: new Map(), refsTo: new Map(), nameRefs: new Map(), hiddenTo: new Map(), hiddenName: new Map(), security: new Map(), usedIn: new Set() };
   for (const s of map.symbols) push(ctx.byName, s.name, s);
   for (const r of map.refs) {
     if (r.from) push(ctx.refsFrom, r.from, r);
@@ -27,6 +27,7 @@ function makeContext(map) {
     if (r.kind !== "import") ctx.usedIn.add(`${r.file}\0${r.name}`);
   }
   for (const h of map.hidden) push(h.to ? ctx.hiddenTo : ctx.hiddenName, h.to ?? h.name, h);
+  for (const f of map.findings.filter((x) => x.kind === "security" && x.symbol)) push(ctx.security, f.symbol, f);
   ctx.skipped = map.files.filter((f) => f.status.startsWith("skipped")).map((f) => ({ family: FAMILY[f.lang], module: f.module }));
   return ctx;
 }
@@ -42,6 +43,7 @@ function intrinsic(s, ctx) {
   if (file.status === "errors") ask.push("file has syntax errors");
   if (ctx.skipped.some((k) => k.family === FAMILY[file.lang] && (k.module === file.module || k.module === null || file.module === null))) ask.push("a skipped file of this language and module may reference it");
   if (SECURITY.test(`${s.name} ${s.file}`)) ask.push("security code");
+  for (const f of ctx.security.get(s.id) ?? []) ask.push(`security finding: ${f.tool} ${f.rule} ${f.file}:${f.line}`);
   for (const h of hiddenOf(s, ctx)) {
     const reason = `${h.via} ${place(h)}`;
     if (h.match === "pattern") ask.push(`computed name matches: ${reason}`);

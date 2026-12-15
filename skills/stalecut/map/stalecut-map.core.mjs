@@ -394,7 +394,7 @@ var require_directives = __commonJS({
         return tag[0] === "!" ? tag : `!<${tag}>`;
       }
       toString(doc) {
-        const lines = this.yaml.explicit ? [`%YAML ${this.yaml.version || "1.2"}`] : [];
+        const lines2 = this.yaml.explicit ? [`%YAML ${this.yaml.version || "1.2"}`] : [];
         const tagEntries = Object.entries(this.tags);
         let tagNames;
         if (doc && tagEntries.length > 0 && identity.isNode(doc.contents)) {
@@ -410,9 +410,9 @@ var require_directives = __commonJS({
           if (handle2 === "!!" && prefix === "tag:yaml.org,2002:")
             continue;
           if (!doc || tagNames.some((tn) => tn.startsWith(prefix)))
-            lines.push(`%TAG ${handle2} ${prefix}`);
+            lines2.push(`%TAG ${handle2} ${prefix}`);
         }
-        return lines.join("\n");
+        return lines2.join("\n");
       }
     };
     Directives.defaultYaml = { explicit: false, version: "1.2" };
@@ -1873,22 +1873,22 @@ var require_stringifyCollection = __commonJS({
       const { indent, options: { commentString } } = ctx;
       const itemCtx = Object.assign({}, ctx, { indent: itemIndent, type: null });
       let chompKeep = false;
-      const lines = [];
+      const lines2 = [];
       for (let i2 = 0; i2 < items.length; ++i2) {
         const item = items[i2];
         let comment2 = null;
         if (identity.isNode(item)) {
           if (!chompKeep && item.spaceBefore)
-            lines.push("");
-          addCommentBefore(ctx, lines, item.commentBefore, chompKeep);
+            lines2.push("");
+          addCommentBefore(ctx, lines2, item.commentBefore, chompKeep);
           if (item.comment)
             comment2 = item.comment;
         } else if (identity.isPair(item)) {
           const ik = identity.isNode(item.key) ? item.key : null;
           if (ik) {
             if (!chompKeep && ik.spaceBefore)
-              lines.push("");
-            addCommentBefore(ctx, lines, ik.commentBefore, chompKeep);
+              lines2.push("");
+            addCommentBefore(ctx, lines2, ik.commentBefore, chompKeep);
           }
         }
         chompKeep = false;
@@ -1897,15 +1897,15 @@ var require_stringifyCollection = __commonJS({
           str2 += stringifyComment.lineComment(str2, itemIndent, commentString(comment2));
         if (chompKeep && comment2)
           chompKeep = false;
-        lines.push(blockItemPrefix + str2);
+        lines2.push(blockItemPrefix + str2);
       }
       let str;
-      if (lines.length === 0) {
+      if (lines2.length === 0) {
         str = flowChars.start + flowChars.end;
       } else {
-        str = lines[0];
-        for (let i2 = 1; i2 < lines.length; ++i2) {
-          const line = lines[i2];
+        str = lines2[0];
+        for (let i2 = 1; i2 < lines2.length; ++i2) {
+          const line = lines2[i2];
           str += line ? `
 ${indent}${line}` : "\n";
         }
@@ -1928,22 +1928,22 @@ ${indent}${line}` : "\n";
       });
       let reqNewline = false;
       let linesAtValue = 0;
-      const lines = [];
+      const lines2 = [];
       for (let i2 = 0; i2 < items.length; ++i2) {
         const item = items[i2];
         let comment = null;
         if (identity.isNode(item)) {
           if (item.spaceBefore)
-            lines.push("");
-          addCommentBefore(ctx, lines, item.commentBefore, false);
+            lines2.push("");
+          addCommentBefore(ctx, lines2, item.commentBefore, false);
           if (item.comment)
             comment = item.comment;
         } else if (identity.isPair(item)) {
           const ik = identity.isNode(item.key) ? item.key : null;
           if (ik) {
             if (ik.spaceBefore)
-              lines.push("");
-            addCommentBefore(ctx, lines, ik.commentBefore, false);
+              lines2.push("");
+            addCommentBefore(ctx, lines2, ik.commentBefore, false);
             if (ik.comment)
               reqNewline = true;
           }
@@ -1960,12 +1960,12 @@ ${indent}${line}` : "\n";
         if (comment)
           reqNewline = true;
         let str = stringify2.stringify(item, itemCtx, () => comment = null);
-        reqNewline || (reqNewline = lines.length > linesAtValue || str.includes("\n"));
+        reqNewline || (reqNewline = lines2.length > linesAtValue || str.includes("\n"));
         if (i2 < items.length - 1) {
           str += ",";
         } else if (ctx.options.trailingComma) {
           if (ctx.options.lineWidth > 0) {
-            reqNewline || (reqNewline = lines.reduce((sum, line) => sum + line.length + 2, 2) + (str.length + 2) > ctx.options.lineWidth);
+            reqNewline || (reqNewline = lines2.reduce((sum, line) => sum + line.length + 2, 2) + (str.length + 2) > ctx.options.lineWidth);
           }
           if (reqNewline) {
             str += ",";
@@ -1973,35 +1973,35 @@ ${indent}${line}` : "\n";
         }
         if (comment)
           str += stringifyComment.lineComment(str, itemIndent, commentString(comment));
-        lines.push(str);
-        linesAtValue = lines.length;
+        lines2.push(str);
+        linesAtValue = lines2.length;
       }
       const { start: start2, end } = flowChars;
-      if (lines.length === 0) {
+      if (lines2.length === 0) {
         return start2 + end;
       } else {
         if (!reqNewline) {
-          const len = lines.reduce((sum, line) => sum + line.length + 2, 2);
+          const len = lines2.reduce((sum, line) => sum + line.length + 2, 2);
           reqNewline = ctx.options.lineWidth > 0 && len > ctx.options.lineWidth;
         }
         if (reqNewline) {
           let str = start2;
-          for (const line of lines)
+          for (const line of lines2)
             str += line ? `
 ${indentStep}${indent}${line}` : "\n";
           return `${str}
 ${indent}${end}`;
         } else {
-          return `${start2}${fcPadding}${lines.join(" ")}${fcPadding}${end}`;
+          return `${start2}${fcPadding}${lines2.join(" ")}${fcPadding}${end}`;
         }
       }
     }
-    function addCommentBefore({ indent, options: { commentString } }, lines, comment, chompKeep) {
+    function addCommentBefore({ indent, options: { commentString } }, lines2, comment, chompKeep) {
       if (comment && chompKeep)
         comment = comment.replace(/^\n+/, "");
       if (comment) {
         const ic = stringifyComment.indentComment(commentString(comment), indent);
-        lines.push(ic.trimStart());
+        lines2.push(ic.trimStart());
       }
     }
     exports2.stringifyCollection = stringifyCollection;
@@ -2639,11 +2639,11 @@ var require_binary = __commonJS({
         if (type !== Scalar.Scalar.QUOTE_DOUBLE) {
           const lineWidth = Math.max(ctx.options.lineWidth - ctx.indent.length, ctx.options.minContentWidth);
           const n = Math.ceil(str.length / lineWidth);
-          const lines = new Array(n);
+          const lines2 = new Array(n);
           for (let i2 = 0, o = 0; i2 < n; ++i2, o += lineWidth) {
-            lines[i2] = str.substr(o, lineWidth);
+            lines2[i2] = str.substr(o, lineWidth);
           }
-          str = lines.join(type === Scalar.Scalar.BLOCK_LITERAL ? "\n" : " ");
+          str = lines2.join(type === Scalar.Scalar.BLOCK_LITERAL ? "\n" : " ");
         }
         return stringifyString.stringifyString({ comment, type, value: str }, ctx, onComment, onChompKeep);
       }
@@ -3323,35 +3323,35 @@ var require_stringifyDocument = __commonJS({
     var stringify2 = require_stringify();
     var stringifyComment = require_stringifyComment();
     function stringifyDocument(doc, options) {
-      const lines = [];
+      const lines2 = [];
       let hasDirectives = options.directives === true;
       if (options.directives !== false && doc.directives) {
         const dir = doc.directives.toString(doc);
         if (dir) {
-          lines.push(dir);
+          lines2.push(dir);
           hasDirectives = true;
         } else if (doc.directives.docStart)
           hasDirectives = true;
       }
       if (hasDirectives)
-        lines.push("---");
+        lines2.push("---");
       const ctx = stringify2.createStringifyContext(doc, options);
       const { commentString } = ctx.options;
       if (doc.commentBefore) {
-        if (lines.length !== 1)
-          lines.unshift("");
+        if (lines2.length !== 1)
+          lines2.unshift("");
         const cs = commentString(doc.commentBefore);
-        lines.unshift(stringifyComment.indentComment(cs, ""));
+        lines2.unshift(stringifyComment.indentComment(cs, ""));
       }
       let chompKeep = false;
       let contentComment = null;
       if (doc.contents) {
         if (identity.isNode(doc.contents)) {
           if (doc.contents.spaceBefore && hasDirectives)
-            lines.push("");
+            lines2.push("");
           if (doc.contents.commentBefore) {
             const cs = commentString(doc.contents.commentBefore);
-            lines.push(stringifyComment.indentComment(cs, ""));
+            lines2.push(stringifyComment.indentComment(cs, ""));
           }
           ctx.forceBlockIndent = !!doc.comment;
           contentComment = doc.contents.comment;
@@ -3360,36 +3360,36 @@ var require_stringifyDocument = __commonJS({
         let body2 = stringify2.stringify(doc.contents, ctx, () => contentComment = null, onChompKeep);
         if (contentComment)
           body2 += stringifyComment.lineComment(body2, "", commentString(contentComment));
-        if ((body2[0] === "|" || body2[0] === ">") && lines[lines.length - 1] === "---") {
-          lines[lines.length - 1] = `--- ${body2}`;
+        if ((body2[0] === "|" || body2[0] === ">") && lines2[lines2.length - 1] === "---") {
+          lines2[lines2.length - 1] = `--- ${body2}`;
         } else
-          lines.push(body2);
+          lines2.push(body2);
       } else {
-        lines.push(stringify2.stringify(doc.contents, ctx));
+        lines2.push(stringify2.stringify(doc.contents, ctx));
       }
       if (doc.directives?.docEnd) {
         if (doc.comment) {
           const cs = commentString(doc.comment);
           if (cs.includes("\n")) {
-            lines.push("...");
-            lines.push(stringifyComment.indentComment(cs, ""));
+            lines2.push("...");
+            lines2.push(stringifyComment.indentComment(cs, ""));
           } else {
-            lines.push(`... ${cs}`);
+            lines2.push(`... ${cs}`);
           }
         } else {
-          lines.push("...");
+          lines2.push("...");
         }
       } else {
         let dc = doc.comment;
         if (dc && chompKeep)
           dc = dc.replace(/^\n+/, "");
         if (dc) {
-          if ((!chompKeep || contentComment) && lines[lines.length - 1] !== "")
-            lines.push("");
-          lines.push(stringifyComment.indentComment(commentString(dc), ""));
+          if ((!chompKeep || contentComment) && lines2[lines2.length - 1] !== "")
+            lines2.push("");
+          lines2.push(stringifyComment.indentComment(commentString(dc), ""));
         }
       }
-      return lines.join("\n") + "\n";
+      return lines2.join("\n") + "\n";
     }
     exports2.stringifyDocument = stringifyDocument;
   }
@@ -4451,17 +4451,17 @@ var require_resolve_block_scalar = __commonJS({
       if (!header)
         return { value: "", type: null, comment: "", range: [start2, start2, start2] };
       const type = header.mode === ">" ? Scalar.Scalar.BLOCK_FOLDED : Scalar.Scalar.BLOCK_LITERAL;
-      const lines = scalar.source ? splitLines(scalar.source) : [];
-      let chompStart = lines.length;
-      for (let i2 = lines.length - 1; i2 >= 0; --i2) {
-        const content = lines[i2][1];
+      const lines2 = scalar.source ? splitLines(scalar.source) : [];
+      let chompStart = lines2.length;
+      for (let i2 = lines2.length - 1; i2 >= 0; --i2) {
+        const content = lines2[i2][1];
         if (content === "" || content === "\r")
           chompStart = i2;
         else
           break;
       }
       if (chompStart === 0) {
-        const value2 = header.chomp === "+" && lines.length > 0 ? "\n".repeat(Math.max(1, lines.length - 1)) : "";
+        const value2 = header.chomp === "+" && lines2.length > 0 ? "\n".repeat(Math.max(1, lines2.length - 1)) : "";
         let end2 = start2 + header.length;
         if (scalar.source)
           end2 += scalar.source.length;
@@ -4471,7 +4471,7 @@ var require_resolve_block_scalar = __commonJS({
       let offset = scalar.offset + header.length;
       let contentStart = 0;
       for (let i2 = 0; i2 < chompStart; ++i2) {
-        const [indent, content] = lines[i2];
+        const [indent, content] = lines2[i2];
         if (content === "" || content === "\r") {
           if (header.indent === 0 && indent.length > trimIndent)
             trimIndent = indent.length;
@@ -4491,17 +4491,17 @@ var require_resolve_block_scalar = __commonJS({
         }
         offset += indent.length + content.length + 1;
       }
-      for (let i2 = lines.length - 1; i2 >= chompStart; --i2) {
-        if (lines[i2][0].length > trimIndent)
+      for (let i2 = lines2.length - 1; i2 >= chompStart; --i2) {
+        if (lines2[i2][0].length > trimIndent)
           chompStart = i2 + 1;
       }
       let value = "";
       let sep2 = "";
       let prevMoreIndented = false;
       for (let i2 = 0; i2 < contentStart; ++i2)
-        value += lines[i2][0].slice(trimIndent) + "\n";
+        value += lines2[i2][0].slice(trimIndent) + "\n";
       for (let i2 = contentStart; i2 < chompStart; ++i2) {
-        let [indent, content] = lines[i2];
+        let [indent, content] = lines2[i2];
         offset += indent.length + content.length + 1;
         const crlf = content[content.length - 1] === "\r";
         if (crlf)
@@ -4538,8 +4538,8 @@ var require_resolve_block_scalar = __commonJS({
         case "-":
           break;
         case "+":
-          for (let i2 = chompStart; i2 < lines.length; ++i2)
-            value += "\n" + lines[i2][0].slice(trimIndent);
+          for (let i2 = chompStart; i2 < lines2.length; ++i2)
+            value += "\n" + lines2[i2][0].slice(trimIndent);
           if (value[value.length - 1] !== "\n")
             value += "\n";
           break;
@@ -4614,10 +4614,10 @@ var require_resolve_block_scalar = __commonJS({
       const first = split2[0];
       const m = first.match(/^( *)/);
       const line0 = m?.[1] ? [m[1], first.slice(m[1].length)] : ["", first];
-      const lines = [line0];
+      const lines2 = [line0];
       for (let i2 = 1; i2 < split2.length; i2 += 2)
-        lines.push([split2[i2], split2[i2 + 1]]);
-      return lines;
+        lines2.push([split2[i2], split2[i2 + 1]]);
+      return lines2;
     }
     exports2.resolveBlockScalar = resolveBlockScalar;
   }
@@ -6349,15 +6349,15 @@ var require_parser = __commonJS({
     var node_process = __require("process");
     var cst = require_cst();
     var lexer = require_lexer();
-    function includesToken(list, type) {
-      for (let i2 = 0; i2 < list.length; ++i2)
-        if (list[i2].type === type)
+    function includesToken(list2, type) {
+      for (let i2 = 0; i2 < list2.length; ++i2)
+        if (list2[i2].type === type)
           return true;
       return false;
     }
-    function findNonEmptyIndex(list) {
-      for (let i2 = 0; i2 < list.length; ++i2) {
-        switch (list[i2].type) {
+    function findNonEmptyIndex(list2) {
+      for (let i2 = 0; i2 < list2.length; ++i2) {
+        switch (list2[i2].type) {
           case "space":
           case "comment":
           case "newline":
@@ -7367,91 +7367,8 @@ var require_dist = __commonJS({
 
 // src/cli.mjs
 import { writeFileSync } from "node:fs";
-import { join as join3, resolve as resolve4 } from "node:path";
+import { join as join4, resolve as resolve4 } from "node:path";
 import { parseArgs } from "node:util";
-
-// src/graphify.mjs
-import { existsSync, statSync as statSync2 } from "node:fs";
-import { resolve as resolve2 } from "node:path";
-
-// src/inputs.mjs
-import { readFileSync, statSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
-var MAX_INPUT_BYTES = 64 * 1024 * 1024;
-function insideRoot(root, path) {
-  const full = resolve(root, path);
-  const rel = relative(resolve(root), full);
-  if (rel.startsWith("..") || isAbsolute(rel)) throw new Error(`${path} is outside the project root`);
-  return rel.split("\\").join("/") || ".";
-}
-function readInput(root, path) {
-  const rel = insideRoot(root, path);
-  const size = statSync(resolve(root, rel)).size;
-  if (size > MAX_INPUT_BYTES) throw new Error(`${rel} is ${size} bytes; the limit is ${MAX_INPUT_BYTES}`);
-  return { path: rel, text: readFileSync(resolve(root, rel), "utf8") };
-}
-
-// src/graphify.mjs
-var DEFAULT_GRAPH = "graphify-out/graph.json";
-var SUPPORTED_MAJOR = "1";
-var KINDS = { calls: "call", imports: "import", imports_from: "import", inherits: "inherit", extends: "inherit", implements: "inherit", uses: "use", references: "use", instantiates: "call" };
-var RESOLUTION = { EXTRACTED: "resolved", INFERRED: "inferred" };
-var LINE = /\d+/;
-var lineOf = (value) => value === void 0 ? void 0 : Math.max(1, Number(LINE.exec(String(value))?.[0] ?? 1));
-var bareName = (label) => String(label ?? "").replace(/\(\)$/, "").split(/[.:]+/).filter(Boolean).at(-1);
-var plain = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
-function symbolFinder(root, symbols, graphTime) {
-  const byFile = /* @__PURE__ */ new Map();
-  for (const s of symbols) byFile.set(s.file, [...byFile.get(s.file) ?? [], s]);
-  const fresh = /* @__PURE__ */ new Map();
-  const isFresh = (file) => {
-    if (!fresh.has(file)) fresh.set(file, statSync2(resolve2(root, file)).mtimeMs <= graphTime);
-    return fresh.get(file);
-  };
-  const fileOf = (path) => {
-    try {
-      const rel = insideRoot(root, String(path));
-      return byFile.has(rel) ? rel : void 0;
-    } catch {
-      return void 0;
-    }
-  };
-  return (node) => {
-    const file = fileOf(node.source_file);
-    if (!file || !isFresh(file)) return { file: void 0 };
-    const line = lineOf(node.source_location);
-    const name2 = bareName(node.label);
-    const near = byFile.get(file).filter((s) => !name2 || s.name === name2).sort((a, b) => Math.abs(a.span[0] - (line ?? a.span[0])) - Math.abs(b.span[0] - (line ?? b.span[0])));
-    return { file, line, symbol: near[0] };
-  };
-}
-function edgeRef(edge, nodes) {
-  const kind = KINDS[String(edge.relation).toLowerCase()];
-  const from = nodes.get(edge.source);
-  const to = nodes.get(edge.target);
-  if (!kind || !from?.file || !to?.symbol || from.symbol === to.symbol) return null;
-  return { from: from.symbol?.id ?? null, to: to.symbol.id, name: to.symbol.name, kind, file: from.file, line: lineOf(edge.source_location) ?? from.line ?? 1, resolution: RESOLUTION[edge.confidence] ?? "ambiguous", source: "graphify" };
-}
-function readGraphify(root, path, symbols, parserRefs) {
-  const { path: rel, text: text2 } = readInput(root, path);
-  const data = plain(JSON.parse(text2));
-  const meta = plain(data.graph);
-  const version = meta.schema_version ?? data.schema_version;
-  if (String(version).split(".")[0] !== SUPPORTED_MAJOR) {
-    console.error(`stalecut-map: ${rel} has schema_version ${JSON.stringify(version)}; this tool reads ${SUPPORTED_MAJOR}.x. Ignoring the graph.`);
-    return null;
-  }
-  const find = symbolFinder(root, symbols, statSync2(resolve2(root, rel)).mtimeMs);
-  const nodes = new Map((Array.isArray(data.nodes) ? data.nodes : []).map((n) => [plain(n).id, find(plain(n))]));
-  const known = new Set(parserRefs.filter((r) => r.resolution === "resolved").map((r) => `${r.from}\0${r.to}`));
-  const edges = data.links ?? data.edges;
-  const refs2 = (Array.isArray(edges) ? edges : []).map((e) => edgeRef(plain(e), nodes)).filter(Boolean).filter((r) => r.resolution !== "resolved" || !known.has(`${r.from}\0${r.to}`));
-  return { info: { version: String(meta.graphify_version ?? meta.version ?? "unknown"), schema_version: version }, refs: refs2 };
-}
-function graphPath(root, named) {
-  if (named) return named;
-  return existsSync(resolve2(root, DEFAULT_GRAPH)) ? DEFAULT_GRAPH : null;
-}
 
 // src/build-files.mjs
 import { posix } from "node:path";
@@ -7838,11 +7755,11 @@ function validateTagName(tagname) {
   return isName(tagname);
 }
 function getLineNumberForPosition(xmlData, index) {
-  const lines = xmlData.substring(0, index).split(/\r?\n/);
+  const lines2 = xmlData.substring(0, index).split(/\r?\n/);
   return {
-    line: lines.length,
+    line: lines2.length,
     // column number is last line's length + 1, because column numbering starts at 1:
-    col: lines[lines.length - 1].length + 1
+    col: lines2[lines2.length - 1].length + 1
   };
 }
 function getPositionFromMatch(match) {
@@ -10779,8 +10696,8 @@ function assertContext(context) {
       throw new TypeError("is-unsafe: context must not be an empty array");
     }
     if (Array.isArray(context[0])) {
-      for (const list of context) {
-        if (!Array.isArray(list) || list.length === 0) {
+      for (const list2 of context) {
+        if (!Array.isArray(list2) || list2.length === 0) {
           throw new TypeError(
             "is-unsafe: each context in the array must be a non-empty pattern array (PatternList)"
           );
@@ -10798,15 +10715,15 @@ function normalise(context) {
   if (Array.isArray(context[0])) return { lists: context, regex: null };
   return { lists: [context], regex: null };
 }
-function decodedCopy(value, list) {
-  if (!list.decodeEntities) return null;
+function decodedCopy(value, list2) {
+  if (!list2.decodeEntities) return null;
   const decoded = decodeEntities(value);
   return decoded === value ? null : decoded;
 }
-function matchList(value, list) {
-  const label = list.label ?? "CUSTOM";
-  const decoded = decodedCopy(value, list);
-  for (const rule of list) {
+function matchList(value, list2) {
+  const label = list2.label ?? "CUSTOM";
+  const decoded = decodedCopy(value, list2);
+  for (const rule of list2) {
     if (rule.pattern.test(value) || decoded !== null && rule.pattern.test(decoded)) {
       return { context: label, id: rule.id, description: rule.description, pattern: rule.pattern };
     }
@@ -10818,8 +10735,8 @@ function isUnsafe(value, context) {
   assertContext(context);
   const { lists, regex } = normalise(context);
   if (regex) return regex.test(value);
-  for (const list of lists) {
-    if (matchList(value, list) !== null) return true;
+  for (const list2 of lists) {
+    if (matchList(value, list2) !== null) return true;
   }
   return false;
 }
@@ -11641,15 +11558,15 @@ var XMLParser = class {
 
 // node_modules/smol-toml/dist/error.js
 function getLineColFromPtr(string, ptr) {
-  let lines = string.slice(0, ptr).split(/\r?\n/);
-  return [lines.length, lines.pop().length + 1];
+  let lines2 = string.slice(0, ptr).split(/\r?\n/);
+  return [lines2.length, lines2.pop().length + 1];
 }
 function makeCodeBlock(string, line, column) {
-  let lines = string.split(/\r?\n/);
+  let lines2 = string.split(/\r?\n/);
   let codeblock = "";
   let numberLen = (Math.log10(line + 1) | 0) + 1;
   for (let i2 = line - 1; i2 <= line + 1; i2++) {
-    let l = lines[i2 - 1];
+    let l = lines2[i2 - 1];
     if (!l)
       continue;
     codeblock += i2.toString().padEnd(numberLen, " ");
@@ -12490,10 +12407,10 @@ function tree(rule, text2, path) {
     if (typeof value === "string") {
       if (take) values.push(value);
     } else if (value && typeof value === "object") {
-      const list = Array.isArray(value);
+      const list2 = Array.isArray(value);
       for (const [key, child] of Object.entries(value)) {
-        const next = list ? here : [...here, key];
-        const hit = !list && pathMatches(rule.paths, next);
+        const next = list2 ? here : [...here, key];
+        const hit = !list2 && pathMatches(rule.paths, next);
         if (hit && rule.keys) values.push(key);
         stack.push({ value: child, path: next, take: take || hit && !rule.keys });
       }
@@ -12537,8 +12454,8 @@ function keepRules(rule, text2) {
 }
 function linePattern(rule, text2) {
   const found = [];
-  const lines = text2.split("\n");
-  lines.forEach((content, i2) => {
+  const lines2 = text2.split("\n");
+  lines2.forEach((content, i2) => {
     if (content.length > MAX_LINE) return;
     for (const match of content.matchAll(rule.regex)) found.push({ value: match[1], kind: rule.target, line: i2 + 1, accessors: rule.accessors });
   });
@@ -12580,20 +12497,20 @@ var GRADLE_PROJECT = /project\(\s*(?:path\s*=\s*)?["']:([\w:.-]+)["']/g;
 var GO_REQUIRE = /^\s*(?:require\s+)?([^\s()]+)\s+v[\w.+-]+/gm;
 var GO_REPLACE = /^\s*(?:replace\s+)?[^\s()]+(?:\s+v[\w.+-]+)?\s*=>\s*(\.{1,2}\/?[^\s]*)/gm;
 var NPM_DEPS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
-var plain2 = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
+var plain = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
 var text = (value) => typeof value === "string" ? value : void 0;
 var pythonName = (value) => value.toLowerCase().replace(/[-_.]+/g, "-");
 function npm(source) {
-  const pkg = plain2(JSON.parse(source));
-  return { name: text(pkg.name), deps: NPM_DEPS.flatMap((key) => Object.keys(plain2(pkg[key]))).map((name2) => ({ name: name2 })) };
+  const pkg = plain(JSON.parse(source));
+  return { name: text(pkg.name), deps: NPM_DEPS.flatMap((key) => Object.keys(plain(pkg[key]))).map((name2) => ({ name: name2 })) };
 }
 function gradle(source) {
   return { name: void 0, deps: [...source.matchAll(GRADLE_PROJECT)].map((m) => ({ path: m[1].replaceAll(":", "/") })) };
 }
 function maven(source) {
-  const project = plain2(pom.parse(source).project);
-  const deps = plain2(project.dependencies).dependency ?? [];
-  return { name: text(project.artifactId), deps: deps.map((d) => text(plain2(d).artifactId)).filter(Boolean).map((name2) => ({ name: name2 })) };
+  const project = plain(pom.parse(source).project);
+  const deps = plain(project.dependencies).dependency ?? [];
+  return { name: text(project.artifactId), deps: deps.map((d) => text(plain(d).artifactId)).filter(Boolean).map((name2) => ({ name: name2 })) };
 }
 function go(source, dir) {
   const name2 = /^module\s+(\S+)/m.exec(source)?.[1];
@@ -12602,11 +12519,11 @@ function go(source, dir) {
   return { name: name2, deps: [...required, ...replaced] };
 }
 function python(source) {
-  const doc = plain2(parse(source));
-  const poetry = plain2(plain2(doc.tool).poetry);
-  const listed2 = [...Array.isArray(plain2(doc.project).dependencies) ? doc.project.dependencies : []].map((d) => /^[A-Za-z0-9_.-]+/.exec(String(d))?.[0]).filter(Boolean);
-  const names = [...listed2, ...Object.keys(plain2(poetry.dependencies))];
-  return { name: text(plain2(doc.project).name) ?? text(poetry.name), deps: names.map((name2) => ({ name: name2 })) };
+  const doc = plain(parse(source));
+  const poetry = plain(plain(doc.tool).poetry);
+  const listed2 = [...Array.isArray(plain(doc.project).dependencies) ? doc.project.dependencies : []].map((d) => /^[A-Za-z0-9_.-]+/.exec(String(d))?.[0]).filter(Boolean);
+  const names = [...listed2, ...Object.keys(plain(poetry.dependencies))];
+  return { name: text(plain(doc.project).name) ?? text(poetry.name), deps: names.map((name2) => ({ name: name2 })) };
 }
 var BUILD_FILES = {
   "package.json": { build: "npm", read: npm, key: (n) => n },
@@ -12705,6 +12622,89 @@ function extract(tree2, adapter, ctx) {
   return out2;
 }
 
+// src/graphify.mjs
+import { existsSync, statSync as statSync2 } from "node:fs";
+import { resolve as resolve2 } from "node:path";
+
+// src/inputs.mjs
+import { readFileSync, statSync } from "node:fs";
+import { isAbsolute, relative, resolve } from "node:path";
+var MAX_INPUT_BYTES = 64 * 1024 * 1024;
+function insideRoot(root, path) {
+  const full = resolve(root, path);
+  const rel = relative(resolve(root), full);
+  if (rel.startsWith("..") || isAbsolute(rel)) throw new Error(`${path} is outside the project root`);
+  return rel.split("\\").join("/") || ".";
+}
+function readInput(root, path) {
+  const rel = insideRoot(root, path);
+  const size2 = statSync(resolve(root, rel)).size;
+  if (size2 > MAX_INPUT_BYTES) throw new Error(`${rel} is ${size2} bytes; the limit is ${MAX_INPUT_BYTES}`);
+  return { path: rel, text: readFileSync(resolve(root, rel), "utf8") };
+}
+
+// src/graphify.mjs
+var DEFAULT_GRAPH = "graphify-out/graph.json";
+var SUPPORTED_MAJOR = "1";
+var KINDS = { calls: "call", imports: "import", imports_from: "import", inherits: "inherit", extends: "inherit", implements: "inherit", uses: "use", references: "use", instantiates: "call" };
+var RESOLUTION = { EXTRACTED: "resolved", INFERRED: "inferred" };
+var LINE = /\d+/;
+var lineOf = (value) => value === void 0 ? void 0 : Math.max(1, Number(LINE.exec(String(value))?.[0] ?? 1));
+var bareName = (label) => String(label ?? "").replace(/\(\)$/, "").split(/[.:]+/).filter(Boolean).at(-1);
+var plain2 = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
+function symbolFinder(root, symbols, graphTime) {
+  const byFile = /* @__PURE__ */ new Map();
+  for (const s of symbols) byFile.set(s.file, [...byFile.get(s.file) ?? [], s]);
+  const fresh = /* @__PURE__ */ new Map();
+  const isFresh = (file) => {
+    if (!fresh.has(file)) fresh.set(file, statSync2(resolve2(root, file)).mtimeMs <= graphTime);
+    return fresh.get(file);
+  };
+  const fileOf = (path) => {
+    try {
+      const rel = insideRoot(root, String(path));
+      return byFile.has(rel) ? rel : void 0;
+    } catch {
+      return void 0;
+    }
+  };
+  return (node) => {
+    const file = fileOf(node.source_file);
+    if (!file || !isFresh(file)) return { file: void 0 };
+    const line = lineOf(node.source_location);
+    const name2 = bareName(node.label);
+    const near = byFile.get(file).filter((s) => !name2 || s.name === name2).sort((a, b) => Math.abs(a.span[0] - (line ?? a.span[0])) - Math.abs(b.span[0] - (line ?? b.span[0])));
+    return { file, line, symbol: near[0] };
+  };
+}
+function edgeRef(edge, nodes) {
+  const kind = KINDS[String(edge.relation).toLowerCase()];
+  const from = nodes.get(edge.source);
+  const to = nodes.get(edge.target);
+  if (!kind || !from?.file || !to?.symbol || from.symbol === to.symbol) return null;
+  return { from: from.symbol?.id ?? null, to: to.symbol.id, name: to.symbol.name, kind, file: from.file, line: lineOf(edge.source_location) ?? from.line ?? 1, resolution: RESOLUTION[edge.confidence] ?? "ambiguous", source: "graphify" };
+}
+function readGraphify(root, path, symbols, parserRefs) {
+  const { path: rel, text: text2 } = readInput(root, path);
+  const data = plain2(JSON.parse(text2));
+  const meta = plain2(data.graph);
+  const version = meta.schema_version ?? data.schema_version;
+  if (String(version).split(".")[0] !== SUPPORTED_MAJOR) {
+    console.error(`stalecut-map: ${rel} has schema_version ${JSON.stringify(version)}; this tool reads ${SUPPORTED_MAJOR}.x. Ignoring the graph.`);
+    return null;
+  }
+  const find = symbolFinder(root, symbols, statSync2(resolve2(root, rel)).mtimeMs);
+  const nodes = new Map((Array.isArray(data.nodes) ? data.nodes : []).map((n) => [plain2(n).id, find(plain2(n))]));
+  const known = new Set(parserRefs.filter((r) => r.resolution === "resolved").map((r) => `${r.from}\0${r.to}`));
+  const edges = data.links ?? data.edges;
+  const refs2 = (Array.isArray(edges) ? edges : []).map((e) => edgeRef(plain2(e), nodes)).filter(Boolean).filter((r) => r.resolution !== "resolved" || !known.has(`${r.from}\0${r.to}`));
+  return { info: { version: String(meta.graphify_version ?? meta.version ?? "unknown"), schema_version: version }, refs: refs2 };
+}
+function graphPath(root, named) {
+  if (named) return named;
+  return existsSync(resolve2(root, DEFAULT_GRAPH)) ? DEFAULT_GRAPH : null;
+}
+
 // src/hidden/engine.mjs
 import { posix as posix7 } from "node:path";
 
@@ -12750,8 +12750,8 @@ function mentions(raw, bound, scope, world) {
   };
   if (bound && !bound.name) {
     if (raw.member) return pick(topIn(world, bound.files, raw.name));
-    const all = bound.files.flatMap((p) => [...world.tops.get(p).values()].flat());
-    return raw.qualifies ? [] : all.map((s) => ({ ...base, name: s.name, to: null, resolution: "name" }));
+    const all2 = bound.files.flatMap((p) => [...world.tops.get(p).values()].flat());
+    return raw.qualifies ? [] : all2.map((s) => ({ ...base, name: s.name, to: null, resolution: "name" }));
   }
   if (bound && !raw.member) {
     return [{ ...base, name: bound.name, to: bound.symbol?.id ?? null, resolution: bound.symbol ? "resolved" : "name" }];
@@ -12924,7 +12924,7 @@ function imports(node) {
 function lombok(out2) {
   const names = /* @__PURE__ */ new Map();
   for (const { symbol, name: name2 } of out2.annotations) names.set(symbol, [...names.get(symbol) ?? [], name2]);
-  const has = (id, list) => (names.get(id) ?? []).some((n) => list.includes(n));
+  const has = (id, list2) => (names.get(id) ?? []).some((n) => list2.includes(n));
   const aliases = /* @__PURE__ */ new Map();
   for (const field of out2.symbols.filter((s) => s.kind === "field" && !has(s.id, ["static"]))) {
     const owner = field.id.replace(/~\d+$/, "").replace(/\.[^.#]+$/, "");
@@ -13188,11 +13188,11 @@ function topDecl2(node) {
   }
   const name2 = node.childForFieldName("name");
   if (node.type !== "variable_declarator" || name2?.type !== "identifier") return [];
-  const list = node.parent;
-  if (exported(list).parent?.type !== "program") return [];
-  const outer = list.namedChildCount === 1 ? exported(list) : node;
+  const list2 = node.parent;
+  if (exported(list2).parent?.type !== "program") return [];
+  const outer = list2.namedChildCount === 1 ? exported(list2) : node;
   const kind = FUNCTION_VALUES.has(node.childForFieldName("value")?.type) ? "function" : "variable";
-  return [{ kind, name: name2, outer, visibility: exported(list) === list ? "private" : "public" }];
+  return [{ kind, name: name2, outer, visibility: exported(list2) === list2 ? "private" : "public" }];
 }
 function memberDecl(node) {
   const name2 = node.childForFieldName("name") ?? node.childForFieldName("property");
@@ -13669,8 +13669,8 @@ function makeBinder(symbols, parsed) {
       const hits = fqn(value);
       if (!members) return hits;
       const inside = (id) => hits.some((h) => h.to && id.startsWith(`${h.to}.`));
-      const all = symbols.filter((s) => inside(s.id) && (members === true || members.includes(s.name)));
-      return [...hits, ...hitsFor(all.map((s) => s.id), "exact")];
+      const all2 = symbols.filter((s) => inside(s.id) && (members === true || members.includes(s.name)));
+      return [...hits, ...hitsFor(all2.map((s) => s.id), "exact")];
     },
     /** A name pattern such as `on*` (a computed name with a known start or end) against every symbol name. */
     glob(pattern) {
@@ -13694,10 +13694,10 @@ var addRoot = (symbol, reason) => {
 function annotationRoots(rules, parsed, byId, generated) {
   for (const { path, lang, extracted } of parsed) {
     const mine = rules.filter((r) => r.extractor === "annotation" && r.langs.includes(lang.code) && !(r.unlessGenerated && generated) && r.matches(path));
-    for (const note of extracted.annotations) {
-      const last2 = note.name.slice(note.name.lastIndexOf(".") + 1);
-      for (const rule of mine.filter((r) => (r.names.includes(note.name) || r.names.includes(last2)) && (!r.argsInclude || note.args.includes(r.argsInclude)))) {
-        const target = byId.get(note.symbol);
+    for (const note2 of extracted.annotations) {
+      const last2 = note2.name.slice(note2.name.lastIndexOf(".") + 1);
+      for (const rule of mine.filter((r) => (r.names.includes(note2.name) || r.names.includes(last2)) && (!r.argsInclude || note2.args.includes(r.argsInclude)))) {
+        const target = byId.get(note2.symbol);
         addRoot(target, rule.roots);
         if (rule.members) extracted.symbols.filter((s) => s.id.startsWith(`${target.id}.`)).forEach((s) => addRoot(s, rule.roots));
       }
@@ -13707,8 +13707,8 @@ function annotationRoots(rules, parsed, byId, generated) {
 function queryWords(rules, parsed, binder, emit) {
   for (const { path, lang, extracted } of parsed) {
     for (const rule of rules.filter((r) => r.extractor === "annotation-words" && r.langs.includes(lang.code))) {
-      for (const note of extracted.annotations.filter((n) => rule.names.includes(n.name.slice(n.name.lastIndexOf(".") + 1)))) {
-        for (const word of new Set(note.args.match(/[A-Za-z_]\w*/g))) emit(binder.bind({ value: word, kind: "name" }, path), rule.via, path, note.line);
+      for (const note2 of extracted.annotations.filter((n) => rule.names.includes(n.name.slice(n.name.lastIndexOf(".") + 1)))) {
+        for (const word of new Set(note2.args.match(/[A-Za-z_]\w*/g))) emit(binder.bind({ value: word, kind: "name" }, path), rule.via, path, note2.line);
       }
     }
   }
@@ -13737,7 +13737,7 @@ function implicitRoots(rules, symbols, parsed) {
     }
   }
 }
-var calleeFits = (callee, list) => list.some((c) => callee === c || callee?.endsWith(`.${c}`));
+var calleeFits = (callee, list2) => list2.some((c) => callee === c || callee?.endsWith(`.${c}`));
 var ruleFits = (rule, s) => (!rule.callees || calleeFits(s.callee, rule.callees)) && (!rule.inSymbol || s.from?.endsWith(`#${rule.inSymbol}`));
 var asPath = (text2, lang) => lang.code === "py" ? text2.replace(/^(\.+)/, (dots) => dots.length === 1 ? "./" : "../".repeat(dots.length - 1)).replaceAll(".", "/").replace(/^\/+/, "") : text2;
 function importHits(s, path, lang, index, binder) {
@@ -15895,13 +15895,13 @@ async function Module2(moduleArg = {}) {
     }
   };
   var ___heap_base = 82320;
-  var alignMemory = /* @__PURE__ */ __name((size, alignment) => Math.ceil(size / alignment) * alignment, "alignMemory");
-  var getMemory = /* @__PURE__ */ __name((size) => {
+  var alignMemory = /* @__PURE__ */ __name((size2, alignment) => Math.ceil(size2 / alignment) * alignment, "alignMemory");
+  var getMemory = /* @__PURE__ */ __name((size2) => {
     if (runtimeInitialized) {
-      return _calloc(size, 1);
+      return _calloc(size2, 1);
     }
     var ret = ___heap_base;
-    var end = ret + alignMemory(size, 16);
+    var end = ret + alignMemory(size2, 16);
     ___heap_base = end;
     GOT["__heap_base"].value = end;
     return ret;
@@ -16478,9 +16478,9 @@ async function Module2(moduleArg = {}) {
     // casing all heap size related code to treat 0 specially.
     2147483648
   ), "getHeapMax");
-  var growMemory = /* @__PURE__ */ __name((size) => {
+  var growMemory = /* @__PURE__ */ __name((size2) => {
     var oldHeapSize = wasmMemory.buffer.byteLength;
-    var pages = (size - oldHeapSize + 65535) / 65536 | 0;
+    var pages = (size2 - oldHeapSize + 65535) / 65536 | 0;
     try {
       wasmMemory.grow(pages);
       updateMemoryViews();
@@ -16654,9 +16654,9 @@ async function Module2(moduleArg = {}) {
   var stringToUTF8 = /* @__PURE__ */ __name((str, outPtr, maxBytesToWrite) => stringToUTF8Array(str, HEAPU8, outPtr, maxBytesToWrite), "stringToUTF8");
   var stackAlloc = /* @__PURE__ */ __name((sz) => __emscripten_stack_alloc(sz), "stackAlloc");
   var stringToUTF8OnStack = /* @__PURE__ */ __name((str) => {
-    var size = lengthBytesUTF8(str) + 1;
-    var ret = stackAlloc(size);
-    stringToUTF8(str, ret, size);
+    var size2 = lengthBytesUTF8(str) + 1;
+    var ret = stackAlloc(size2);
+    stringToUTF8(str, ret, size2);
     return ret;
   }, "stringToUTF8OnStack");
   var AsciiToString = /* @__PURE__ */ __name((ptr) => {
@@ -17890,6 +17890,264 @@ async function createParser() {
   };
 }
 
+// src/reports/index.mjs
+import { readdirSync as readdirSync2 } from "node:fs";
+import { extname as extname2, join as join2, posix as posix10 } from "node:path";
+
+// src/reports/json-tools.mjs
+var plain3 = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
+var list = (value) => Array.isArray(value) ? value : [];
+var KNIP_KINDS = ["exports", "types", "classMembers", "enumMembers"];
+var unusedItem = (tool, rule, file, line, name2, detail) => ({ type: "finding", tool, rule, kind: "unused", file: String(file), line: Number(line) || 1, name: name2, detail });
+function knip(data) {
+  const items = list(data.files).map((file) => ({ type: "unused-file", tool: "knip", file: String(file) }));
+  for (const issue of list(data.issues).map(plain3)) {
+    for (const key of KNIP_KINDS) {
+      const found = Array.isArray(issue[key]) ? issue[key] : Object.values(plain3(issue[key])).flat();
+      items.push(...found.map(plain3).filter((e) => typeof e.name === "string").map((e) => unusedItem("knip", `unused ${key}`, issue.file, e.line, e.name, `unused ${key.replace(/s$/, "")} ${e.name}`)));
+    }
+  }
+  return items;
+}
+function deadcode(data) {
+  return list(data).flatMap((pkg) => list(plain3(pkg).Funcs).map(plain3)).map((fn) => {
+    const [, file, line] = /^(.*):(\d+):\d+$/.exec(String(fn.Posn)) ?? [];
+    const name2 = String(fn.RelName ?? fn.Name).split(".").at(-1);
+    return file ? unusedItem("deadcode", "unreachable function", file, line, name2, `unreachable ${fn.Name}`) : null;
+  }).filter(Boolean);
+}
+var PMD_UNUSED = /* @__PURE__ */ new Set(["UnusedPrivateMethod", "UnusedPrivateField"]);
+var PMD_OTHER = { UnusedLocalVariable: "unused-local", CognitiveComplexity: "complexity", CyclomaticComplexity: "complexity" };
+function pmdFinding(rule, file, line, name2, message) {
+  if (PMD_UNUSED.has(rule)) return unusedItem("pmd", rule, file, line, name2, message);
+  return PMD_OTHER[rule] ? { type: "finding", tool: "pmd", rule, kind: PMD_OTHER[rule], file: String(file), line: Number(line) || 1, detail: message } : null;
+}
+var quoted = (message) => /'([A-Za-z_$][\w$]*)/.exec(String(message))?.[1];
+function pmdSarif(data) {
+  return list(data.runs).flatMap((run2) => list(plain3(run2).results)).map(plain3).map((result) => {
+    const place2 = plain3(plain3(list(result.locations)[0]).physicalLocation);
+    const message = String(plain3(result.message).text ?? "");
+    return pmdFinding(String(result.ruleId), plain3(place2.artifactLocation).uri ?? "", plain3(place2.region).startLine, quoted(message), message);
+  }).filter(Boolean);
+}
+function classifyJson(data) {
+  if (Array.isArray(data) && data.some((p) => Array.isArray(plain3(p).Funcs))) return ["deadcode", deadcode];
+  if (Array.isArray(plain3(data).runs)) return ["pmd", pmdSarif];
+  if (Array.isArray(plain3(data).issues) || Array.isArray(plain3(data).files)) return ["knip", knip];
+  return null;
+}
+
+// src/reports/locate.mjs
+import { posix as posix9 } from "node:path";
+var KINDS_BY_RULE = {
+  UnusedPrivateMethod: ["method", "function"],
+  UnusedMethod: ["method", "function"],
+  UPM_UNCALLED_PRIVATE_METHOD: ["method", "function"],
+  UnusedPrivateField: ["field", "variable"],
+  UnusedVariable: ["field", "variable"],
+  URF_UNREAD_FIELD: ["field", "variable"],
+  UUF_UNUSED_FIELD: ["field", "variable"],
+  UnusedClass: ["class"]
+};
+var normal = (path) => path.split("\\").join("/").replace(/^\.\//, "");
+var size = (symbol) => symbol.span[1] - symbol.span[0];
+function makeLocator(files, symbols) {
+  const byBase = /* @__PURE__ */ new Map();
+  for (const f of files) byBase.set(posix9.basename(f.path), [...byBase.get(posix9.basename(f.path)) ?? [], f.path]);
+  const byFile = /* @__PURE__ */ new Map();
+  for (const s of symbols) byFile.set(s.file, [...byFile.get(s.file) ?? [], s]);
+  const fileOf = (path) => {
+    const n = normal(String(path));
+    const fits = (byBase.get(posix9.basename(n)) ?? []).filter((p) => p === n || n.endsWith(`/${p}`) || p.endsWith(`/${n}`));
+    return fits.length === 1 ? fits[0] : void 0;
+  };
+  const inFile = (file) => byFile.get(file) ?? [];
+  const around = (file, line) => inFile(file).filter((s) => s.span[0] <= line && line <= s.span[1]).sort((a, b) => size(a) - size(b));
+  return {
+    fileOf,
+    inFile,
+    /** The symbol a finding is about: same name, whose span holds the line, of a kind the rule allows. */
+    named: (file, line, name2, rule) => around(file, line).find((s) => s.name === name2 && (!KINDS_BY_RULE[rule] || KINDS_BY_RULE[rule].includes(s.kind))),
+    /** The innermost symbol that holds the line. */
+    innermost: (file, line) => around(file, line)[0]
+  };
+}
+
+// src/reports/text-tools.mjs
+var MAX_LINE2 = 2e3;
+var VULTURE = /^(.+?):(\d+): unused (function|method|class|variable|attribute|property|import) '([^']+)' \((\d+)% confidence\)/;
+var ERROR_PRONE = /^(.+?\.(?:java|kt)):(\d+)(?::\d+)?: (?:warning|error): \[(UnusedMethod|UnusedVariable|UnusedClass)\] (.*)/;
+var DOT_EDGE = /"([^"]{1,300})"\s*->\s*"([^"]{1,300})"/;
+var lines = (text2) => text2.split(/\r?\n/).map((l) => l.slice(0, MAX_LINE2));
+function vulture(text2) {
+  return lines(text2).map((l) => VULTURE.exec(l)).filter((m) => m && m[3] !== "import").map(([, file, line, kind, name2, confidence]) => ({ type: "finding", tool: "vulture", rule: `unused ${kind}`, kind: "unused", file, line: Number(line), name: name2, detail: `unused ${kind} ${name2} (${confidence}% confidence)` }));
+}
+function errorProne(text2) {
+  return lines(text2).map((l) => ERROR_PRONE.exec(l)).filter(Boolean).map(([, file, line, rule, message]) => ({ type: "finding", tool: "errorprone", rule, kind: "unused", file, line: Number(line), name: /'([^']+)'/.exec(message)?.[1], detail: message }));
+}
+var archive = (node) => node.replace(/ \(.*\)$/, "");
+function jdeps(text2) {
+  return lines(text2).map((l) => DOT_EDGE.exec(l)).filter(Boolean).map((m) => ({ type: "edge", tool: "jdeps", from: archive(m[1]), to: archive(m[2]) }));
+}
+
+// src/reports/xml-tools.mjs
+var REPEATED = /* @__PURE__ */ new Set(["file", "violation", "duplication", "BugInstance", "SourceLine", "package", "sourcefile", "line", "Method", "Field"]);
+var xml2 = new XMLParser({ ...XML_OPTIONS, preserveOrder: false, isArray: (tag) => REPEATED.has(tag) });
+var plain4 = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
+var all = (value) => Array.isArray(value) ? value.map(plain4) : [];
+function pmd(root) {
+  return all(plain4(root.pmd).file).flatMap((file) => all(file.violation).map((v) => pmdFinding(String(v.rule), file.name, v.beginline, v.variable ?? v.method, String(v["#text"] ?? v.rule))).filter(Boolean));
+}
+function cpd(root) {
+  return all(plain4(root["pmd-cpd"]).duplication).flatMap((dup) => {
+    const places = all(dup.file).map((f) => `${f.path}:${f.line}`);
+    return all(dup.file).map((f, i2) => ({ type: "duplicate", tool: "cpd", rule: "duplicate", kind: "duplicate", file: String(f.path), line: Number(f.line) || 1, other: places[(i2 + 1) % places.length], detail: `${dup.lines} duplicated lines also at ${places[(i2 + 1) % places.length]}` }));
+  });
+}
+var SPOTBUGS_UNUSED = /* @__PURE__ */ new Set(["UPM_UNCALLED_PRIVATE_METHOD", "URF_UNREAD_FIELD", "UUF_UNUSED_FIELD"]);
+function bugPlace(bug) {
+  const named = [...all(bug.Method), ...all(bug.Field)].find((m) => all(m.SourceLine).length);
+  const source = all((named ?? bug).SourceLine)[0] ?? all(bug.SourceLine)[0];
+  return source ? { file: String(source.sourcepath), line: Number(source.start) || 1, name: named?.name } : null;
+}
+function spotbugs(root) {
+  return all(plain4(root.BugCollection).BugInstance).map((bug) => {
+    const place2 = bugPlace(bug);
+    if (!place2) return null;
+    const base = { type: "finding", tool: "spotbugs", rule: String(bug.type), ...place2, detail: String(bug.type) };
+    if (SPOTBUGS_UNUSED.has(bug.type)) return { ...base, kind: "unused" };
+    return bug.category === "SECURITY" ? { ...base, kind: "security", name: void 0 } : null;
+  }).filter(Boolean);
+}
+function jacoco(root) {
+  return all(plain4(root.report).package).flatMap((pkg) => all(pkg.sourcefile).flatMap((src) => all(src.line).map((l) => ({ type: "coverage", tool: "jacoco", file: `${pkg.name}/${src.name}`, line: Number(l.nr), covered: Number(l.ci) > 0 }))));
+}
+var ROOTS = [["pmd-cpd", "cpd", cpd], ["pmd", "pmd", pmd], ["BugCollection", "spotbugs", spotbugs], ["report", "jacoco", jacoco]];
+function readXml(text2) {
+  const head = /<([A-Za-z][\w-]*)[\s>]/.exec(text2.slice(0, 4096).replace(/<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>/g, ""))?.[1];
+  const found = ROOTS.find(([tag]) => tag === head);
+  return found ? { tool: found[1], items: found[2](xml2.parse(text2)) } : null;
+}
+
+// src/reports/index.mjs
+var EXTENSIONS2 = /* @__PURE__ */ new Set([".json", ".sarif", ".xml", ".txt", ".log", ".out", ".dot"]);
+var MAX_FILES = 200;
+var MAX_DEPTH = 3;
+var MAX_DETAIL = 200;
+var TEXT_PARSERS = [vulture, errorProne, jdeps];
+function listReports(root, dir) {
+  const found = [];
+  const walk = (rel, depth) => {
+    for (const entry of readdirSync2(join2(root, rel), { withFileTypes: true })) {
+      const path = posix10.join(rel, entry.name);
+      if (entry.isSymbolicLink()) continue;
+      if (entry.isDirectory() && depth < MAX_DEPTH) walk(path, depth + 1);
+      else if (entry.isFile() && EXTENSIONS2.has(extname2(entry.name))) found.push(path);
+    }
+  };
+  walk(insideRoot(root, dir), 0);
+  return found.sort().slice(0, MAX_FILES);
+}
+function readReport(root, path) {
+  const { text: text2 } = readInput(root, path);
+  const ext = extname2(path);
+  if (ext === ".json" || ext === ".sarif") {
+    const data = JSON.parse(text2);
+    const found = classifyJson(data);
+    return found ? { tools: [found[0]], items: found[1](data) } : null;
+  }
+  if (ext === ".xml") {
+    const found = readXml(text2);
+    return found ? { tools: [found.tool], items: found.items } : null;
+  }
+  const items = TEXT_PARSERS.flatMap((parse2) => parse2(text2));
+  return items.length ? { tools: [...new Set(items.map((i2) => i2.tool))], items } : null;
+}
+var note = (message) => console.error(`stalecut-map: ${message}`);
+function readAll(root, dir) {
+  const sources = [];
+  const items = [];
+  for (const path of listReports(root, dir)) {
+    let report = null;
+    try {
+      report = readReport(root, path);
+    } catch (error) {
+      note(`cannot read report ${path}: ${error.message}`);
+      continue;
+    }
+    if (!report) note(`skipped ${path}: no known tool report`);
+    for (const tool of report?.tools ?? []) sources.push({ tool, file: path });
+    items.push(...report?.items ?? []);
+  }
+  return { sources, items };
+}
+var addTool = (out2, id, tool) => (out2.tools.get(id) ?? out2.tools.set(id, /* @__PURE__ */ new Set()).get(id)).add(tool);
+function applyFinding(item, where, out2) {
+  const file = where.fileOf(item.file);
+  if (!file) return;
+  if (item.kind === "unused") {
+    const symbol = item.name && where.named(file, item.line, item.name, item.rule);
+    if (symbol) addTool(out2, symbol.id, item.tool);
+    return;
+  }
+  out2.findings.push({ tool: item.tool, rule: item.rule, kind: item.kind, symbol: where.innermost(file, item.line)?.id ?? null, file, line: item.line, detail: String(item.detail).slice(0, MAX_DETAIL) });
+}
+function applyCoverage(coverage, where, out2) {
+  const lines2 = /* @__PURE__ */ new Map();
+  for (const c of coverage) {
+    const file = where.fileOf(c.file);
+    if (file) lines2.set(file, [...lines2.get(file) ?? [], c]);
+  }
+  for (const [file, hits] of lines2) {
+    for (const s of where.inFile(file)) {
+      const inside = hits.filter((h) => s.span[0] <= h.line && h.line <= s.span[1]);
+      if (inside.length) out2.covered.set(s.id, inside.some((h) => h.covered));
+    }
+  }
+}
+function readReports(root, dir, files, symbols) {
+  const { sources, items } = readAll(root, dir);
+  const where = makeLocator(files, symbols);
+  const out2 = { sources, findings: [], tools: /* @__PURE__ */ new Map(), covered: /* @__PURE__ */ new Map(), edges: items.filter((i2) => i2.type === "edge") };
+  for (const item of items.filter((i2) => i2.type === "finding" || i2.type === "duplicate")) applyFinding(item, where, out2);
+  for (const item of items.filter((i2) => i2.type === "unused-file")) {
+    const file = where.fileOf(item.file);
+    for (const s of file ? where.inFile(file) : []) addTool(out2, s.id, item.tool);
+  }
+  applyCoverage(items.filter((i2) => i2.type === "coverage"), where, out2);
+  return out2;
+}
+function attachEvidence(verdicts, { tools, covered }) {
+  for (const v of verdicts) {
+    v.tools = [...tools.get(v.symbol) ?? []].sort();
+    v.covered = covered.get(v.symbol) ?? null;
+  }
+}
+
+// src/reports/jdeps.mjs
+var ARCHIVE = /\.(jar|zip|war)$/;
+var VERSION = /-\d[\w.]*$/;
+function moduleOfNode(node, files, modules) {
+  if (ARCHIVE.test(node)) {
+    const base = node.replace(/^.*[\\/]/, "").replace(ARCHIVE, "").replace(VERSION, "");
+    return modules.find((m) => m.id.endsWith(`:${base}`) || m.id.endsWith(`/${base}`))?.id;
+  }
+  const folder = node.replaceAll(".", "/");
+  const owners = new Set(files.filter((f) => f.path.startsWith(`${folder}/`) || f.path.includes(`/${folder}/`)).map((f) => f.module));
+  return owners.size === 1 ? [...owners][0] ?? void 0 : void 0;
+}
+function addJdepsEdges(modules, edges, files) {
+  const found = new Map(modules.map((m) => [m.id, { ...m, deps: [...m.deps] }]));
+  for (const { from, to } of edges) {
+    const a = moduleOfNode(from, files, modules);
+    const b = moduleOfNode(to, files, modules);
+    if (!a || !b || a === b || found.get(a).deps.includes(b)) continue;
+    found.get(a).deps.push(b);
+    found.get(a).source = "jdeps";
+  }
+  return [...found.values()].map((m) => ({ ...m, deps: m.deps.sort() }));
+}
+
 // src/verdict.mjs
 var FAMILY = { kotlin: "jvm", java: "jvm", typescript: "js", tsx: "js", javascript: "js", python: "py", go: "go" };
 var SECURITY = /auth|crypt|passw|secret|token|credential|permission|session|login|csrf|sanitiz|jwt|signature|keystore|certificate|cipher|hmac/i;
@@ -17899,7 +18157,7 @@ var place = (r) => `${r.file}:${r.line}`;
 var listed = (items) => items.slice(0, SHOWN).join(", ") + (items.length > SHOWN ? `, +${items.length - SHOWN} more` : "");
 var push = (map, key, value) => (map.get(key) ?? map.set(key, []).get(key)).push(value);
 function makeContext(map) {
-  const ctx = { status: new Map(map.files.map((f) => [f.path, f])), byName: /* @__PURE__ */ new Map(), byId: new Map(map.symbols.map((s) => [s.id, s])), refsFrom: /* @__PURE__ */ new Map(), refsTo: /* @__PURE__ */ new Map(), nameRefs: /* @__PURE__ */ new Map(), hiddenTo: /* @__PURE__ */ new Map(), hiddenName: /* @__PURE__ */ new Map(), usedIn: /* @__PURE__ */ new Set() };
+  const ctx = { status: new Map(map.files.map((f) => [f.path, f])), byName: /* @__PURE__ */ new Map(), byId: new Map(map.symbols.map((s) => [s.id, s])), refsFrom: /* @__PURE__ */ new Map(), refsTo: /* @__PURE__ */ new Map(), nameRefs: /* @__PURE__ */ new Map(), hiddenTo: /* @__PURE__ */ new Map(), hiddenName: /* @__PURE__ */ new Map(), security: /* @__PURE__ */ new Map(), usedIn: /* @__PURE__ */ new Set() };
   for (const s of map.symbols) push(ctx.byName, s.name, s);
   for (const r of map.refs) {
     if (r.from) push(ctx.refsFrom, r.from, r);
@@ -17907,6 +18165,7 @@ function makeContext(map) {
     if (r.kind !== "import") ctx.usedIn.add(`${r.file}\0${r.name}`);
   }
   for (const h of map.hidden) push(h.to ? ctx.hiddenTo : ctx.hiddenName, h.to ?? h.name, h);
+  for (const f of map.findings.filter((x) => x.kind === "security" && x.symbol)) push(ctx.security, f.symbol, f);
   ctx.skipped = map.files.filter((f) => f.status.startsWith("skipped")).map((f) => ({ family: FAMILY[f.lang], module: f.module }));
   return ctx;
 }
@@ -17919,6 +18178,7 @@ function intrinsic(s, ctx) {
   if (file.status === "errors") ask.push("file has syntax errors");
   if (ctx.skipped.some((k) => k.family === FAMILY[file.lang] && (k.module === file.module || k.module === null || file.module === null))) ask.push("a skipped file of this language and module may reference it");
   if (SECURITY.test(`${s.name} ${s.file}`)) ask.push("security code");
+  for (const f of ctx.security.get(s.id) ?? []) ask.push(`security finding: ${f.tool} ${f.rule} ${f.file}:${f.line}`);
   for (const h of hiddenOf(s, ctx)) {
     const reason = `${h.via} ${place(h)}`;
     if (h.match === "pattern") ask.push(`computed name matches: ${reason}`);
@@ -17994,14 +18254,12 @@ var package_default = {
 };
 
 // src/build.mjs
-async function buildMap(root, { graphify = null } = {}) {
+var NO_EVIDENCE = { sources: [], findings: [], tools: /* @__PURE__ */ new Map(), covered: /* @__PURE__ */ new Map(), edges: [] };
+async function parseFiles(root, entries) {
   const parse2 = await createParser();
-  const rules = loadRules();
-  const entries = listFiles(root, (path) => rules.wants(path) || isBuildFile(path));
   const files = [];
   const parsed = [];
-  for (const { path, lang } of entries) {
-    if (!lang) continue;
+  for (const { path, lang } of entries.filter((e) => e.lang)) {
     const source = readSource(root, path);
     const record = { id: path, path, lang: lang.name, sha256: source.sha256, module: null, status: "parsed" };
     files.push(record);
@@ -18014,37 +18272,47 @@ async function buildMap(root, { graphify = null } = {}) {
     parsed.push({ path, lang, extracted: extract(tree2, lang.adapter, { path, code: lang.code, ids: /* @__PURE__ */ new Map() }) });
     tree2.delete();
   }
-  const used = new Set(parsed.map((f) => f.lang));
+  return { files, parsed };
+}
+async function buildMap(root, { graphify = null, reports = null } = {}) {
+  const rules = loadRules();
+  const entries = listFiles(root, (path) => rules.wants(path) || isBuildFile(path));
+  const { files, parsed } = await parseFiles(root, entries);
   const symbols = parsed.flatMap((f) => f.extracted.symbols);
   const parserRefs = resolveRefs(parsed);
   const graph = graphify ? readGraphify(root, graphify, symbols, parserRefs) : null;
   const refs2 = [...parserRefs, ...graph?.refs ?? []];
+  const modules = buildModules({ root, entries, files, symbols, refs: refs2 });
+  const evidence = reports ? readReports(root, reports, files, symbols) : NO_EVIDENCE;
+  const used = new Set(parsed.map((f) => f.lang));
   const map = {
     schema: 1,
     tool: `stalecut-map@${package_default.version}`,
     root: ".",
     builtAt: (/* @__PURE__ */ new Date()).toISOString(),
-    sources: { parser: [...used].map((l) => `${l.name}@${package_default.dependencies[l.pkg]}`).sort(), graphify: graph?.info ?? null, reports: [] },
+    sources: { parser: [...used].map((l) => `${l.name}@${package_default.dependencies[l.pkg]}`).sort(), graphify: graph?.info ?? null, reports: evidence.sources },
     files,
     symbols,
     refs: refs2,
     hidden: findHidden({ root, entries, parsed, symbols, rules }),
-    modules: buildModules({ root, entries, files, symbols, refs: refs2 }),
+    modules: addJdepsEdges(modules, evidence.edges, files),
+    findings: evidence.findings,
     verdicts: []
   };
   map.verdicts = computeVerdicts(map);
+  attachEvidence(map.verdicts, evidence);
   return map;
 }
 
 // src/card.mjs
 import { existsSync as existsSync2, readFileSync as readFileSync4 } from "node:fs";
-import { isAbsolute as isAbsolute2, join as join2, relative as relative2, resolve as resolve3 } from "node:path";
+import { isAbsolute as isAbsolute2, join as join3, relative as relative2, resolve as resolve3 } from "node:path";
 var BODY_LINES = 40;
 var MAX_REFS = 50;
 var MAX_HIDDEN = 20;
 var MAX_TEXT = 160;
 function loadMap(root) {
-  const file = join2(root, ".stalecut", "map.json");
+  const file = join3(root, ".stalecut", "map.json");
   if (!existsSync2(file)) throw new Error("No .stalecut/map.json here. Run the build command first.");
   const map = JSON.parse(readFileSync4(file, "utf8"));
   if (map.schema !== 1) throw new Error(`map.json has schema ${map.schema}; this tool reads schema 1. Run build again.`);
@@ -18062,13 +18330,13 @@ function sourceLines(root, file) {
   if (rel.startsWith("..") || isAbsolute2(rel)) throw new Error(`${file} is outside the root`);
   return readFileSync4(full, "utf8").split(/\r?\n/);
 }
-function cap2(lines) {
-  if (lines.length <= BODY_LINES) return lines;
+function cap2(lines2) {
+  if (lines2.length <= BODY_LINES) return lines2;
   const tail = BODY_LINES / 2 - 1;
-  return [...lines.slice(0, BODY_LINES / 2), `... ${lines.length - BODY_LINES + 1} lines elided ...`, ...lines.slice(-tail)];
+  return [...lines2.slice(0, BODY_LINES / 2), `... ${lines2.length - BODY_LINES + 1} lines elided ...`, ...lines2.slice(-tail)];
 }
 function makeCard(root, map, symbol) {
-  const lines = sourceLines(root, symbol.file).slice(symbol.span[0] - 1, symbol.span[1]);
+  const lines2 = sourceLines(root, symbol.file).slice(symbol.span[0] - 1, symbol.span[1]);
   const mine = map.refs.filter((r) => r.to === symbol.id || r.to === null && r.name === symbol.name);
   const cache = /* @__PURE__ */ new Map();
   const lineAt = (r) => {
@@ -18077,16 +18345,18 @@ function makeCard(root, map, symbol) {
   };
   const refs2 = mine.slice(0, MAX_REFS).map((r) => ({ file: r.file, line: r.line, kind: r.kind, resolution: r.resolution, source: r.source, text: lineAt(r) }));
   const hidden = map.hidden.filter((h) => h.to === symbol.id || h.to === null && h.name === symbol.name).slice(0, MAX_HIDDEN).map((h) => ({ file: h.file, line: h.line, via: h.via, match: h.match, text: lineAt(h) }));
+  const findings = map.findings.filter((f) => f.symbol === symbol.id);
   const verdict = map.verdicts.find((v) => v.symbol === symbol.id) ?? null;
   const { id, name: name2, kind, file, span, visibility, roots } = symbol;
-  return { symbol: { id, name: name2, kind, file, span, visibility, roots }, signature: lines[0].trim(), body: cap2(lines).join("\n"), refs: refs2, refsTotal: mine.length, hidden, verdict };
+  return { symbol: { id, name: name2, kind, file, span, visibility, roots }, signature: lines2[0].trim(), body: cap2(lines2).join("\n"), refs: refs2, refsTotal: mine.length, hidden, findings, verdict };
 }
-function cardText({ symbol: s, body: body2, refs: refs2, refsTotal, hidden, verdict }) {
+function cardText({ symbol: s, body: body2, refs: refs2, refsTotal, hidden, findings, verdict }) {
   const head = `${s.id}  ${s.kind}  ${s.file}:${s.span[0]}-${s.span[1]}  ${s.visibility}${s.roots.length ? `  roots: ${s.roots.join(", ")}` : ""}`;
-  const list = refs2.map((r) => `  ${r.file}:${r.line}  ${r.kind}  ${r.resolution}  ${r.text}`);
+  const list2 = refs2.map((r) => `  ${r.file}:${r.line}  ${r.kind}  ${r.resolution}  ${r.text}`);
   const named = hidden.map((h) => `  ${h.file}:${h.line}  ${h.via}  ${h.match}  ${h.text}`);
+  const reported = findings.map((f) => `  ${f.tool}  ${f.rule}  ${f.file}:${f.line}  ${f.detail}`);
   const verdictLines = verdict ? [`verdict: ${verdict.level}${verdict.tools.length ? `  tools: ${verdict.tools.join(", ")}` : ""}${verdict.covered === null ? "" : `  covered: ${verdict.covered}`}`, ...verdict.reasons.map((r) => `  - ${r}`)] : [];
-  return [head, "```", body2, "```", ...verdictLines, `refs (${refsTotal}${refsTotal > refs2.length ? `, first ${refs2.length} shown` : ""}):`, ...list, ...named.length ? ["hidden refs:", ...named] : []].join("\n");
+  return [head, "```", body2, "```", ...verdictLines, `refs (${refsTotal}${refsTotal > refs2.length ? `, first ${refs2.length} shown` : ""}):`, ...list2, ...named.length ? ["hidden refs:", ...named] : [], ...reported.length ? ["tool findings:", ...reported] : []].join("\n");
 }
 
 // src/module-graph.mjs
@@ -18123,15 +18393,15 @@ function mermaid(modules) {
   const { cycles, leaves } = analyseModules(modules);
   const names = new Map(modules.map((m, i2) => [m.id, `m${i2}`]));
   const together = (a, b) => cycles.some((c) => c.includes(a) && c.includes(b));
-  const lines = ["flowchart LR", ...modules.map((m) => `  ${names.get(m.id)}["${m.id.replace(LABEL_OUT, "_")}${leaves.includes(m.id) ? " (leaf)" : ""}"]`)];
+  const lines2 = ["flowchart LR", ...modules.map((m) => `  ${names.get(m.id)}["${m.id.replace(LABEL_OUT, "_")}${leaves.includes(m.id) ? " (leaf)" : ""}"]`)];
   const edges = modules.flatMap((m) => m.deps.filter((d) => names.has(d)).map((d) => [m.id, d]));
-  lines.push(...edges.map(([from, to]) => `  ${names.get(from)} --> ${names.get(to)}`));
+  lines2.push(...edges.map(([from, to]) => `  ${names.get(from)} --> ${names.get(to)}`));
   const red = edges.flatMap(([from, to], i2) => together(from, to) ? [i2] : []);
-  lines.push("  classDef leaf fill:#e8f5e9,stroke:#2e7d32", "  classDef cycle stroke:#d00,stroke-width:3px");
-  if (leaves.length) lines.push(`  class ${leaves.map((id) => names.get(id)).join(",")} leaf`);
+  lines2.push("  classDef leaf fill:#e8f5e9,stroke:#2e7d32", "  classDef cycle stroke:#d00,stroke-width:3px");
+  if (leaves.length) lines2.push(`  class ${leaves.map((id) => names.get(id)).join(",")} leaf`);
   const inCycle = cycles.flat();
-  if (inCycle.length) lines.push(`  class ${inCycle.map((id) => names.get(id)).join(",")} cycle`);
-  return [...lines, ...red.map((i2) => `  linkStyle ${i2} stroke:#d00,stroke-width:3px`)].join("\n");
+  if (inCycle.length) lines2.push(`  class ${inCycle.map((id) => names.get(id)).join(",")} cycle`);
+  return [...lines2, ...red.map((i2) => `  linkStyle ${i2} stroke:#d00,stroke-width:3px`)].join("\n");
 }
 
 // src/queue.mjs
@@ -18185,14 +18455,14 @@ function cardQueue(root, map, budget) {
 // src/cli.mjs
 var DEFAULT_BUDGET = 4e4;
 var USAGE = `Usage: stalecut-map <command> [--root DIR] [--text]
-  build [--graphify FILE]      parse the project and write .stalecut/map.json; reads graphify-out/graph.json when it exists
+  build [--graphify FILE] [--reports DIR]   parse the project and write .stalecut/map.json; reads graphify-out/graph.json when it exists
   refs <symbol-id|file:line>   print one card: the symbol, its body, its refs and its verdict
   unused [--files a,b] [--module ID]   symbols that are not used, with verdict and reasons
   modules [--mermaid]          the module graph, its cycles and leaf modules; --mermaid draws it as a flowchart
   cards [--budget TOKENS]      the sweep queue as cards under a token budget (default ${DEFAULT_BUDGET})`;
 async function build(root, values) {
-  const map = await buildMap(root, { graphify: graphPath(root, values.graphify) });
-  writeFileSync(join3(root, ".stalecut", "map.json"), JSON.stringify(map));
+  const map = await buildMap(root, { graphify: graphPath(root, values.graphify), reports: values.reports });
+  writeFileSync(join4(root, ".stalecut", "map.json"), JSON.stringify(map));
   const count = (test) => map.files.filter((f) => test(f.status)).length;
   const levels = Object.fromEntries(["certain", "likely", "ask", "used"].map((l) => [l, map.verdicts.filter((v) => v.level === l).length]));
   const result = { files: map.files.length, symbols: map.symbols.length, refs: map.refs.length, errors: count((s) => s === "errors"), skipped: count((s) => s.startsWith("skipped")), verdicts: levels, out: ".stalecut/map.json" };
@@ -18234,7 +18504,7 @@ async function main(argv) {
     const { values, positionals } = parseArgs({
       args: argv,
       allowPositionals: true,
-      options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" }, graphify: { type: "string" }, mermaid: { type: "boolean" } }
+      options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" }, graphify: { type: "string" }, reports: { type: "string" }, mermaid: { type: "boolean" } }
     });
     const [command, query] = positionals;
     const root = resolve4(values.root);

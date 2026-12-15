@@ -12,10 +12,12 @@ const MAX_LINE = 2000;
 const MAX_NODES = 100_000;
 const MAX_STRINGS = 10_000;
 
-const xml = new XMLParser({
+/** Options for every XML parse in the program: entities and DTD processing off. */
+export const XML_OPTIONS = {
   preserveOrder: true, ignoreAttributes: false, attributeNamePrefix: "", processEntities: false, htmlEntities: false,
   parseTagValue: false, parseAttributeValue: false, allowBooleanAttributes: true, ignoreDeclaration: true, ignorePiTags: true,
-});
+};
+const xml = new XMLParser(XML_OPTIONS);
 
 /** Returns `line(value)`: the line of the next occurrence of `value`, searching forward from the last hit. */
 function locator(text) {

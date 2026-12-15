@@ -1,3 +1,4 @@
+import { analyseModules } from "./module-graph.mjs";
 import { isTopLevel } from "./resolve.mjs";
 import { cardText, makeCard } from "./card.mjs";
 
@@ -33,18 +34,25 @@ function twinPairs(map) {
   return [...pairs.values()];
 }
 
+// Leaf modules first: nothing depends on them, so a wrong deletion cannot break another module.
+const leafRank = (map) => {
+  const leaves = new Set(analyseModules(map.modules).leaves);
+  const moduleOf = new Map(map.files.map((f) => [f.path, f.module]));
+  return (file) => (leaves.has(moduleOf.get(file)) ? 0 : 1);
+};
 const groupOf = (v) => ({ certain: v.covered === true ? 2 : 1, likely: 3, ask: 4 })[v.level];
 
 /**
  * The sweep queue under a token budget (about 4 characters a token). Order: certain items a tool corroborates
- * (only listed, no card), certain not covered by tests, certain covered, likely, ask, then rule-1 twin pairs.
+ * (only listed, no card), certain not covered by tests, certain covered, likely, ask, then rule-1 twin pairs. Inside each group, leaf modules come first.
  * @returns {{budget: number, tokens: number, listed: object[], cards: object[], remaining: number}}
  */
 export function cardQueue(root, map, budget) {
   const byId = new Map(map.symbols.map((s) => [s.id, s]));
+  const rank = leafRank(map);
   const items = unused(map).map((v) => ({ ...v, group: groupOf(v) }));
   const listed = items.filter((v) => v.level === "certain" && v.tools.length).map(({ symbol, file, tools }) => ({ symbol, file, tools }));
-  const queue = items.filter((v) => !(v.level === "certain" && v.tools.length)).sort((a, b) => a.group - b.group)
+  const queue = items.filter((v) => !(v.level === "certain" && v.tools.length)).sort((a, b) => a.group - b.group || rank(a.file) - rank(b.file))
     .map((v) => [byId.get(v.symbol)]);
   queue.push(...twinPairs(map));
   const cards = [];

@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { buildMap } from "./build.mjs";
 import { cardText, findSymbol, loadMap, makeCard } from "./card.mjs";
+import { analyseModules, mermaid } from "./module-graph.mjs";
 import { cardQueue, unused } from "./queue.mjs";
 
 const DEFAULT_BUDGET = 40000;
@@ -10,6 +11,7 @@ const USAGE = `Usage: stalecut-map <command> [--root DIR] [--text]
   build                        parse the project and write .stalecut/map.json
   refs <symbol-id|file:line>   print one card: the symbol, its body, its refs and its verdict
   unused [--files a,b] [--module ID]   symbols that are not used, with verdict and reasons
+  modules [--mermaid]          the module graph, its cycles and leaf modules; --mermaid draws it as a flowchart
   cards [--budget TOKENS]      the sweep queue as cards under a token budget (default ${DEFAULT_BUDGET})`;
 
 async function build(root) {
@@ -37,6 +39,13 @@ function unusedList(root, values) {
   return { result, text };
 }
 
+function moduleGraph(root, values) {
+  const { modules } = loadMap(root);
+  const result = { modules, ...analyseModules(modules) };
+  const text = values.mermaid ? mermaid(modules) : modules.map((m) => `${m.id}  ${m.path}  -> ${m.deps.join(", ") || "-"}`).join("\n");
+  return { result, text };
+}
+
 function cards(root, values) {
   const budget = Number(values.budget ?? DEFAULT_BUDGET);
   if (!Number.isInteger(budget) || budget < 1) throw new Error("--budget needs a whole number of tokens");
@@ -52,7 +61,7 @@ export async function main(argv) {
   try {
     const { values, positionals } = parseArgs({
       args: argv, allowPositionals: true,
-      options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" } },
+      options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" }, mermaid: { type: "boolean" } },
     });
     const [command, query] = positionals;
     const root = resolve(values.root);
@@ -60,11 +69,12 @@ export async function main(argv) {
       build: () => build(root),
       refs: () => refs(root, query),
       unused: () => unusedList(root, values),
+      modules: () => moduleGraph(root, values),
       cards: () => cards(root, values),
     }[command];
     if (!run) throw new Error(USAGE);
     const { result, text } = await run();
-    console.log(values.text ? text : JSON.stringify(result));
+    console.log(values.text || values.mermaid ? text : JSON.stringify(result));
     return 0;
   } catch (error) {
     console.error(error.message);

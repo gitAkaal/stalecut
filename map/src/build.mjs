@@ -1,6 +1,8 @@
+import { isBuildFile } from "./build-files.mjs";
 import { extract } from "./extract.mjs";
 import { findHidden } from "./hidden/engine.mjs";
 import { loadRules } from "./hidden/rules.mjs";
+import { buildModules } from "./modules.mjs";
 import { createParser } from "./parser.mjs";
 import { resolveRefs } from "./resolve.mjs";
 import { computeVerdicts } from "./verdict.mjs";
@@ -14,7 +16,7 @@ import pkg from "../package.json" with { type: "json" };
 export async function buildMap(root) {
   const parse = await createParser();
   const rules = loadRules();
-  const entries = listFiles(root, rules.wants);
+  const entries = listFiles(root, (path) => rules.wants(path) || isBuildFile(path));
   const files = [];
   const parsed = [];
   for (const { path, lang } of entries) {
@@ -33,6 +35,7 @@ export async function buildMap(root) {
   }
   const used = new Set(parsed.map((f) => f.lang));
   const symbols = parsed.flatMap((f) => f.extracted.symbols);
+  const refs = resolveRefs(parsed);
   const map = {
     schema: 1,
     tool: `stalecut-map@${pkg.version}`,
@@ -41,9 +44,9 @@ export async function buildMap(root) {
     sources: { parser: [...used].map((l) => `${l.name}@${pkg.dependencies[l.pkg]}`).sort(), graphify: null, reports: [] },
     files,
     symbols,
-    refs: resolveRefs(parsed),
+    refs,
     hidden: findHidden({ root, entries, parsed, symbols, rules }),
-    modules: [],
+    modules: buildModules({ root, entries, files, symbols, refs }),
     verdicts: [],
   };
   map.verdicts = computeVerdicts(map);

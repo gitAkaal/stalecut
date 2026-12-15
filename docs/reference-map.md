@@ -66,6 +66,7 @@ The launcher (`stalecut-map.mjs`) checks the SHA-256 of the program (`stalecut-m
 | `build` | parses every supported file, applies the hidden-reference rule packs, (TypeScript, TSX, JavaScript, Python, Go, Kotlin, Java) and writes `.stalecut/map.json` |
 | `refs <symbol-id\|file:line>` | one card for a symbol (the innermost one at `file:line`) |
 | `unused [--files a,b] [--module id]` | every symbol that is not used, with verdict and reasons, sorted certain, likely, ask |
+| `modules [--mermaid]` | the module graph with its cycles and leaf modules; `--mermaid` prints a `flowchart LR` (an arrow means "depends on", cycle edges red, leaf modules green) |
 | `cards [--budget N]` | the sweep queue under a token budget (default 40000, about 4 characters a token): certain items a tool corroborates (listed, no card), certain and not covered by tests, certain and covered, likely, ask, then rule-1 twin pairs (same normalised body, or the same top-level name in different files) |
 
 `build` writes one verdict per symbol into `verdicts`. Later stages add `update`, `baseline` and `cards --resume`.
@@ -95,6 +96,14 @@ Every other string literal that equals a symbol name, a dotted name or a path to
 Inputs are untrusted. XML is parsed with entities off (an external entity makes the parser refuse the file), YAML with the core schema, no custom tags and 10 aliases at most, and every walk is iterative with a node cap. Config and source files over 1 MB are skipped, lines over 2000 characters are not scanned, and no pattern in a pack has a nested quantifier. Generated sources (`build/generated*`, `target/generated-sources`) are scanned when present; the rest of `build` and `target` is skipped.
 
 Not covered yet: Go struct fields are not symbols, so struct tags need no rule; Python and TypeScript module re-exports through `__init__.py`/barrels are not roots; MyBatis annotation SQL beyond the first 1000 characters of an annotation; config files outside the globs in the packs.
+
+## Modules
+
+`build` makes one module per build file: `package.json` (npm), `build.gradle` and `build.gradle.kts` (gradle), `pom.xml` (maven), `go.mod` (go), `pyproject.toml` (python). The id is `<build>:<name>` (package, artifact, Go module or Python project name) or `<build>:<folder>` when there is no name; gradle is always by folder. A file belongs to the deepest module above it whose build fits its language (npm for TypeScript and JavaScript, gradle or maven for Kotlin and Java, python, go); otherwise its `module` is `null`.
+
+`deps` joins what the build files declare (npm dependency names, `project(":x")` in gradle, artifact ids in maven, `require` and local `replace` in go.mod, project dependency names in pyproject) with the dependencies the code shows: a resolved ref from a file of one module to a symbol of another. Only dependencies on other modules of the same project are kept. `source` is the weakest evidence among the deps: `build-file`, or `imports` when at least one dep appears only in code imports (an undeclared dependency). A build file that cannot be parsed is reported on stderr and its module keeps no declared deps.
+
+A **leaf** is a module nothing depends on: cleaning it cannot break another module, so the sweep starts there and works inwards as dead code in dependents is removed. A **cycle** is a group of modules that depend on each other. Mermaid labels are cut down to letters, digits and `._/:@ -`.
 
 ## Card
 

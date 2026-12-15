@@ -1002,14 +1002,14 @@ var require_foldFlowLines = __commonJS({
     var FOLD_FLOW = "flow";
     var FOLD_BLOCK = "block";
     var FOLD_QUOTED = "quoted";
-    function foldFlowLines(text, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
+    function foldFlowLines(text2, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
       if (!lineWidth || lineWidth < 0)
-        return text;
+        return text2;
       if (lineWidth < minContentWidth)
         minContentWidth = 0;
       const endStep = Math.max(1 + minContentWidth, 1 + lineWidth - indent.length);
-      if (text.length <= endStep)
-        return text;
+      if (text2.length <= endStep)
+        return text2;
       const folds = [];
       const escapedFolds = {};
       let end = lineWidth - indent.length;
@@ -1026,14 +1026,14 @@ var require_foldFlowLines = __commonJS({
       let escStart = -1;
       let escEnd = -1;
       if (mode === FOLD_BLOCK) {
-        i2 = consumeMoreIndentedLines(text, i2, indent.length);
+        i2 = consumeMoreIndentedLines(text2, i2, indent.length);
         if (i2 !== -1)
           end = i2 + endStep;
       }
-      for (let ch; ch = text[i2 += 1]; ) {
+      for (let ch; ch = text2[i2 += 1]; ) {
         if (mode === FOLD_QUOTED && ch === "\\") {
           escStart = i2;
-          switch (text[i2 + 1]) {
+          switch (text2[i2 + 1]) {
             case "x":
               i2 += 3;
               break;
@@ -1050,12 +1050,12 @@ var require_foldFlowLines = __commonJS({
         }
         if (ch === "\n") {
           if (mode === FOLD_BLOCK)
-            i2 = consumeMoreIndentedLines(text, i2, indent.length);
+            i2 = consumeMoreIndentedLines(text2, i2, indent.length);
           end = i2 + indent.length + endStep;
           split2 = void 0;
         } else {
           if (ch === " " && prev && prev !== " " && prev !== "\n" && prev !== "	") {
-            const next = text[i2 + 1];
+            const next = text2[i2 + 1];
             if (next && next !== " " && next !== "\n" && next !== "	")
               split2 = i2;
           }
@@ -1067,12 +1067,12 @@ var require_foldFlowLines = __commonJS({
             } else if (mode === FOLD_QUOTED) {
               while (prev === " " || prev === "	") {
                 prev = ch;
-                ch = text[i2 += 1];
+                ch = text2[i2 += 1];
                 overflow = true;
               }
               const j = i2 > escEnd + 1 ? i2 - 2 : escStart - 1;
               if (escapedFolds[j])
-                return text;
+                return text2;
               folds.push(j);
               escapedFolds[j] = true;
               end = j + endStep;
@@ -1087,39 +1087,39 @@ var require_foldFlowLines = __commonJS({
       if (overflow && onOverflow)
         onOverflow();
       if (folds.length === 0)
-        return text;
+        return text2;
       if (onFold)
         onFold();
-      let res = text.slice(0, folds[0]);
+      let res = text2.slice(0, folds[0]);
       for (let i3 = 0; i3 < folds.length; ++i3) {
         const fold = folds[i3];
-        const end2 = folds[i3 + 1] || text.length;
+        const end2 = folds[i3 + 1] || text2.length;
         if (fold === 0)
           res = `
-${indent}${text.slice(0, end2)}`;
+${indent}${text2.slice(0, end2)}`;
         else {
           if (mode === FOLD_QUOTED && escapedFolds[fold])
-            res += `${text[fold]}\\`;
+            res += `${text2[fold]}\\`;
           res += `
-${indent}${text.slice(fold + 1, end2)}`;
+${indent}${text2.slice(fold + 1, end2)}`;
         }
       }
       return res;
     }
-    function consumeMoreIndentedLines(text, i2, indent) {
+    function consumeMoreIndentedLines(text2, i2, indent) {
       let end = i2;
       let start2 = i2 + 1;
-      let ch = text[start2];
+      let ch = text2[start2];
       while (ch === " " || ch === "	") {
         if (i2 < start2 + indent) {
-          ch = text[++i2];
+          ch = text2[++i2];
         } else {
           do {
-            ch = text[++i2];
+            ch = text2[++i2];
           } while (ch && ch !== "\n");
           end = i2;
           start2 = i2 + 1;
-          ch = text[start2];
+          ch = text2[start2];
         }
       }
       return end;
@@ -7370,1067 +7370,8 @@ import { writeFileSync } from "node:fs";
 import { join as join3, resolve as resolve2 } from "node:path";
 import { parseArgs } from "node:util";
 
-// src/extract.mjs
-import { createHash } from "node:crypto";
-var MAX_STRING = 200;
-var sha256 = (text) => createHash("sha256").update(text).digest("hex");
-var fieldAccess = (type, member, object) => (node) => node.type === type ? { member: node.childForFieldName(member), object: node.childForFieldName(object) } : null;
-var fieldCallee = (fields) => (node) => fields[node.type] ? node.childForFieldName(fields[node.type]) : null;
-function accessOf(node, access) {
-  const parts2 = node.parent && access(node.parent);
-  if (parts2?.member?.id === node.id) return { member: true, qualifier: parts2.object?.type === "identifier" ? parts2.object.text : null };
-  return parts2?.object?.id === node.id ? { qualifies: true } : {};
-}
-function isCallee(node, { access, callee }) {
-  if (node.parent && callee(node.parent)?.id === node.id) return true;
-  const target = node.parent && access(node.parent)?.member?.id === node.id ? node.parent : node;
-  return Boolean(target.parent && callee(target.parent)?.id === target.id);
-}
-var STRING_UP = 5;
-function stringContext(node, adapter) {
-  let partial = null;
-  let child = node;
-  for (let up = node.parent, hops = 0; up && hops < STRING_UP; child = up, up = up.parent, hops++) {
-    const callee = adapter.callee(up);
-    if (callee) return { callee: callee.text.slice(0, 100), partial };
-    if (up.type.includes("binary") && !partial) partial = up.child(0)?.id === child.id ? "left" : "right";
-  }
-  return { callee: null, partial };
-}
-function symbolFor(decl, node, qualified, ctx) {
-  const base = `${ctx.code}:${ctx.path}#${qualified}`;
-  const seen = (ctx.ids.get(base) ?? 0) + 1;
-  ctx.ids.set(base, seen);
-  const outer = decl.outer ?? node;
-  return {
-    id: seen === 1 ? base : `${base}~${seen}`,
-    name: decl.name.text,
-    kind: decl.kind,
-    file: ctx.path,
-    span: [outer.startPosition.row + 1, outer.endPosition.row + 1],
-    visibility: decl.visibility ?? "public",
-    roots: decl.roots ?? [],
-    overrides: [],
-    fingerprint: sha256(outer.text.replace(/\s+/g, " ")).slice(0, 16)
-  };
-}
-function extract(tree2, adapter, ctx) {
-  const out2 = { symbols: [], refs: [], bindings: [], defaultExport: null, strings: [], annotations: [], contracts: [], namespace: adapter.namespace?.(tree2.rootNode) ?? null };
-  const notRefs = /* @__PURE__ */ new Set();
-  const stack = [{ node: tree2.rootNode, field: null, scope: { level: "top", prefix: "", from: null } }];
-  while (stack.length) {
-    const { node, field, scope } = stack.pop();
-    const line = node.startPosition.row + 1;
-    const bindings = adapter.imports?.(node);
-    if (bindings) {
-      out2.bindings.push(...bindings.map((binding) => ({ ...binding, line })));
-      continue;
-    }
-    out2.defaultExport = adapter.exportDefault?.(node) ?? out2.defaultExport;
-    let inner = scope;
-    for (const decl of adapter.declare(node, scope.level, ctx.path)) {
-      const qualified = [decl.prefix ?? scope.prefix, decl.name.text].filter(Boolean).join(".");
-      const symbol = symbolFor(decl, node, qualified, ctx);
-      out2.symbols.push(symbol);
-      for (const { name: name2, args: args2 } of decl.annotations ?? []) out2.annotations.push({ symbol: symbol.id, name: name2, args: args2, line });
-      if (decl.contract) out2.contracts.push({ symbol: symbol.id, methods: decl.contract });
-      notRefs.add(decl.name.id);
-      decl.skip?.forEach((skipped) => notRefs.add(skipped.id));
-      inner = decl.scope ? { level: "class", prefix: qualified, from: symbol.id } : { level: "inner", prefix: scope.prefix, from: symbol.id };
-    }
-    if (adapter.identTypes.has(node.type) && !notRefs.has(node.id) && !adapter.isDeclName(node.parent?.type, field, node)) {
-      const kind = adapter.special(node) ?? (isCallee(node, adapter) ? "call" : "use");
-      out2.refs.push({ name: node.text, kind, line, from: scope.from, ...accessOf(node, adapter.access) });
-    }
-    adapter.mentions?.(node).forEach(({ name: name2 }) => out2.refs.push({ name: name2, kind: "use", line, from: scope.from }));
-    const string = adapter.string?.(node);
-    if (string && string.text.length <= MAX_STRING && /^\S+$/.test(string.text)) {
-      const { callee, partial } = stringContext(node, adapter);
-      const text = partial ? partial === "left" ? `${string.text}*` : `*${string.text}` : string.text;
-      out2.strings.push({ text, dynamic: Boolean(string.dynamic || partial), line, from: scope.from, callee });
-    }
-    for (let i2 = node.childCount - 1; i2 >= 0; i2--) {
-      stack.push({ node: node.child(i2), field: node.fieldNameForChild(i2), scope: inner });
-    }
-  }
-  adapter.finish?.(out2);
-  return out2;
-}
-
-// src/hidden/engine.mjs
-import { posix as posix6 } from "node:path";
-
-// src/resolve.mjs
+// src/build-files.mjs
 import { posix } from "node:path";
-function resolveRefs(files) {
-  const byFile = new Map(files.map((f) => [f.path, f]));
-  const world = {
-    byFile,
-    index: makeIndex(files),
-    tops: new Map(files.map((f) => [f.path, groupTopLevel(f.extracted.symbols)])),
-    names: new Set(files.flatMap((f) => f.extracted.symbols.map((s) => s.name)))
-  };
-  return files.flatMap((file) => resolveFile(file, world));
-}
-function makeIndex(files) {
-  const dirs = /* @__PURE__ */ new Map();
-  const namespaces = /* @__PURE__ */ new Map();
-  const nsOf = /* @__PURE__ */ new Map();
-  const add = (map, key, path) => (map.get(key) ?? map.set(key, []).get(key)).push(path);
-  for (const { path, extracted } of files) {
-    add(dirs, posix.dirname(path), path);
-    if (!extracted.namespace) continue;
-    nsOf.set(path, extracted.namespace);
-    add(namespaces, extracted.namespace, path);
-  }
-  return { paths: new Set(files.map((f) => f.path)), dirs, namespaces, nsOf };
-}
-var isTopLevel = (symbol) => !symbol.id.split("#")[1].includes(".");
-function groupTopLevel(symbols) {
-  const byName = /* @__PURE__ */ new Map();
-  for (const s of symbols) {
-    if (isTopLevel(s)) byName.set(s.name, [...byName.get(s.name) ?? [], s]);
-  }
-  return byName;
-}
-var topIn = (world, paths, name2) => paths.flatMap((p) => world.tops.get(p)?.get(name2) ?? []);
-function mentions(raw, bound, scope, world) {
-  const base = { from: raw.from, name: raw.name, kind: raw.kind, line: raw.line };
-  const pick = (candidates) => {
-    const unique = candidates.length === 1;
-    return [{ ...base, to: unique ? candidates[0].id : null, resolution: unique ? "resolved" : "name" }];
-  };
-  if (bound && !bound.name) {
-    if (raw.member) return pick(topIn(world, bound.files, raw.name));
-    const all = bound.files.flatMap((p) => [...world.tops.get(p).values()].flat());
-    return raw.qualifies ? [] : all.map((s) => ({ ...base, name: s.name, to: null, resolution: "name" }));
-  }
-  if (bound && !raw.member) {
-    return [{ ...base, name: bound.name, to: bound.symbol?.id ?? null, resolution: bound.symbol ? "resolved" : "name" }];
-  }
-  return pick(raw.member ? [] : topIn(world, scope, raw.name));
-}
-function resolveFile(file, world) {
-  const refs2 = [];
-  const bindings = /* @__PURE__ */ new Map();
-  const add = (partial) => {
-    const ref = { from: null, to: null, kind: "use", file: file.path, resolution: "name", source: "parser", ...partial };
-    const selfRef = ref.to !== null && ref.to === ref.from;
-    if (!selfRef && (ref.to || world.names.has(ref.name))) refs2.push(ref);
-  };
-  for (const binding of file.extracted.bindings) {
-    const target = bindTarget(binding, file, world);
-    if (binding.local) bindings.set(binding.local, target);
-    if (target.name) add({ name: target.name, kind: "import", line: binding.line, to: target.symbol?.id ?? null, resolution: target.symbol ? "resolved" : "name" });
-  }
-  const scope = file.lang.adapter.scopeFiles(file.path, world.index);
-  for (const raw of file.extracted.refs) {
-    mentions(raw, bindings.get(raw.member ? raw.qualifier : raw.name), scope, world).forEach(add);
-  }
-  return refs2;
-}
-function bindTarget(binding, file, world) {
-  const { adapter } = file.lang;
-  const files = adapter.targets(binding.spec, file.path, world.index);
-  if (binding.name === "*") return { files };
-  const name2 = binding.name === "default" ? files.map((p) => world.byFile.get(p).extracted.defaultExport).find(Boolean) : binding.name;
-  const candidates = name2 ? topIn(world, files, name2) : [];
-  const submodule = !candidates.length && binding.alt ? adapter.targets(binding.alt, file.path, world.index) : [];
-  if (submodule.length) return { files: submodule };
-  return { files, name: name2 ?? binding.local, symbol: candidates.length === 1 ? candidates[0] : null };
-}
-
-// src/scan.mjs
-import { createHash as createHash2 } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
-import { extname, join } from "node:path";
-
-// src/langs/go.mjs
-import { posix as posix2 } from "node:path";
-var DECL_PARENTS = /^(function_declaration|method_declaration|type_spec|type_alias|var_spec|const_spec|parameter_declaration|variadic_parameter_declaration|field_declaration|method_elem|type_parameter_declaration)$/;
-var TYPE_KINDS = { struct_type: "class", interface_type: "interface" };
-function declaration(kind, name2, outer, path, extra = {}) {
-  const text = name2.text;
-  const roots = [];
-  if (kind === "function" && (text === "main" || text === "init")) roots.push("entry point");
-  if (kind === "function" && path.endsWith("_test.go") && /^(Test|Benchmark|Example|Fuzz)/.test(text)) roots.push("test entry");
-  return { kind, name: name2, outer, roots, visibility: /^[A-Z]/.test(text) ? "public" : "private", ...extra };
-}
-function topDecl(node, path) {
-  const name2 = node.childForFieldName("name");
-  switch (node.type) {
-    case "function_declaration":
-      return [declaration("function", name2, node, path)];
-    case "method_declaration": {
-      const receiver = node.childForFieldName("receiver").descendantsOfType("type_identifier")[0];
-      return [declaration("method", name2, node, path, { prefix: receiver?.text, skip: receiver ? [receiver] : [] })];
-    }
-    case "type_spec":
-    case "type_alias": {
-      const type = node.childForFieldName("type");
-      const contract = type?.type === "interface_type" ? { contract: type.descendantsOfType("method_elem").map((m) => m.childForFieldName("name").text) } : {};
-      return [declaration(TYPE_KINDS[type?.type] ?? "type", name2, node.parent.namedChildCount === 1 ? node.parent : node, path, contract)];
-    }
-    case "var_spec":
-    case "const_spec": {
-      const outer = node.parent.type.endsWith("_declaration") ? node.parent : node;
-      return node.childrenForFieldName("name").map((n) => declaration("variable", n, outer, path));
-    }
-    default:
-      return [];
-  }
-}
-function importBindings(node) {
-  if (node.type !== "import_declaration") return null;
-  return node.descendantsOfType("import_spec").flatMap((spec) => {
-    const path = spec.childForFieldName("path").text.slice(1, -1);
-    const alias = spec.childForFieldName("name")?.text;
-    if (alias === "_" || alias === ".") return [];
-    const segments = path.split("/");
-    const last2 = /^v\d+$/.test(segments.at(-1)) ? segments.at(-2) : segments.at(-1);
-    return [{ local: alias ?? last2, name: "*", spec: path }];
-  });
-}
-var go_default = {
-  identTypes: /* @__PURE__ */ new Set(["identifier", "type_identifier", "field_identifier"]),
-  access: fieldAccess("selector_expression", "field", "operand"),
-  callee: fieldCallee({ call_expression: "function" }),
-  string: (node) => node.type === "interpreted_string_literal" || node.type === "raw_string_literal" ? { text: node.text.slice(1, -1) } : null,
-  declare: (node, level, path) => level === "top" ? topDecl(node, path) : [],
-  isDeclName: (parent, field) => field === "name" && DECL_PARENTS.test(parent),
-  special: (node) => node.type === "type_identifier" ? "type" : null,
-  imports: importBindings,
-  targets(spec, _from, { dirs }) {
-    const matches = [...dirs.keys()].filter((dir) => dir !== "." && (spec === dir || spec.endsWith(`/${dir}`)));
-    const best = matches.sort((a, b) => b.length - a.length)[0];
-    return best ? dirs.get(best).filter((p) => !p.endsWith("_test.go")) : [];
-  },
-  scopeFiles: (file, { dirs }) => dirs.get(posix2.dirname(file))
-};
-
-// src/langs/jvm.mjs
-function importBindings2(spec, { alias = null, wildcard = false } = {}) {
-  const parts2 = spec.split(".");
-  const classes = parts2.flatMap((part, i2) => /^[A-Z]/.test(part) && (wildcard || i2 < parts2.length - 1) ? [{ local: null, name: part, spec: parts2.slice(0, i2 + 1).join(".") }] : []);
-  const last2 = parts2.at(-1);
-  return wildcard ? classes : [...classes, { local: alias ?? last2, name: last2, spec }];
-}
-var targets = (spec, _from, { namespaces }) => namespaces.get(spec.slice(0, spec.lastIndexOf("."))) ?? [];
-var scopeFiles = (file, { namespaces, nsOf }) => namespaces.get(nsOf.get(file)) ?? [file];
-var wordEntries = (words, wanted) => wanted.filter((w) => words.has(w)).map((name2) => ({ name: name2, args: "" }));
-
-// src/langs/java.mjs
-var TYPES = { class_declaration: "class", interface_declaration: "interface", enum_declaration: "enum", record_declaration: "class", annotation_type_declaration: "interface" };
-var DECL_PARENTS2 = /* @__PURE__ */ new Set([
-  ...Object.keys(TYPES),
-  "method_declaration",
-  "constructor_declaration",
-  "compact_constructor_declaration",
-  "variable_declarator",
-  "formal_parameter",
-  "spread_parameter",
-  "enum_constant",
-  "catch_formal_parameter",
-  "annotation_type_element_declaration",
-  "resource"
-]);
-var INHERIT = /* @__PURE__ */ new Set(["superclass", "super_interfaces", "extends_interfaces"]);
-var KEPT_WORDS = ["static", "final"];
-var GETTER_ON = ["Data", "Getter", "Value"];
-var SETTER_ON = ["Data", "Setter"];
-var fieldAccessOf = fieldAccess("field_access", "field", "object");
-var last = (dotted2) => dotted2.slice(dotted2.lastIndexOf(".") + 1);
-function modifiersOf(node) {
-  const words = /* @__PURE__ */ new Set();
-  const annotations = [];
-  for (const c of node.children.find((child) => child.type === "modifiers")?.children ?? []) {
-    if (c.type === "marker_annotation" || c.type === "annotation") {
-      annotations.push({ name: last(c.childForFieldName("name").text), args: c.childForFieldName("arguments")?.text.slice(0, 1e3) ?? "" });
-    } else {
-      words.add(c.type);
-    }
-  }
-  return { visibility: words.has("private") ? "private" : "public", annotations: [...annotations, ...wordEntries(words, KEPT_WORDS)], words };
-}
-function declare(node, level) {
-  if (level === "inner") return [];
-  const common = (kind, name2, extra = {}) => {
-    const { visibility, annotations, words } = modifiersOf(node);
-    const roots = kind === "method" && name2.text === "main" && words.has("static") ? ["entry point"] : [];
-    return { kind, name: name2, visibility, annotations, roots, ...extra };
-  };
-  if (TYPES[node.type]) return [common(TYPES[node.type], node.childForFieldName("name"), { scope: true })];
-  if (level !== "class") return [];
-  if (node.type === "method_declaration" || node.type === "annotation_type_element_declaration") return [common("method", node.childForFieldName("name"))];
-  if (node.type === "enum_constant") return [common("field", node.childForFieldName("name"))];
-  if (node.type !== "field_declaration") return [];
-  const declarators = node.childrenForFieldName("declarator");
-  return declarators.map((d) => common("field", d.childForFieldName("name"), { outer: declarators.length === 1 ? node : d }));
-}
-function imports(node) {
-  if (node.type === "package_declaration") return [];
-  if (node.type !== "import_declaration") return null;
-  const spec = node.children.find((c) => c.type === "scoped_identifier" || c.type === "identifier")?.text;
-  return spec ? importBindings2(spec, { wildcard: node.children.some((c) => c.type === "asterisk") }) : [];
-}
-function lombok(out2) {
-  const names = /* @__PURE__ */ new Map();
-  for (const { symbol, name: name2 } of out2.annotations) names.set(symbol, [...names.get(symbol) ?? [], name2]);
-  const has = (id, list) => (names.get(id) ?? []).some((n) => list.includes(n));
-  const aliases = /* @__PURE__ */ new Map();
-  for (const field of out2.symbols.filter((s) => s.kind === "field" && !has(s.id, ["static"]))) {
-    const owner = field.id.replace(/~\d+$/, "").replace(/\.[^.#]+$/, "");
-    const cap3 = field.name[0].toUpperCase() + field.name.slice(1);
-    const accessors = [
-      ...has(owner, GETTER_ON) || has(field.id, ["Getter"]) ? [`get${cap3}`, `is${cap3}`] : [],
-      ...has(owner, SETTER_ON) || has(field.id, ["Setter"]) ? [`set${cap3}`] : [],
-      ...has(owner, ["With"]) || has(field.id, ["With"]) ? [`with${cap3}`] : []
-    ];
-    accessors.forEach((accessor) => aliases.set(accessor, field.name));
-  }
-  const synthesized = out2.refs.filter((r) => aliases.has(r.name)).map((r) => ({ ...r, name: aliases.get(r.name), kind: "use" }));
-  out2.refs.push(...synthesized);
-}
-var java_default = {
-  identTypes: /* @__PURE__ */ new Set(["identifier", "type_identifier"]),
-  access: (node) => node.type === "method_invocation" ? { member: node.childForFieldName("name"), object: node.childForFieldName("object") } : fieldAccessOf(node),
-  callee: fieldCallee({ method_invocation: "name", object_creation_expression: "type" }),
-  declare,
-  isDeclName: (parent, field) => field === "name" && DECL_PARENTS2.has(parent) || field === "parameters" && parent === "lambda_expression" || parent === "inferred_parameters",
-  special(node) {
-    for (let up = node.parent, depth = 0; up && depth < 3; up = up.parent, depth++) {
-      if (INHERIT.has(up.type)) return "inherit";
-      if (up.type === "annotation" || up.type === "marker_annotation") return "annotation";
-    }
-    return node.type === "type_identifier" ? "type" : null;
-  },
-  namespace: (root) => root.children.find((c) => c.type === "package_declaration")?.children.find((c) => c.type === "scoped_identifier" || c.type === "identifier")?.text ?? null,
-  string: (node) => node.type === "string_literal" ? { text: node.children.filter((c) => c.type.endsWith("fragment") || c.type === "escape_sequence").map((c) => c.text).join("") } : null,
-  imports,
-  targets,
-  scopeFiles,
-  finish: lombok
-};
-
-// src/langs/kotlin.mjs
-var TYPES2 = /* @__PURE__ */ new Set(["class_declaration", "object_declaration"]);
-var CONTAINERS = /* @__PURE__ */ new Set(["class_body", "enum_class_body", "source_file"]);
-var LOCAL = /* @__PURE__ */ new Set(["function_body", "anonymous_initializer", "getter", "setter", "lambda_literal", "block", "secondary_constructor", "property_delegate"]);
-var NAME_FIRST = /* @__PURE__ */ new Set(["variable_declaration", "class_parameter", "parameter", "enum_entry", "type_parameter"]);
-var KEPT_WORDS2 = ["override", "actual", "expect", "operator", "infix", "external"];
-var firstIdentifier = (node) => node?.children.find((c) => c.type === "identifier");
-var dotted = (node) => node.text.replace(/\s+/g, "");
-function modifiersOf2(node) {
-  const words = /* @__PURE__ */ new Set();
-  const annotations = [];
-  for (const c of node.children.find((child) => child.type === "modifiers")?.children ?? []) {
-    if (c.type !== "annotation") {
-      words.add(c.text);
-      continue;
-    }
-    const call = c.children.find((x) => x.type === "constructor_invocation");
-    const type = (call ?? c).children.find((x) => x.type === "user_type");
-    const name2 = type?.children.filter((x) => x.type === "identifier").at(-1)?.text;
-    if (name2) annotations.push({ name: name2, args: call?.children.find((x) => x.type === "value_arguments")?.text.slice(0, 1e3) ?? "" });
-  }
-  return { visibility: words.has("private") ? "private" : "public", annotations: [...annotations, ...wordEntries(words, KEPT_WORDS2)], words };
-}
-function isMember(node) {
-  for (let up = node.parent; up; up = up.parent) {
-    if (CONTAINERS.has(up.type)) return true;
-    if (LOCAL.has(up.type)) return false;
-  }
-  return true;
-}
-function declare2(node, level) {
-  if (level === "inner") return [];
-  const common = (kind, name2, extra = {}) => {
-    const { visibility, annotations } = modifiersOf2(node);
-    const main2 = level === "top" && kind === "function" && name2.text === "main";
-    return { kind, name: name2, visibility, annotations, roots: main2 ? ["entry point"] : [], ...extra };
-  };
-  switch (node.type) {
-    case "class_declaration": {
-      const kind = node.children.some((c) => c.type === "interface") ? "interface" : modifiersOf2(node).words.has("enum") ? "enum" : "class";
-      return [common(kind, node.childForFieldName("name"), { scope: true })];
-    }
-    case "object_declaration":
-      return [common("class", node.childForFieldName("name"), { scope: true })];
-    case "function_declaration":
-      return [common(level === "class" ? "method" : "function", node.childForFieldName("name"))];
-    case "type_alias":
-      return [common("type", node.childForFieldName("type"))];
-    case "enum_entry":
-      return [common("field", firstIdentifier(node))];
-    case "class_parameter":
-      return node.children.some((c) => c.type === "val" || c.type === "var") ? [common("field", firstIdentifier(node))] : [];
-    case "property_declaration": {
-      const name2 = firstIdentifier(node.children.find((c) => c.type === "variable_declaration"));
-      return name2 && isMember(node) ? [common(level === "class" ? "field" : "variable", name2)] : [];
-    }
-    default:
-      return [];
-  }
-}
-function imports2(node) {
-  if (node.type === "package_header") return [];
-  if (node.type !== "import") return null;
-  const spec = dotted(node.children.find((c) => c.type === "qualified_identifier"));
-  return importBindings2(spec, { alias: firstIdentifier(node)?.text, wildcard: node.children.some((c) => c.type === "*") });
-}
-function stringText(node) {
-  let text = "";
-  let dollar = false;
-  for (const c of node.children) {
-    const lone = c.type === "string_content" && c.text === "$";
-    if (c.type === "interpolation") text += "*";
-    else if (c.type === "string_content" && !lone) text += dollar ? `*${c.text.replace(/^\w+/, "")}` : c.text;
-    dollar = lone;
-  }
-  return text;
-}
-var kotlin_default = {
-  identTypes: /* @__PURE__ */ new Set(["identifier"]),
-  access: (node) => {
-    const [object, member] = node.type === "navigation_expression" ? node.namedChildren : [];
-    return member?.type === "identifier" ? { member, object } : null;
-  },
-  callee: (node) => node.type === "call_expression" ? node.firstNamedChild : null,
-  declare: declare2,
-  isDeclName: (parent, field, node) => field === "name" && (TYPES2.has(parent) || parent === "function_declaration") || field === "type" && parent === "type_alias" || NAME_FIRST.has(parent) && firstIdentifier(node.parent).id === node.id,
-  special(node) {
-    for (let up = node.parent, depth = 0; up && depth < 4; up = up.parent, depth++) {
-      if (up.type === "delegation_specifier") return "inherit";
-      if (up.type === "annotation") return "annotation";
-    }
-    return node.parent?.type === "user_type" ? "type" : null;
-  },
-  namespace: (root) => {
-    const header = root.children.find((c) => c.type === "package_header");
-    return header ? dotted(header.children.find((c) => c.type === "qualified_identifier")) : null;
-  },
-  mentions: (node) => {
-    const match = node.type === "string_content" && node.previousSibling?.text === "$" ? /^\w+/.exec(node.text) : null;
-    return match ? [{ name: match[0] }] : [];
-  },
-  string: (node) => node.type === "string_literal" ? { text: stringText(node), dynamic: node.children.some((c) => c.type === "interpolation" || c.text === "$") } : null,
-  imports: imports2,
-  targets,
-  scopeFiles
-};
-
-// src/langs/python.mjs
-import { posix as posix3 } from "node:path";
-var DECL_PARENTS3 = /^(function_definition|class_definition|keyword_argument|default_parameter|typed_default_parameter)$/;
-var isDunder = (name2) => /^__\w+__$/.test(name2);
-function decorators(outer) {
-  return outer.children.filter((c) => c.type === "decorator").map((decorator) => {
-    const expression2 = decorator.namedChildren[0];
-    const call = expression2.type === "call";
-    return { name: (call ? expression2.childForFieldName("function") : expression2).text, args: call ? expression2.childForFieldName("arguments").text.slice(0, 1e3) : "" };
-  });
-}
-function declaration2(kind, name2, outer, scope = false) {
-  const text = name2.text;
-  return [{
-    kind,
-    name: name2,
-    outer,
-    scope,
-    annotations: decorators(outer),
-    visibility: text.startsWith("_") && !isDunder(text) ? "private" : "public",
-    roots: isDunder(text) ? ["dunder"] : []
-  }];
-}
-function importBindings3(node) {
-  if (node.type === "import_statement") {
-    return node.childrenForFieldName("name").map((part) => {
-      const alias = part.childForFieldName("alias");
-      const module2 = (part.type === "aliased_import" ? part.childForFieldName("name") : part).text;
-      return { local: alias?.text ?? module2.split(".")[0], name: "*", spec: alias ? module2 : module2.split(".")[0] };
-    });
-  }
-  if (node.type !== "import_from_statement") return null;
-  const spec = node.childForFieldName("module_name").text;
-  return node.childrenForFieldName("name").map((part) => {
-    const name2 = (part.type === "aliased_import" ? part.childForFieldName("name") : part).text;
-    return { local: part.childForFieldName("alias")?.text ?? name2, name: name2, spec, alt: spec.endsWith(".") ? spec + name2 : `${spec}.${name2}` };
-  });
-}
-var python_default = {
-  identTypes: /* @__PURE__ */ new Set(["identifier"]),
-  access: fieldAccess("attribute", "attribute", "object"),
-  callee: fieldCallee({ call: "function" }),
-  string(node) {
-    if (node.type !== "string") return null;
-    const parts2 = node.children.filter((c) => c.type === "string_content" || c.type === "interpolation");
-    return { text: parts2.map((c) => c.type === "interpolation" ? "*" : c.text).join(""), dynamic: parts2.some((c) => c.type === "interpolation") };
-  },
-  declare(node, level) {
-    if (level === "inner") return [];
-    const outer = node.parent?.type === "decorated_definition" ? node.parent : node;
-    if (node.type === "function_definition") return declaration2(level === "class" ? "method" : "function", node.childForFieldName("name"), outer);
-    if (node.type === "class_definition") return declaration2("class", node.childForFieldName("name"), outer, true);
-    const left = node.childForFieldName("left");
-    if (node.type !== "assignment" || node.parent.type !== "expression_statement" || left?.type !== "identifier") return [];
-    return declaration2(level === "class" ? "field" : "variable", left, node.parent);
-  },
-  isDeclName: (parent, field) => field === "name" && DECL_PARENTS3.test(parent),
-  special(node) {
-    const parent = node.parent;
-    if (parent?.type === "argument_list" && parent.parent?.type === "class_definition") return "inherit";
-    for (let up = parent, depth = 0; up && depth < 3; up = up.parent, depth++) {
-      if (up.type === "decorator") return "annotation";
-      if (up.type === "type") return "type";
-    }
-    return null;
-  },
-  imports: importBindings3,
-  targets(spec, from, { paths }) {
-    const dots = spec.match(/^\.*/)[0].length;
-    let base = dots ? posix3.dirname(from) : "";
-    for (let i2 = 1; i2 < dots; i2++) base = posix3.dirname(base);
-    const stem = posix3.join(base, ...spec.slice(dots).split(".").filter(Boolean));
-    const found = [`${stem}.py`, `${stem}/__init__.py`].find((p) => paths.has(p));
-    return found ? [found] : [];
-  },
-  scopeFiles: (file) => [file]
-};
-
-// src/langs/typescript.mjs
-import { posix as posix4 } from "node:path";
-var TOP = {
-  function_declaration: "function",
-  generator_function_declaration: "function",
-  class_declaration: "class",
-  abstract_class_declaration: "class",
-  interface_declaration: "interface",
-  type_alias_declaration: "type",
-  enum_declaration: "enum"
-};
-var MEMBERS = { method_definition: "method", public_field_definition: "field", field_definition: "field" };
-var NAMES = /* @__PURE__ */ new Set(["identifier", "type_identifier", "property_identifier", "private_property_identifier"]);
-var FUNCTION_VALUES = /* @__PURE__ */ new Set(["arrow_function", "function_expression", "generator_function"]);
-var DECL_PARENTS4 = /* @__PURE__ */ new Set([
-  ...Object.keys(TOP),
-  ...Object.keys(MEMBERS),
-  "variable_declarator",
-  "method_signature",
-  "property_signature",
-  "abstract_method_signature",
-  "function_signature",
-  "type_parameter",
-  "enum_body",
-  "enum_assignment"
-]);
-var INHERIT2 = /* @__PURE__ */ new Set(["extends_clause", "implements_clause", "extends_type_clause", "class_heritage"]);
-var EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
-var exported = (node) => node.parent?.type === "export_statement" ? node.parent : node;
-function decorators2(...nodes) {
-  return nodes.flatMap((n) => n.children.filter((c) => c.type === "decorator")).map((decorator) => {
-    const expression2 = decorator.namedChildren[0];
-    const call = expression2.type === "call_expression";
-    return { name: (call ? expression2.childForFieldName("function") : expression2).text, args: call ? expression2.childForFieldName("arguments").text.slice(0, 1e3) : "" };
-  });
-}
-function topDecl2(node) {
-  if (TOP[node.type]) {
-    const outer2 = exported(node);
-    return [{ kind: TOP[node.type], name: node.childForFieldName("name"), outer: outer2, annotations: decorators2(node, outer2), scope: TOP[node.type] === "class", visibility: outer2 === node ? "private" : "public" }];
-  }
-  const name2 = node.childForFieldName("name");
-  if (node.type !== "variable_declarator" || name2?.type !== "identifier") return [];
-  const list = node.parent;
-  if (exported(list).parent?.type !== "program") return [];
-  const outer = list.namedChildCount === 1 ? exported(list) : node;
-  const kind = FUNCTION_VALUES.has(node.childForFieldName("value")?.type) ? "function" : "variable";
-  return [{ kind, name: name2, outer, visibility: exported(list) === list ? "private" : "public" }];
-}
-function memberDecl(node) {
-  const name2 = node.childForFieldName("name") ?? node.childForFieldName("property");
-  if (!NAMES.has(name2?.type) || name2.text === "constructor") return [];
-  const hidden = name2.type === "private_property_identifier" || node.children.some((c) => c.type === "accessibility_modifier" && c.text === "private");
-  return [{ kind: MEMBERS[node.type], name: name2, annotations: decorators2(node), visibility: hidden ? "private" : "public" }];
-}
-function specifiers(clause, spec, bound) {
-  return clause.namedChildren.filter((s) => s.type === "import_specifier" || s.type === "export_specifier").map((s) => {
-    const name2 = s.childForFieldName("name").text;
-    return { local: bound ? (s.childForFieldName("alias") ?? s.childForFieldName("name")).text : null, name: name2, spec };
-  });
-}
-function importBindings4(node) {
-  const source = node.childForFieldName("source");
-  if (!source || node.type !== "import_statement" && node.type !== "export_statement") return null;
-  const spec = source.text.slice(1, -1);
-  return node.namedChildren.flatMap((part) => {
-    if (part.type === "export_clause") return specifiers(part, spec, false);
-    if (part.type !== "import_clause") return [];
-    return part.namedChildren.flatMap((c) => {
-      if (c.type === "identifier") return [{ local: c.text, name: "default", spec }];
-      if (c.type === "namespace_import") return [{ local: c.namedChildren[0].text, name: "*", spec }];
-      return c.type === "named_imports" ? specifiers(c, spec, true) : [];
-    });
-  });
-}
-var typescript_default = {
-  identTypes: /* @__PURE__ */ new Set([...NAMES, "shorthand_property_identifier"]),
-  access: fieldAccess("member_expression", "property", "object"),
-  callee: fieldCallee({ call_expression: "function", new_expression: "constructor" }),
-  string(node) {
-    if (node.type === "string") return { text: node.text.slice(1, -1) };
-    if (node.type !== "template_string") return null;
-    const parts2 = node.children.slice(1, -1);
-    return { text: parts2.map((c) => c.type === "template_substitution" ? "*" : c.text).join(""), dynamic: parts2.some((c) => c.type === "template_substitution") };
-  },
-  declare(node, level) {
-    if (level === "top") return topDecl2(node);
-    return level === "class" && MEMBERS[node.type] ? memberDecl(node) : [];
-  },
-  isDeclName: (parent, field) => field === "name" && DECL_PARENTS4.has(parent) || field === "alias" || field === "pattern" && /_parameter$/.test(parent) || field === "parameter" && (parent === "arrow_function" || parent === "catch_clause"),
-  special(node) {
-    for (let up = node.parent, depth = 0; up && depth < 3; up = up.parent, depth++) {
-      if (INHERIT2.has(up.type)) return "inherit";
-      if (up.type === "decorator") return "annotation";
-    }
-    return node.type === "type_identifier" ? "type" : null;
-  },
-  imports: importBindings4,
-  exportDefault(node) {
-    if (node.type !== "export_statement" || !node.children.some((c) => c.type === "default")) return null;
-    const target = node.childForFieldName("declaration") ?? node.childForFieldName("value");
-    return (target?.type === "identifier" ? target : target?.childForFieldName("name"))?.text ?? null;
-  },
-  targets(spec, from, { paths }) {
-    if (!spec.startsWith(".")) return [];
-    const base = posix4.join(posix4.dirname(from), spec);
-    const stem = base.replace(/\.[mc]?[jt]sx?$/, "");
-    const found = [base, ...EXTENSIONS.map((e) => stem + e), ...EXTENSIONS.map((e) => `${stem}/index${e}`)].find((p) => paths.has(p));
-    return found ? [found] : [];
-  },
-  scopeFiles: (file) => [file]
-};
-
-// src/langs.mjs
-var LANGS = [
-  { name: "typescript", code: "ts", exts: [".ts", ".mts", ".cts"], pkg: "tree-sitter-typescript", wasm: "tree-sitter-typescript.wasm", adapter: typescript_default },
-  { name: "tsx", code: "ts", exts: [".tsx"], pkg: "tree-sitter-typescript", wasm: "tree-sitter-tsx.wasm", adapter: typescript_default },
-  { name: "javascript", code: "js", exts: [".js", ".jsx", ".mjs", ".cjs"], pkg: "tree-sitter-javascript", wasm: "tree-sitter-javascript.wasm", adapter: typescript_default },
-  { name: "python", code: "py", exts: [".py"], pkg: "tree-sitter-python", wasm: "tree-sitter-python.wasm", adapter: python_default },
-  { name: "go", code: "go", exts: [".go"], pkg: "tree-sitter-go", wasm: "tree-sitter-go.wasm", adapter: go_default },
-  { name: "kotlin", code: "kt", exts: [".kt"], pkg: "@tree-sitter-grammars/tree-sitter-kotlin", wasm: "tree-sitter-kotlin.wasm", adapter: kotlin_default },
-  { name: "java", code: "java", exts: [".java"], pkg: "tree-sitter-java", wasm: "tree-sitter-java.wasm", adapter: java_default }
-];
-
-// src/scan.mjs
-var SKIP_DIRS = /* @__PURE__ */ new Set([
-  "node_modules",
-  "vendor",
-  ".git",
-  ".stalecut",
-  ".venv",
-  "venv",
-  "__pycache__",
-  ".gradle",
-  ".idea",
-  "dist",
-  "out",
-  "coverage",
-  ".next"
-]);
-var BUILD_OUTPUT = /* @__PURE__ */ new Set(["build", "target"]);
-var MAX_BYTES = 1e6;
-var MINIFIED_LINE = 300;
-var byExt = new Map(LANGS.flatMap((lang) => lang.exts.map((ext) => [ext, lang])));
-function listFiles(root, wants = () => false) {
-  const found = [];
-  const walk = (rel, generatedOnly) => {
-    for (const entry of readdirSync(join(root, rel), { withFileTypes: true })) {
-      if (entry.isSymbolicLink()) continue;
-      const path = rel ? `${rel}/${entry.name}` : entry.name;
-      if (generatedOnly && !(entry.isDirectory() && entry.name.startsWith("generated"))) continue;
-      if (entry.isDirectory()) {
-        if (BUILD_OUTPUT.has(entry.name)) walk(path, true);
-        else if (!SKIP_DIRS.has(entry.name)) walk(path, false);
-      } else if (byExt.has(extname(entry.name))) {
-        found.push({ path, lang: byExt.get(extname(entry.name)) });
-      } else if (wants(path)) {
-        found.push({ path, lang: null });
-      }
-    }
-  };
-  walk("", false);
-  return found.sort((a, b) => a.path < b.path ? -1 : 1);
-}
-function readSource(root, path) {
-  const bytes = readFileSync(join(root, path));
-  const sha2562 = createHash2("sha256").update(bytes).digest("hex");
-  if (bytes.length > MAX_BYTES) return { sha256: sha2562, skipped: "size" };
-  const text = bytes.toString("utf8");
-  return text.length / text.split("\n").length > MINIFIED_LINE ? { sha256: sha2562, skipped: "minified" } : { sha256: sha2562, text };
-}
-
-// src/hidden/bind.mjs
-import { posix as posix5 } from "node:path";
-
-// hidden/go.json
-var go_default2 = {
-  profile: "go",
-  langs: ["go"],
-  rules: [
-    {
-      id: "implicit-interfaces",
-      extractor: "implicit-interface",
-      roots: "implements",
-      known: {
-        "fmt.Stringer": ["String"],
-        "fmt.GoStringer": ["GoString"],
-        "fmt.Formatter": ["Format"],
-        error: ["Error"],
-        "json.Marshaler": ["MarshalJSON"],
-        "json.Unmarshaler": ["UnmarshalJSON"],
-        "encoding.TextMarshaler": ["MarshalText"],
-        "encoding.TextUnmarshaler": ["UnmarshalText"],
-        "encoding.BinaryMarshaler": ["MarshalBinary"],
-        "encoding.BinaryUnmarshaler": ["UnmarshalBinary"],
-        "yaml.Marshaler": ["MarshalYAML"],
-        "yaml.Unmarshaler": ["UnmarshalYAML"],
-        "sort.Interface": ["Len", "Less", "Swap"],
-        "heap.Interface": ["Push", "Pop"],
-        "io.Reader": ["Read"],
-        "io.Writer": ["Write"],
-        "io.Closer": ["Close"],
-        "io.Seeker": ["Seek"],
-        "io.ByteReader": ["ReadByte"],
-        "io.StringWriter": ["WriteString"],
-        "io.WriterTo": ["WriteTo"],
-        "io.ReaderFrom": ["ReadFrom"],
-        "http.Handler": ["ServeHTTP"],
-        "driver.Valuer": ["Value"],
-        "sql.Scanner": ["Scan"],
-        "flag.Value": ["String", "Set"],
-        "errors.Unwrap": ["Unwrap"],
-        "errors.Is": ["Is"],
-        "errors.As": ["As"],
-        "context.Context": ["Deadline", "Done", "Err", "Value"]
-      }
-    },
-    { id: "test-files", extractor: "symbol", roots: "test source", files: ["**/*_test.go"] },
-    { id: "link-directives", extractor: "line-pattern", files: ["**/*.go"], pattern: "^//(?:go:linkname|export)\\s+(\\w+)", via: "keep", target: "name" },
-    { id: "generate-types", extractor: "line-pattern", files: ["**/*.go"], pattern: "^//go:generate\\b.*?-type[= ]([A-Za-z_]\\w*)", via: "config", target: "name" },
-    { id: "template-members", extractor: "expression", files: ["**/*.{go,tmpl,gohtml,tpl,html}"], pattern: "\\{\\{([^{}]{1,200})\\}\\}", via: "template", target: "name" },
-    { id: "reflect-by-name", extractor: "string-literal", callees: ["MethodByName", "FieldByName", "Lookup"], via: "reflection", target: "name" }
-  ]
-};
-
-// hidden/java.json
-var java_default2 = {
-  profile: "java",
-  langs: ["java", "kt"],
-  rules: [
-    {
-      id: "spring-component",
-      extractor: "annotation",
-      roots: "Spring or Jakarta component",
-      names: ["Component", "Service", "Repository", "Controller", "RestController", "Configuration", "ControllerAdvice", "RestControllerAdvice", "SpringBootApplication", "EnableAutoConfiguration", "ConfigurationProperties", "WebFilter", "WebServlet", "WebListener", "Stateless", "Stateful", "MessageDriven", "Path", "Provider", "FeignClient"]
-    },
-    {
-      id: "spring-handler",
-      extractor: "annotation",
-      roots: "framework handler or injection point",
-      names: ["Bean", "RequestMapping", "GetMapping", "PostMapping", "PutMapping", "DeleteMapping", "PatchMapping", "ExceptionHandler", "ModelAttribute", "InitBinder", "Scheduled", "EventListener", "TransactionalEventListener", "KafkaListener", "RabbitListener", "JmsListener", "PostConstruct", "PreDestroy", "Autowired", "Inject", "Resource", "Value", "Qualifier", "GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS", "Produces", "Consumes", "Async", "Cacheable", "CacheEvict", "Transactional", "PreAuthorize", "PostAuthorize", "Secured", "RolesAllowed"]
-    },
-    { id: "jpa-entity", extractor: "annotation", roots: "JPA entity", members: true, names: ["Entity", "Embeddable", "MappedSuperclass", "XmlRootElement", "XmlType", "Document"] },
-    {
-      id: "jpa-mapping",
-      extractor: "annotation",
-      roots: "JPA or JAXB mapping",
-      names: ["Id", "EmbeddedId", "Column", "Embedded", "ManyToOne", "OneToMany", "ManyToMany", "OneToOne", "JoinColumn", "JoinTable", "Convert", "Version", "Enumerated", "Table", "XmlElement", "XmlAttribute", "XmlAccessorType", "Query", "NamedQuery", "NamedQueries", "NamedNativeQuery", "Modifying", "PrePersist", "PostPersist", "PreUpdate", "PostUpdate", "PreRemove", "PostLoad"]
-    },
-    { id: "jpql-names", extractor: "annotation-words", via: "config", names: ["Query", "NamedQuery", "NamedNativeQuery", "SqlResultSetMapping", "Formula", "Where"] },
-    {
-      id: "jackson",
-      extractor: "annotation",
-      roots: "serialization",
-      names: ["JsonProperty", "JsonCreator", "JsonGetter", "JsonSetter", "JsonAnyGetter", "JsonAnySetter", "JsonValue", "JsonDeserialize", "JsonSerialize", "JsonSubTypes", "JsonTypeInfo", "JsonIgnoreProperties", "JsonTypeName", "JsonUnwrapped", "JsonView", "JsonFormat", "JsonAlias", "JsonManagedReference", "JsonBackReference", "JsonIdentityInfo"]
-    },
-    { id: "mapper", extractor: "annotation", roots: "MyBatis or MapStruct mapper", members: true, names: ["Mapper", "MapperScan"] },
-    {
-      id: "generated-code",
-      extractor: "annotation",
-      roots: "annotation processor output may use it",
-      unlessGenerated: true,
-      names: ["AutoValue", "Module", "Provides", "Binds", "Component", "Subcomponent", "Generated", "AutoService", "AutoFactory", "Immutable", "Value.Immutable"]
-    },
-    { id: "override", extractor: "annotation", roots: "override", names: ["Override", "override"] },
-    { id: "contract-modifier", extractor: "annotation", roots: "called by syntax, not by name", names: ["operator", "infix", "external"] },
-    {
-      id: "test-annotation",
-      extractor: "annotation",
-      roots: "test entry",
-      names: ["Test", "ParameterizedTest", "RepeatedTest", "TestFactory", "TestTemplate", "BeforeEach", "AfterEach", "BeforeAll", "AfterAll", "Before", "After", "BeforeClass", "AfterClass", "DataProvider", "Rule", "ClassRule", "ExtendWith", "RunWith", "SpringBootTest", "Nested"]
-    },
-    { id: "suppressed-unused", extractor: "annotation", roots: "suppressed as unused on purpose", names: ["SuppressWarnings", "Suppress"], argsInclude: "unused" },
-    { id: "serialization-hooks", extractor: "symbol", roots: "serialization hook", name: "^(readObject|writeObject|readResolve|writeReplace|readObjectNoData|serialVersionUID)$" },
-    { id: "bean-property", extractor: "symbol", kinds: ["method"], roots: "bean property accessor", name: "^(get|set|is)[A-Z]" },
-    { id: "test-source", extractor: "symbol", roots: "test source", files: ["**/src/test/**", "**/src/integrationTest/**", "**/src/testFixtures/**", "**/src/*Test/**"] },
-    { id: "spring-xml-class", extractor: "xml-attr", files: ["**/*.xml"], attrs: ["class", "factory-class", "interface"], via: "di", target: "fqn" },
-    { id: "spring-xml-bean-ref", extractor: "xml-attr", files: ["**/*.xml"], attrs: ["ref", "parent", "depends-on", "factory-bean", "value-ref", "bean"], via: "di", target: "bean" },
-    { id: "spring-xml-method", extractor: "xml-attr", files: ["**/*.xml"], attrs: ["factory-method", "init-method", "destroy-method"], via: "di", target: "name" },
-    { id: "spring-xml-property", extractor: "xml-attr", files: ["**/*.xml"], elements: ["property", "constructor-arg"], attrs: ["name"], via: "di", target: "property", accessors: true },
-    { id: "mybatis-types", extractor: "xml-attr", files: ["**/*.xml"], elements: ["mapper", "resultMap", "select", "insert", "update", "delete", "parameterMap", "association", "collection", "typeAlias", "result", "id"], attrs: ["namespace", "type", "resultType", "parameterType", "javaType", "typeHandler", "ofType", "alias"], via: "config", target: "fqn" },
-    { id: "mybatis-statements", extractor: "xml-attr", files: ["**/*Mapper.xml", "**/mapper/**/*.xml", "**/mappers/**/*.xml"], elements: ["select", "insert", "update", "delete", "sql", "resultMap"], attrs: ["id"], via: "config", target: "name" },
-    { id: "mybatis-properties", extractor: "xml-attr", files: ["**/*Mapper.xml", "**/mapper/**/*.xml", "**/mappers/**/*.xml"], elements: ["result", "id", "association", "collection"], attrs: ["property"], via: "config", target: "property", accessors: true },
-    { id: "jpa-orm-xml", extractor: "xml-attr", files: ["**/orm.xml", "**/persistence.xml", "**/*.hbm.xml"], elements: ["entity", "embeddable", "mapped-superclass", "class", "hibernate-mapping"], attrs: ["class", "name"], via: "config", target: "fqn" },
-    { id: "jpa-orm-fields", extractor: "xml-attr", files: ["**/orm.xml", "**/*.hbm.xml"], elements: ["basic", "id", "embedded", "many-to-one", "one-to-many", "many-to-many", "one-to-one", "property", "element-collection"], attrs: ["name"], via: "config", target: "property", accessors: true },
-    { id: "persistence-classes", extractor: "xml-text", files: ["**/persistence.xml"], elements: ["class", "provider"], via: "config", target: "fqn" },
-    { id: "web-xml-classes", extractor: "xml-text", files: ["**/web.xml", "**/*.tld", "**/faces-config.xml"], elements: ["servlet-class", "filter-class", "listener-class", "tag-class", "tagclass", "function-class", "validator-class", "managed-bean-class", "converter-class"], via: "manifest", target: "fqn" },
-    { id: "build-main-class", extractor: "xml-text", files: ["**/pom.xml"], elements: ["mainClass", "start-class", "main.class"], via: "manifest", target: "fqn" },
-    { id: "gradle-main-class", extractor: "line-pattern", files: ["**/build.gradle", "**/build.gradle.kts"], pattern: `mainClass(?:Name)?(?:\\.set\\(|\\s*=)\\s*["']([\\w.$]+)["']`, via: "manifest", target: "fqn" },
-    { id: "spring-factories", extractor: "properties", files: ["**/META-INF/spring.factories"], split: ",", via: "services", target: "fqn" },
-    { id: "spring-imports", extractor: "line-list", files: ["**/META-INF/spring/*.imports"], via: "services", target: "fqn" },
-    { id: "service-loader", extractor: "line-list", files: ["**/META-INF/services/*"], via: "services", target: "fqn" },
-    { id: "spring-config-classes", extractor: "properties", files: ["**/application*.properties", "**/bootstrap*.properties"], split: ",", via: "config", target: "fqn" },
-    { id: "spring-config-yaml", extractor: "tree", files: ["**/application*.yml", "**/application*.yaml", "**/bootstrap*.yml"], paths: ["driver-class-name", "class-name", "class", "handler-class", "type"], via: "config", target: "fqn" },
-    { id: "message-keys", extractor: "properties", files: ["**/messages*.properties", "**/*Messages*.properties", "**/i18n/**/*.properties", "**/ValidationMessages*.properties"], keys: true, via: "i18n", target: "name" },
-    { id: "template-expressions", extractor: "expression", files: ["**/*.{jsp,jspx,tag,tagx,html,xhtml,ftl,ftlh,vm,jsf}"], pattern: "[$#*@]\\{([^{}]{1,200})\\}", via: "template", target: "property", accessors: true },
-    { id: "template-bare-fields", extractor: "line-pattern", files: ["**/*.{jsp,jspx,html,xhtml,ftl,ftlh,vm}"], pattern: "\\*\\{\\s*([A-Za-z_]\\w*)", via: "template", target: "property", accessors: true },
-    { id: "jsp-classes", extractor: "line-pattern", files: ["**/*.{jsp,jspx,tag,tagx}"], pattern: '\\b(?:class|type|import)\\s*=\\s*"([A-Za-z_][\\w.$]*)"', via: "template", target: "fqn" },
-    { id: "jsp-scriptlet-calls", extractor: "line-pattern", files: ["**/*.{jsp,jspx,tag}"], pattern: "\\.\\s*([A-Za-z_]\\w*)\\s*\\(", via: "template", target: "name" },
-    { id: "class-by-name", extractor: "string-literal", callees: ["Class.forName", "forName", "loadClass", "findClass", "ClassUtils.forName", "getBean"], via: "reflection", target: "fqn" },
-    { id: "member-by-name", extractor: "string-literal", callees: ["getMethod", "getDeclaredMethod", "getField", "getDeclaredField", "findMethod", "findField", "getProperty", "setProperty", "invoke"], via: "reflection", target: "name" }
-  ]
-};
-
-// hidden/kotlin-android.json
-var kotlin_android_default = {
-  profile: "kotlin-android",
-  langs: ["kt"],
-  rules: [
-    {
-      id: "di",
-      extractor: "annotation",
-      roots: "dependency injection",
-      names: ["Inject", "Provides", "Binds", "Module", "InstallIn", "HiltAndroidApp", "AndroidEntryPoint", "HiltViewModel", "EntryPoint", "AssistedInject", "AssistedFactory", "IntoSet", "IntoMap", "Multibinds", "Single", "Factory", "KoinViewModel", "ComponentScan"]
-    },
-    { id: "room-classes", extractor: "annotation", roots: "Room entity or DAO", members: true, names: ["Entity", "Dao", "Database", "Embedded", "Relation", "Fts4"] },
-    { id: "room-members", extractor: "annotation", roots: "Room mapping", names: ["Query", "Insert", "Update", "Delete", "Upsert", "RawQuery", "Transaction", "TypeConverter", "TypeConverters", "PrimaryKey", "ColumnInfo", "ForeignKey", "Ignore"] },
-    { id: "room-query-names", extractor: "annotation-words", via: "config", names: ["Query", "RawQuery", "DatabaseView"] },
-    { id: "serialization-classes", extractor: "annotation", roots: "serialization", members: true, names: ["Serializable", "Parcelize", "JsonClass", "Keep", "KeepForSdk"] },
-    { id: "serialization-names", extractor: "annotation", roots: "serialization", names: ["SerialName", "SerializedName", "Json", "Contextual", "Polymorphic"] },
-    { id: "preview", extractor: "annotation", roots: "preview", names: ["Preview", "PreviewParameter", "PreviewLightDark", "PreviewFontScale", "PreviewScreenSizes"] },
-    { id: "java-interop", extractor: "annotation", roots: "Java interop", names: ["JvmStatic", "JvmName", "JvmOverloads", "JvmField", "JvmDefault", "JvmSuppressWildcards"] },
-    { id: "framework-callback", extractor: "annotation", roots: "framework callback", names: ["JavascriptInterface", "BindingAdapter", "InverseBindingAdapter", "BindingMethods", "OnLifecycleEvent", "Subscribe"] },
-    { id: "platform-pair", extractor: "annotation", roots: "expect/actual pair", names: ["expect", "actual"] },
-    { id: "stored-key", extractor: "symbol", kinds: ["field", "variable"], roots: "stored-data key", name: "^((KEY|PREF|PREFS|PREFERENCE|COLUMN|TABLE|EXTRA|ARG|ARGUMENT|BUNDLE)_[A-Z0-9_]+|[A-Z0-9_]+_(KEY|PREF|COLUMN|EXTRA))$" },
-    { id: "manifest-components", extractor: "xml-attr", files: ["**/AndroidManifest.xml"], elements: ["application", "activity", "activity-alias", "service", "receiver", "provider", "instrumentation"], attrs: ["android:name", "android:targetActivity", "android:backupAgent", "android:appComponentFactory", "android:manageSpaceActivity", "android:parentActivityName"], via: "manifest", target: "fqn" },
-    { id: "resource-classes", extractor: "xml-attr", files: ["**/res/layout*/**/*.xml", "**/res/navigation*/**/*.xml", "**/res/menu*/**/*.xml", "**/res/xml*/**/*.xml", "**/res/drawable*/**/*.xml"], attrs: ["class", "android:name", "tools:context", "android:fragment", "app:argType", "app:layoutManager"], via: "template", target: "fqn" },
-    { id: "resource-views", extractor: "xml-element", files: ["**/res/layout*/**/*.xml", "**/res/navigation*/**/*.xml", "**/res/xml*/**/*.xml"], via: "template", target: "fqn" },
-    { id: "on-click", extractor: "xml-attr", files: ["**/res/layout*/**/*.xml", "**/res/menu*/**/*.xml"], attrs: ["android:onClick"], via: "template", target: "name" },
-    { id: "data-binding", extractor: "expression", files: ["**/res/layout*/**/*.xml"], pattern: "@\\{([^{}]{1,200})\\}", via: "template", target: "property" },
-    { id: "keep-rules", extractor: "keep-rules", files: ["**/*.pro", "**/proguard*.txt", "**/*proguard*.cfg"], via: "keep" },
-    { id: "build-config-field", extractor: "line-pattern", files: ["**/build.gradle", "**/build.gradle.kts"], pattern: 'buildConfigField\\(\\s*"[^"]*"\\s*,\\s*"(\\w+)"', via: "config", target: "name" },
-    { id: "nav-routes", extractor: "string-literal", callees: ["composable", "navigate", "popBackStack", "navigation", "dialog", "NavHost"], via: "route", target: "name" }
-  ]
-};
-
-// hidden/python.json
-var python_default2 = {
-  profile: "python",
-  langs: ["py"],
-  rules: [
-    { id: "test-files", extractor: "symbol", roots: "test source", files: ["**/test_*.py", "**/*_test.py", "**/conftest.py", "**/tests/**"] },
-    { id: "entry-files", extractor: "symbol", roots: "framework entry file", files: ["**/manage.py", "**/setup.py", "**/wsgi.py", "**/asgi.py", "**/__main__.py", "**/migrations/*.py", "**/management/commands/*.py"] },
-    {
-      id: "decorators",
-      extractor: "annotation",
-      roots: "framework decorator",
-      names: ["route", "get", "post", "put", "delete", "patch", "websocket", "api_view", "action", "receiver", "task", "shared_task", "periodic_task", "command", "group", "callback", "fixture", "hookimpl", "hookspec", "validator", "field_validator", "model_validator", "root_validator", "on_event", "errorhandler", "before_request", "after_request", "context_processor", "template_filter", "template_global", "listener", "subscriber", "register"]
-    },
-    { id: "dynamic-import", extractor: "dynamic-import", callees: ["importlib.import_module", "import_module", "__import__"], via: "reflection" },
-    { id: "settings-strings", extractor: "string-literal", files: ["**/settings*.py", "**/settings/*.py", "**/celery*.py"], via: "config", target: "fqn" },
-    { id: "url-strings", extractor: "string-literal", files: ["**/urls.py", "**/urls/*.py", "**/routing.py"], via: "route", target: "fqn" },
-    { id: "setup-entry-points", extractor: "string-literal", files: ["**/setup.py"], via: "manifest", target: "fqn" },
-    { id: "all-list", extractor: "string-literal", inSymbol: "__all__", via: "config", target: "name" },
-    { id: "attribute-by-name", extractor: "string-literal", callees: ["getattr", "hasattr", "setattr", "delattr"], via: "reflection", target: "name" },
-    { id: "pyproject-entry-points", extractor: "tree", files: ["**/pyproject.toml"], paths: ["project.scripts", "project.gui-scripts", "project.entry-points", "tool.poetry.scripts", "tool.poetry.plugins"], via: "manifest", target: "fqn" },
-    { id: "setup-cfg-entry-points", extractor: "properties", files: ["**/setup.cfg"], via: "manifest", target: "fqn" },
-    { id: "template-members", extractor: "expression", files: ["**/templates/**/*.html", "**/*.jinja", "**/*.j2"], pattern: "\\{\\{([^{}]{1,200})\\}\\}", via: "template", target: "name" }
-  ]
-};
-
-// hidden/typescript.json
-var typescript_default2 = {
-  profile: "typescript",
-  langs: ["ts", "js"],
-  rules: [
-    {
-      id: "file-routes",
-      extractor: "symbol",
-      visibility: "public",
-      roots: "file-based route",
-      files: ["**/app/**/{page,layout,loading,error,not-found,template,default,route,global-error,head,sitemap,robots,manifest}.{ts,tsx,js,jsx,mjs}", "**/pages/**/*.{ts,tsx,js,jsx,mjs}", "**/routes/**/*.{ts,tsx,js,jsx,mjs}", "**/middleware.{ts,js}", "**/instrumentation.{ts,js}"]
-    },
-    {
-      id: "tooling-files",
-      extractor: "symbol",
-      roots: "test or tooling file",
-      files: ["**/*.stories.*", "**/*.story.*", "**/__mocks__/**", "**/__tests__/**", "**/*.{test,spec}.{ts,tsx,js,jsx,mjs}", "**/*.config.{ts,js,mjs,cjs}", "**/.storybook/**", "**/*.d.ts", "**/cypress/**", "**/e2e/**"]
-    },
-    {
-      id: "decorators",
-      extractor: "annotation",
-      roots: "decorator or DI",
-      names: ["Component", "Injectable", "Controller", "Module", "NgModule", "Directive", "Pipe", "Get", "Post", "Put", "Delete", "Patch", "Input", "Output", "HostListener", "HostBinding", "ViewChild", "Inject", "Resolver", "Query", "Mutation", "Field", "Column", "PrimaryGeneratedColumn", "Prop", "WebSocketGateway", "SubscribeMessage", "Cron", "Process"]
-    },
-    { id: "decorated-models", extractor: "annotation", roots: "decorated model", members: true, names: ["Entity", "ObjectType", "InputType", "Schema", "Table"] },
-    { id: "dynamic-import", extractor: "dynamic-import", callees: ["import", "require", "require.resolve", "import.meta.glob", "import.meta.globEager"], via: "reflection" },
-    { id: "route-strings", extractor: "string-literal", files: ["**/*[rR]oute*.{ts,tsx,js,jsx,mjs}", "**/router*.{ts,tsx,js,jsx,mjs}"], via: "route", target: "name" },
-    { id: "package-entries", extractor: "tree", files: ["**/package.json"], paths: ["main", "module", "browser", "types", "typings", "bin", "exports"], via: "manifest", target: "path" },
-    { id: "package-scripts", extractor: "tree", files: ["**/package.json"], paths: ["scripts"], split: "space", via: "config", target: "path" },
-    { id: "i18n-keys", extractor: "tree", files: ["**/{locales,locale,i18n,lang,translations,messages}/**/*.json"], paths: ["*"], keys: true, via: "i18n", target: "name" }
-  ]
-};
-
-// src/hidden/rules.mjs
-var TEXT = /* @__PURE__ */ new Set(["xml-attr", "xml-element", "xml-text", "tree", "properties", "line-list", "keep-rules", "line-pattern", "expression"]);
-var SOURCE = /* @__PURE__ */ new Set(["annotation", "annotation-words", "symbol", "string-literal", "dynamic-import", "implicit-interface"]);
-var VIA = /* @__PURE__ */ new Set(["manifest", "route", "di", "keep", "i18n", "config", "reflection", "services", "template", "serialization", "string"]);
-var KINDS = /* @__PURE__ */ new Set(["fqn", "name", "path", "property", "bean"]);
-var escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-function globToRegExp(glob) {
-  let source = "";
-  for (let i2 = 0; i2 < glob.length; i2++) {
-    if (glob.startsWith("**/", i2)) {
-      source += "(?:[^/]+/)*";
-      i2 += 2;
-    } else if (glob.startsWith("**", i2)) {
-      source += ".*";
-      i2 += 1;
-    } else if (glob[i2] === "*") source += "[^/]*";
-    else if (glob[i2] === "?") source += "[^/]";
-    else if (glob[i2] === "[") {
-      const end = glob.indexOf("]", i2);
-      source += glob.slice(i2, end + 1);
-      i2 = end;
-    } else if (glob[i2] === "{") {
-      const end = glob.indexOf("}", i2);
-      source += `(?:${glob.slice(i2 + 1, end).split(",").map(escape).join("|")})`;
-      i2 = end;
-    } else source += escape(glob[i2]);
-  }
-  return new RegExp(`^${source}$`);
-}
-function compile(rule, pack) {
-  const where = `${pack.profile}/${rule.id ?? "?"}`;
-  if (!rule.id || !TEXT.has(rule.extractor) && !SOURCE.has(rule.extractor)) throw new Error(`${where}: unknown extractor ${rule.extractor}`);
-  if (rule.via && !VIA.has(rule.via)) throw new Error(`${where}: unknown via ${rule.via}`);
-  if (rule.target && !KINDS.has(rule.target)) throw new Error(`${where}: unknown target ${rule.target}`);
-  if (TEXT.has(rule.extractor) && !rule.files) throw new Error(`${where}: a text rule needs files`);
-  if (rule.extractor === "string-literal" && !(rule.files || rule.callees || rule.inSymbol)) throw new Error(`${where}: a string-literal rule needs files, callees or inSymbol`);
-  const globs = (rule.files ?? []).map(globToRegExp);
-  return {
-    ...rule,
-    langs: pack.langs,
-    profile: pack.profile,
-    matches: (path) => globs.length === 0 || globs.some((g) => g.test(path)),
-    regex: rule.pattern ? new RegExp(rule.pattern, "g") : null,
-    nameTest: rule.name ? new RegExp(rule.name) : null
-  };
-}
-function loadRules(packs = [kotlin_android_default, typescript_default2, python_default2, go_default2, java_default2]) {
-  const rules = packs.flatMap((pack) => pack.rules.map((rule) => compile(rule, pack)));
-  const text = rules.filter((r) => TEXT.has(r.extractor));
-  return { rules, text, source: rules.filter((r) => SOURCE.has(r.extractor)), wants: (path) => text.some((r) => r.matches(path)) };
-}
-
-// src/hidden/bind.mjs
-var OUTPUT_DIRS = /* @__PURE__ */ new Set(["dist", "build", "lib", "out", "esm", "cjs", "es"]);
-var MAX_PATTERN_HITS = 5e3;
-var cap = (name2) => name2[0].toUpperCase() + name2.slice(1);
-var stemOf = (path) => path.replace(/\.[A-Za-z0-9]+$/, "");
-function dottedRegExp(pattern) {
-  const escape2 = (text) => text.replace(/[.+^${}()|[\]\\]/g, "\\$&");
-  const parts2 = [...pattern.matchAll(/\*\*|\*|\?|[^*?]+/g)].map(([t]) => ({ "**": ".*", "*": "[^.]*", "?": "[^.]" })[t] ?? escape2(t));
-  return new RegExp(`^${parts2.join("")}$`);
-}
-function fqnsOf(symbol, namespace) {
-  const [code, rest] = [symbol.id.slice(0, symbol.id.indexOf(":")), symbol.id.split("#")[1].replace(/~\d+$/, "")];
-  const base = code === "kt" || code === "java" ? namespace : stemOf(symbol.file).replace(/\/__init__$/, "").split("/").join(".");
-  const dotted2 = [base, rest].filter(Boolean).join(".");
-  return rest.includes(".") ? [dotted2, [base, rest.replaceAll(".", "$")].filter(Boolean).join(".")] : [dotted2];
-}
-function makeBinder(symbols, parsed) {
-  const namespace = new Map(parsed.map((f) => [f.path, f.extracted.namespace]));
-  const byName = /* @__PURE__ */ new Map();
-  const bySuffix = /* @__PURE__ */ new Map();
-  const fqnList = [];
-  const topOf = /* @__PURE__ */ new Map();
-  const add = (map, key, value) => (map.get(key) ?? map.set(key, []).get(key)).push(value);
-  for (const symbol of symbols) {
-    add(byName, symbol.name, symbol.id);
-    if (isTopLevel(symbol)) add(topOf, symbol.file, symbol);
-    for (const fqn2 of fqnsOf(symbol, namespace.get(symbol.file))) {
-      fqnList.push([fqn2, symbol.id]);
-      const parts2 = fqn2.split(".");
-      for (let i2 = 0; i2 < parts2.length - 1; i2++) add(bySuffix, parts2.slice(i2).join("."), symbol.id);
-    }
-  }
-  const stems = /* @__PURE__ */ new Map();
-  const stemSuffix = /* @__PURE__ */ new Map();
-  for (const { path } of parsed) {
-    add(stems, stemOf(path), path);
-    const parts2 = stemOf(path).split("/");
-    for (let i2 = 0; i2 < parts2.length; i2++) add(stemSuffix, parts2.slice(i2).join("/"), path);
-  }
-  const nameOf = new Map(symbols.map((s) => [s.id, s.name]));
-  const nameHit = (name2) => byName.has(name2) ? [{ to: byName.get(name2).length === 1 ? byName.get(name2)[0] : null, name: name2, match: "exact" }] : [];
-  const hitsFor = (ids, match) => ids.map((to) => ({ to, name: nameOf.get(to), match }));
-  const topHits = (paths, match) => hitsFor(paths.flatMap((p) => (topOf.get(p) ?? []).map((s) => s.id)), match);
-  const fqn = (raw) => {
-    const value = raw.replace(/^\./, "").replace(/\(.*$|[#]\w*$|::\w*$/, "").replace(/[:$]/g, ".");
-    if (/[*?]/.test(value)) {
-      const test = dottedRegExp(value);
-      return hitsFor(fqnList.filter(([name2]) => test.test(name2)).slice(0, MAX_PATTERN_HITS).map(([, id]) => id), "pattern");
-    }
-    const exact = value.includes(".") ? bySuffix.get(value) : null;
-    return exact ? hitsFor(exact, "exact") : nameHit(value.slice(value.lastIndexOf(".") + 1));
-  };
-  const filesFor = (raw, from) => {
-    let value = stemOf(raw.replace(/^(classpath\*?:|file:)/, "")).replace(/\/index$/, "");
-    const relative2 = value.startsWith(".") ? posix5.join(posix5.dirname(from), value) : value.replace(/^\/+/, "");
-    const first = relative2.split("/");
-    const wanted = [relative2, OUTPUT_DIRS.has(first[0]) ? first.slice(1).join("/") : null].filter(Boolean);
-    if (/[*?]/.test(relative2)) {
-      const tests = wanted.map((w) => globToRegExp(`**/${w}`));
-      return { files: [...stems.entries()].filter(([stem]) => tests.some((t) => t.test(stem))).flatMap(([, paths]) => paths), match: "pattern" };
-    }
-    return { files: wanted.flatMap((w) => stemSuffix.get(w) ?? []), match: "exact" };
-  };
-  return {
-    topHits,
-    filesFor,
-    /** Hits for one mention found in `from`. */
-    bind({ value, kind, members, accessors }, from) {
-      if (kind === "name") return nameHit(value);
-      if (kind === "bean") return [...nameHit(value), ...nameHit(cap(value))];
-      if (kind === "property") return [value, `get${cap(value)}`, `is${cap(value)}`, ...accessors ? [`set${cap(value)}`] : []].flatMap(nameHit);
-      if (kind === "path") {
-        const { files, match } = filesFor(value, from);
-        return topHits(files, match);
-      }
-      const hits = fqn(value);
-      if (!members) return hits;
-      const inside = (id) => hits.some((h) => h.to && id.startsWith(`${h.to}.`));
-      const all = symbols.filter((s) => inside(s.id) && (members === true || members.includes(s.name)));
-      return [...hits, ...hitsFor(all.map((s) => s.id), "exact")];
-    },
-    /** A name pattern such as `on*` (a computed name with a known start or end) against every symbol name. */
-    glob(pattern) {
-      const test = globToRegExp(pattern);
-      return hitsFor([...byName].filter(([name2]) => test.test(name2)).flatMap(([, ids]) => ids).slice(0, MAX_PATTERN_HITS), "pattern");
-    }
-  };
-}
 
 // node_modules/fast-xml-parser/src/util.js
 var nameStartChar = ":A-Za-z_\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u02FF\\u0370-\\u037D\\u037F-\\u1FFF\\u200C-\\u200D\\u2070-\\u218F\\u2C00-\\u2FEF\\u3001-\\uD7FF\\uF900-\\uFDCF\\uFDF0-\\uFFFD";
@@ -12459,7 +11400,7 @@ function prettify(node, options, matcher, readonlyMatcher) {
   return compress(node, options, matcher, readonlyMatcher);
 }
 function compress(arr, options, matcher, readonlyMatcher) {
-  let text;
+  let text2;
   const compressedObj = {};
   for (let i2 = 0; i2 < arr.length; i2++) {
     const tagObj = arr[i2];
@@ -12472,8 +11413,8 @@ function compress(arr, options, matcher, readonlyMatcher) {
       matcher.push(property, rawAttrs);
     }
     if (property === options.textNodeName) {
-      if (text === void 0) text = tagObj[property];
-      else text += "" + tagObj[property];
+      if (text2 === void 0) text2 = tagObj[property];
+      else text2 += "" + tagObj[property];
     } else if (property === void 0) {
       continue;
     } else if (tagObj[property]) {
@@ -12511,9 +11452,9 @@ function compress(arr, options, matcher, readonlyMatcher) {
       }
     }
   }
-  if (typeof text === "string") {
-    if (text.length > 0) compressedObj[options.textNodeName] = text;
-  } else if (text !== void 0) compressedObj[options.textNodeName] = text;
+  if (typeof text2 === "string") {
+    if (text2.length > 0) compressedObj[options.textNodeName] = text2;
+  } else if (text2 !== void 0) compressedObj[options.textNodeName] = text2;
   return compressedObj;
 }
 function propName(obj) {
@@ -13378,7 +12319,7 @@ var import_yaml = __toESM(require_dist(), 1);
 var MAX_LINE = 2e3;
 var MAX_NODES = 1e5;
 var MAX_STRINGS = 1e4;
-var xml = new XMLParser({
+var XML_OPTIONS = {
   preserveOrder: true,
   ignoreAttributes: false,
   attributeNamePrefix: "",
@@ -13389,14 +12330,15 @@ var xml = new XMLParser({
   allowBooleanAttributes: true,
   ignoreDeclaration: true,
   ignorePiTags: true
-});
-function locator(text) {
+};
+var xml = new XMLParser(XML_OPTIONS);
+function locator(text2) {
   const starts = [0];
-  for (let i2 = text.indexOf("\n"); i2 !== -1; i2 = text.indexOf("\n", i2 + 1)) starts.push(i2 + 1);
+  for (let i2 = text2.indexOf("\n"); i2 !== -1; i2 = text2.indexOf("\n", i2 + 1)) starts.push(i2 + 1);
   let cursor = 0;
   return (value) => {
-    let at = text.indexOf(value, cursor);
-    if (at === -1) at = text.indexOf(value);
+    let at = text2.indexOf(value, cursor);
+    if (at === -1) at = text2.indexOf(value);
     if (at === -1) return 1;
     cursor = at;
     let low = 0;
@@ -13411,8 +12353,8 @@ function locator(text) {
 }
 var split = (value, rule) => (rule.split ? value.split(rule.split === "space" ? /\s+/ : rule.split) : [value]).map((v) => v.trim()).filter(Boolean);
 var mentionsOf = (values, rule, line) => values.flatMap((v) => split(v, rule)).map((value) => ({ value, kind: rule.target, line: line(value), accessors: rule.accessors }));
-function* xmlNodes(text) {
-  const stack = xml.parse(text).reverse().map((item) => ({ item, parent: null }));
+function* xmlNodes(text2) {
+  const stack = xml.parse(text2).reverse().map((item) => ({ item, parent: null }));
   for (let seen = 0; stack.length && seen < MAX_NODES; seen++) {
     const { item, parent } = stack.pop();
     for (const [key, value] of Object.entries(item)) {
@@ -13426,40 +12368,40 @@ function* xmlNodes(text) {
     }
   }
 }
-function xmlAttr(rule, text) {
-  const line = locator(text);
+function xmlAttr(rule, text2) {
+  const line = locator(text2);
   const found = [];
-  for (const { tag, attrs } of xmlNodes(text)) {
+  for (const { tag, attrs } of xmlNodes(text2)) {
     if (!tag || rule.elements && !rule.elements.includes(tag)) continue;
     found.push(...(rule.attrs ?? []).flatMap((name2) => attrs[name2] ? [attrs[name2]] : []));
   }
   return mentionsOf(found, rule, line);
 }
-function xmlElement(rule, text) {
-  const line = locator(text);
+function xmlElement(rule, text2) {
+  const line = locator(text2);
   const tags = [];
-  for (const { tag } of xmlNodes(text)) if (tag?.includes(".")) tags.push(tag);
+  for (const { tag } of xmlNodes(text2)) if (tag?.includes(".")) tags.push(tag);
   return mentionsOf(tags, rule, line);
 }
-function xmlText(rule, text) {
-  const line = locator(text);
+function xmlText(rule, text2) {
+  const line = locator(text2);
   const values = [];
-  for (const { text: content, parent } of xmlNodes(text)) if (content && rule.elements.includes(parent)) values.push(content);
+  for (const { text: content, parent } of xmlNodes(text2)) if (content && rule.elements.includes(parent)) values.push(content);
   return mentionsOf(values, rule, line);
 }
-function parseTree(text, path) {
-  if (path.endsWith(".json")) return [JSON.parse(text)];
-  if (path.endsWith(".toml")) return [parse(text)];
-  return (0, import_yaml.parseAllDocuments)(text, { schema: "core", maxAliasCount: 10 }).filter((d) => d.errors.length === 0).map((d) => d.toJS({ maxAliasCount: 10 }));
+function parseTree(text2, path) {
+  if (path.endsWith(".json")) return [JSON.parse(text2)];
+  if (path.endsWith(".toml")) return [parse(text2)];
+  return (0, import_yaml.parseAllDocuments)(text2, { schema: "core", maxAliasCount: 10 }).filter((d) => d.errors.length === 0).map((d) => d.toJS({ maxAliasCount: 10 }));
 }
 var pathMatches = (patterns, path) => patterns.some((pattern) => {
   const parts2 = pattern.split(".");
   return parts2.length <= path.length && parts2.every((part, i2) => part === "*" || part === path[path.length - parts2.length + i2]);
 });
-function tree(rule, text, path) {
-  const line = locator(text);
+function tree(rule, text2, path) {
+  const line = locator(text2);
   const values = [];
-  const stack = parseTree(text, path).map((value) => ({ value, path: [], take: false }));
+  const stack = parseTree(text2, path).map((value) => ({ value, path: [], take: false }));
   for (let seen = 0; stack.length && seen < MAX_NODES && values.length < MAX_STRINGS; seen++) {
     const { value, path: here, take } = stack.pop();
     if (typeof value === "string") {
@@ -13476,9 +12418,9 @@ function tree(rule, text, path) {
   }
   return mentionsOf(values, rule, line);
 }
-function properties(rule, text) {
-  const line = locator(text);
-  const joined = text.replace(/\\\r?\n\s*/g, "");
+function properties(rule, text2) {
+  const line = locator(text2);
+  const joined = text2.replace(/\\\r?\n\s*/g, "");
   const values = [];
   for (const raw of joined.split(/\r?\n/)) {
     const entry = raw.trim();
@@ -13490,17 +12432,17 @@ function properties(rule, text) {
   }
   return mentionsOf(values, rule, line);
 }
-function lineList(rule, text) {
-  const line = locator(text);
-  const values = text.split(/\r?\n/).map((l) => l.replace(/#.*/, "").trim().split(/\s+/)[0]).filter((v) => v && v.length < MAX_LINE);
+function lineList(rule, text2) {
+  const line = locator(text2);
+  const values = text2.split(/\r?\n/).map((l) => l.replace(/#.*/, "").trim().split(/\s+/)[0]).filter((v) => v && v.length < MAX_LINE);
   return mentionsOf(values, { ...rule, split: null }, line);
 }
 var KEEP_NOISE = /* @__PURE__ */ new Set(["class", "interface", "enum", "public", "private", "protected", "static", "final", "abstract", "extends", "implements", "!public", "!final", "!abstract", "!static"]);
 var MEMBER_ALL = /(^|[\s;])(\*|<fields>|<methods>|<init>)\s*(;|$)/;
-function keepRules(rule, text) {
-  const line = locator(text);
+function keepRules(rule, text2) {
+  const line = locator(text2);
   const found = [];
-  const statements = text.replace(/#[^\n]*/g, "").split(/(?=^\s*-\w)/m).filter((s) => /^\s*-keep/.test(s));
+  const statements = text2.replace(/#[^\n]*/g, "").split(/(?=^\s*-\w)/m).filter((s) => /^\s*-keep/.test(s));
   for (const statement of statements.slice(0, MAX_NODES)) {
     const [head, ...rest] = statement.replace(/^\s*-keep\w*(?:,\w+)*/, "").split("{");
     const body2 = rest.join("{").split("}")[0];
@@ -13510,19 +12452,19 @@ function keepRules(rule, text) {
   }
   return found;
 }
-function linePattern(rule, text) {
+function linePattern(rule, text2) {
   const found = [];
-  const lines = text.split("\n");
+  const lines = text2.split("\n");
   lines.forEach((content, i2) => {
     if (content.length > MAX_LINE) return;
     for (const match of content.matchAll(rule.regex)) found.push({ value: match[1], kind: rule.target, line: i2 + 1, accessors: rule.accessors });
   });
   return found;
 }
-function expression(rule, text) {
+function expression(rule, text2) {
   const found = [];
   const member = new RegExp(rule.member ?? "\\.\\s*([A-Za-z_]\\w*)", "g");
-  text.split("\n").forEach((content, i2) => {
+  text2.split("\n").forEach((content, i2) => {
     if (content.length > MAX_LINE) return;
     for (const span of content.matchAll(rule.regex)) {
       for (const part of span[1].matchAll(member)) found.push({ value: part[1], kind: rule.target, line: i2 + 1, accessors: rule.accessors });
@@ -13541,12 +12483,1118 @@ var EXTRACTORS = {
   "line-pattern": linePattern,
   expression
 };
-function extractText(rule, text, path) {
+function extractText(rule, text2, path) {
   try {
-    return EXTRACTORS[rule.extractor](rule, text, path);
+    return EXTRACTORS[rule.extractor](rule, text2, path);
   } catch {
     return [];
   }
+}
+
+// src/build-files.mjs
+var pom = new XMLParser({ ...XML_OPTIONS, preserveOrder: false, isArray: (tag) => tag === "dependency" });
+var GRADLE_PROJECT = /project\(\s*(?:path\s*=\s*)?["']:([\w:.-]+)["']/g;
+var GO_REQUIRE = /^\s*(?:require\s+)?([^\s()]+)\s+v[\w.+-]+/gm;
+var GO_REPLACE = /^\s*(?:replace\s+)?[^\s()]+(?:\s+v[\w.+-]+)?\s*=>\s*(\.{1,2}\/?[^\s]*)/gm;
+var NPM_DEPS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
+var plain = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
+var text = (value) => typeof value === "string" ? value : void 0;
+var pythonName = (value) => value.toLowerCase().replace(/[-_.]+/g, "-");
+function npm(source) {
+  const pkg = plain(JSON.parse(source));
+  return { name: text(pkg.name), deps: NPM_DEPS.flatMap((key) => Object.keys(plain(pkg[key]))).map((name2) => ({ name: name2 })) };
+}
+function gradle(source) {
+  return { name: void 0, deps: [...source.matchAll(GRADLE_PROJECT)].map((m) => ({ path: m[1].replaceAll(":", "/") })) };
+}
+function maven(source) {
+  const project = plain(pom.parse(source).project);
+  const deps = plain(project.dependencies).dependency ?? [];
+  return { name: text(project.artifactId), deps: deps.map((d) => text(plain(d).artifactId)).filter(Boolean).map((name2) => ({ name: name2 })) };
+}
+function go(source, dir) {
+  const name2 = /^module\s+(\S+)/m.exec(source)?.[1];
+  const required = [...source.matchAll(GO_REQUIRE)].map((m) => ({ name: m[1] }));
+  const replaced = [...source.matchAll(GO_REPLACE)].map((m) => ({ path: posix.join(dir, m[1]) }));
+  return { name: name2, deps: [...required, ...replaced] };
+}
+function python(source) {
+  const doc = plain(parse(source));
+  const poetry = plain(plain(doc.tool).poetry);
+  const listed2 = [...Array.isArray(plain(doc.project).dependencies) ? doc.project.dependencies : []].map((d) => /^[A-Za-z0-9_.-]+/.exec(String(d))?.[0]).filter(Boolean);
+  const names = [...listed2, ...Object.keys(plain(poetry.dependencies))];
+  return { name: text(plain(doc.project).name) ?? text(poetry.name), deps: names.map((name2) => ({ name: name2 })) };
+}
+var BUILD_FILES = {
+  "package.json": { build: "npm", read: npm, key: (n) => n },
+  "build.gradle": { build: "gradle", read: gradle, key: (n) => n },
+  "build.gradle.kts": { build: "gradle", read: gradle, key: (n) => n },
+  "pom.xml": { build: "maven", read: maven, key: (n) => n },
+  "go.mod": { build: "go", read: go, key: (n) => n },
+  "pyproject.toml": { build: "python", read: python, key: pythonName }
+};
+var isBuildFile = (path) => Object.hasOwn(BUILD_FILES, posix.basename(path));
+
+// src/extract.mjs
+import { createHash } from "node:crypto";
+var MAX_STRING = 200;
+var sha256 = (text2) => createHash("sha256").update(text2).digest("hex");
+var fieldAccess = (type, member, object) => (node) => node.type === type ? { member: node.childForFieldName(member), object: node.childForFieldName(object) } : null;
+var fieldCallee = (fields) => (node) => fields[node.type] ? node.childForFieldName(fields[node.type]) : null;
+function accessOf(node, access) {
+  const parts2 = node.parent && access(node.parent);
+  if (parts2?.member?.id === node.id) return { member: true, qualifier: parts2.object?.type === "identifier" ? parts2.object.text : null };
+  return parts2?.object?.id === node.id ? { qualifies: true } : {};
+}
+function isCallee(node, { access, callee }) {
+  if (node.parent && callee(node.parent)?.id === node.id) return true;
+  const target = node.parent && access(node.parent)?.member?.id === node.id ? node.parent : node;
+  return Boolean(target.parent && callee(target.parent)?.id === target.id);
+}
+var STRING_UP = 5;
+function stringContext(node, adapter) {
+  let partial = null;
+  let child = node;
+  for (let up = node.parent, hops = 0; up && hops < STRING_UP; child = up, up = up.parent, hops++) {
+    const callee = adapter.callee(up);
+    if (callee) return { callee: callee.text.slice(0, 100), partial };
+    if (up.type.includes("binary") && !partial) partial = up.child(0)?.id === child.id ? "left" : "right";
+  }
+  return { callee: null, partial };
+}
+function symbolFor(decl, node, qualified, ctx) {
+  const base = `${ctx.code}:${ctx.path}#${qualified}`;
+  const seen = (ctx.ids.get(base) ?? 0) + 1;
+  ctx.ids.set(base, seen);
+  const outer = decl.outer ?? node;
+  return {
+    id: seen === 1 ? base : `${base}~${seen}`,
+    name: decl.name.text,
+    kind: decl.kind,
+    file: ctx.path,
+    span: [outer.startPosition.row + 1, outer.endPosition.row + 1],
+    visibility: decl.visibility ?? "public",
+    roots: decl.roots ?? [],
+    overrides: [],
+    fingerprint: sha256(outer.text.replace(/\s+/g, " ")).slice(0, 16)
+  };
+}
+function extract(tree2, adapter, ctx) {
+  const out2 = { symbols: [], refs: [], bindings: [], defaultExport: null, strings: [], annotations: [], contracts: [], namespace: adapter.namespace?.(tree2.rootNode) ?? null };
+  const notRefs = /* @__PURE__ */ new Set();
+  const stack = [{ node: tree2.rootNode, field: null, scope: { level: "top", prefix: "", from: null } }];
+  while (stack.length) {
+    const { node, field, scope } = stack.pop();
+    const line = node.startPosition.row + 1;
+    const bindings = adapter.imports?.(node);
+    if (bindings) {
+      out2.bindings.push(...bindings.map((binding) => ({ ...binding, line })));
+      continue;
+    }
+    out2.defaultExport = adapter.exportDefault?.(node) ?? out2.defaultExport;
+    let inner = scope;
+    for (const decl of adapter.declare(node, scope.level, ctx.path)) {
+      const qualified = [decl.prefix ?? scope.prefix, decl.name.text].filter(Boolean).join(".");
+      const symbol = symbolFor(decl, node, qualified, ctx);
+      out2.symbols.push(symbol);
+      for (const { name: name2, args: args2 } of decl.annotations ?? []) out2.annotations.push({ symbol: symbol.id, name: name2, args: args2, line });
+      if (decl.contract) out2.contracts.push({ symbol: symbol.id, methods: decl.contract });
+      notRefs.add(decl.name.id);
+      decl.skip?.forEach((skipped) => notRefs.add(skipped.id));
+      inner = decl.scope ? { level: "class", prefix: qualified, from: symbol.id } : { level: "inner", prefix: scope.prefix, from: symbol.id };
+    }
+    if (adapter.identTypes.has(node.type) && !notRefs.has(node.id) && !adapter.isDeclName(node.parent?.type, field, node)) {
+      const kind = adapter.special(node) ?? (isCallee(node, adapter) ? "call" : "use");
+      out2.refs.push({ name: node.text, kind, line, from: scope.from, ...accessOf(node, adapter.access) });
+    }
+    adapter.mentions?.(node).forEach(({ name: name2 }) => out2.refs.push({ name: name2, kind: "use", line, from: scope.from }));
+    const string = adapter.string?.(node);
+    if (string && string.text.length <= MAX_STRING && /^\S+$/.test(string.text)) {
+      const { callee, partial } = stringContext(node, adapter);
+      const text2 = partial ? partial === "left" ? `${string.text}*` : `*${string.text}` : string.text;
+      out2.strings.push({ text: text2, dynamic: Boolean(string.dynamic || partial), line, from: scope.from, callee });
+    }
+    for (let i2 = node.childCount - 1; i2 >= 0; i2--) {
+      stack.push({ node: node.child(i2), field: node.fieldNameForChild(i2), scope: inner });
+    }
+  }
+  adapter.finish?.(out2);
+  return out2;
+}
+
+// src/hidden/engine.mjs
+import { posix as posix7 } from "node:path";
+
+// src/resolve.mjs
+import { posix as posix2 } from "node:path";
+function resolveRefs(files) {
+  const byFile = new Map(files.map((f) => [f.path, f]));
+  const world = {
+    byFile,
+    index: makeIndex(files),
+    tops: new Map(files.map((f) => [f.path, groupTopLevel(f.extracted.symbols)])),
+    names: new Set(files.flatMap((f) => f.extracted.symbols.map((s) => s.name)))
+  };
+  return files.flatMap((file) => resolveFile(file, world));
+}
+function makeIndex(files) {
+  const dirs = /* @__PURE__ */ new Map();
+  const namespaces = /* @__PURE__ */ new Map();
+  const nsOf = /* @__PURE__ */ new Map();
+  const add = (map, key, path) => (map.get(key) ?? map.set(key, []).get(key)).push(path);
+  for (const { path, extracted } of files) {
+    add(dirs, posix2.dirname(path), path);
+    if (!extracted.namespace) continue;
+    nsOf.set(path, extracted.namespace);
+    add(namespaces, extracted.namespace, path);
+  }
+  return { paths: new Set(files.map((f) => f.path)), dirs, namespaces, nsOf };
+}
+var isTopLevel = (symbol) => !symbol.id.split("#")[1].includes(".");
+function groupTopLevel(symbols) {
+  const byName = /* @__PURE__ */ new Map();
+  for (const s of symbols) {
+    if (isTopLevel(s)) byName.set(s.name, [...byName.get(s.name) ?? [], s]);
+  }
+  return byName;
+}
+var topIn = (world, paths, name2) => paths.flatMap((p) => world.tops.get(p)?.get(name2) ?? []);
+function mentions(raw, bound, scope, world) {
+  const base = { from: raw.from, name: raw.name, kind: raw.kind, line: raw.line };
+  const pick = (candidates) => {
+    const unique = candidates.length === 1;
+    return [{ ...base, to: unique ? candidates[0].id : null, resolution: unique ? "resolved" : "name" }];
+  };
+  if (bound && !bound.name) {
+    if (raw.member) return pick(topIn(world, bound.files, raw.name));
+    const all = bound.files.flatMap((p) => [...world.tops.get(p).values()].flat());
+    return raw.qualifies ? [] : all.map((s) => ({ ...base, name: s.name, to: null, resolution: "name" }));
+  }
+  if (bound && !raw.member) {
+    return [{ ...base, name: bound.name, to: bound.symbol?.id ?? null, resolution: bound.symbol ? "resolved" : "name" }];
+  }
+  return pick(raw.member ? [] : topIn(world, scope, raw.name));
+}
+function resolveFile(file, world) {
+  const refs2 = [];
+  const bindings = /* @__PURE__ */ new Map();
+  const add = (partial) => {
+    const ref = { from: null, to: null, kind: "use", file: file.path, resolution: "name", source: "parser", ...partial };
+    const selfRef = ref.to !== null && ref.to === ref.from;
+    if (!selfRef && (ref.to || world.names.has(ref.name))) refs2.push(ref);
+  };
+  for (const binding of file.extracted.bindings) {
+    const target = bindTarget(binding, file, world);
+    if (binding.local) bindings.set(binding.local, target);
+    if (target.name) add({ name: target.name, kind: "import", line: binding.line, to: target.symbol?.id ?? null, resolution: target.symbol ? "resolved" : "name" });
+  }
+  const scope = file.lang.adapter.scopeFiles(file.path, world.index);
+  for (const raw of file.extracted.refs) {
+    mentions(raw, bindings.get(raw.member ? raw.qualifier : raw.name), scope, world).forEach(add);
+  }
+  return refs2;
+}
+function bindTarget(binding, file, world) {
+  const { adapter } = file.lang;
+  const files = adapter.targets(binding.spec, file.path, world.index);
+  if (binding.name === "*") return { files };
+  const name2 = binding.name === "default" ? files.map((p) => world.byFile.get(p).extracted.defaultExport).find(Boolean) : binding.name;
+  const candidates = name2 ? topIn(world, files, name2) : [];
+  const submodule = !candidates.length && binding.alt ? adapter.targets(binding.alt, file.path, world.index) : [];
+  if (submodule.length) return { files: submodule };
+  return { files, name: name2 ?? binding.local, symbol: candidates.length === 1 ? candidates[0] : null };
+}
+
+// src/scan.mjs
+import { createHash as createHash2 } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { extname, join } from "node:path";
+
+// src/langs/go.mjs
+import { posix as posix3 } from "node:path";
+var DECL_PARENTS = /^(function_declaration|method_declaration|type_spec|type_alias|var_spec|const_spec|parameter_declaration|variadic_parameter_declaration|field_declaration|method_elem|type_parameter_declaration)$/;
+var TYPE_KINDS = { struct_type: "class", interface_type: "interface" };
+function declaration(kind, name2, outer, path, extra = {}) {
+  const text2 = name2.text;
+  const roots = [];
+  if (kind === "function" && (text2 === "main" || text2 === "init")) roots.push("entry point");
+  if (kind === "function" && path.endsWith("_test.go") && /^(Test|Benchmark|Example|Fuzz)/.test(text2)) roots.push("test entry");
+  return { kind, name: name2, outer, roots, visibility: /^[A-Z]/.test(text2) ? "public" : "private", ...extra };
+}
+function topDecl(node, path) {
+  const name2 = node.childForFieldName("name");
+  switch (node.type) {
+    case "function_declaration":
+      return [declaration("function", name2, node, path)];
+    case "method_declaration": {
+      const receiver = node.childForFieldName("receiver").descendantsOfType("type_identifier")[0];
+      return [declaration("method", name2, node, path, { prefix: receiver?.text, skip: receiver ? [receiver] : [] })];
+    }
+    case "type_spec":
+    case "type_alias": {
+      const type = node.childForFieldName("type");
+      const contract = type?.type === "interface_type" ? { contract: type.descendantsOfType("method_elem").map((m) => m.childForFieldName("name").text) } : {};
+      return [declaration(TYPE_KINDS[type?.type] ?? "type", name2, node.parent.namedChildCount === 1 ? node.parent : node, path, contract)];
+    }
+    case "var_spec":
+    case "const_spec": {
+      const outer = node.parent.type.endsWith("_declaration") ? node.parent : node;
+      return node.childrenForFieldName("name").map((n) => declaration("variable", n, outer, path));
+    }
+    default:
+      return [];
+  }
+}
+function importBindings(node) {
+  if (node.type !== "import_declaration") return null;
+  return node.descendantsOfType("import_spec").flatMap((spec) => {
+    const path = spec.childForFieldName("path").text.slice(1, -1);
+    const alias = spec.childForFieldName("name")?.text;
+    if (alias === "_" || alias === ".") return [];
+    const segments = path.split("/");
+    const last2 = /^v\d+$/.test(segments.at(-1)) ? segments.at(-2) : segments.at(-1);
+    return [{ local: alias ?? last2, name: "*", spec: path }];
+  });
+}
+var go_default = {
+  identTypes: /* @__PURE__ */ new Set(["identifier", "type_identifier", "field_identifier"]),
+  access: fieldAccess("selector_expression", "field", "operand"),
+  callee: fieldCallee({ call_expression: "function" }),
+  string: (node) => node.type === "interpreted_string_literal" || node.type === "raw_string_literal" ? { text: node.text.slice(1, -1) } : null,
+  declare: (node, level, path) => level === "top" ? topDecl(node, path) : [],
+  isDeclName: (parent, field) => field === "name" && DECL_PARENTS.test(parent),
+  special: (node) => node.type === "type_identifier" ? "type" : null,
+  imports: importBindings,
+  targets(spec, _from, { dirs }) {
+    const matches = [...dirs.keys()].filter((dir) => dir !== "." && (spec === dir || spec.endsWith(`/${dir}`)));
+    const best = matches.sort((a, b) => b.length - a.length)[0];
+    return best ? dirs.get(best).filter((p) => !p.endsWith("_test.go")) : [];
+  },
+  scopeFiles: (file, { dirs }) => dirs.get(posix3.dirname(file))
+};
+
+// src/langs/jvm.mjs
+function importBindings2(spec, { alias = null, wildcard = false } = {}) {
+  const parts2 = spec.split(".");
+  const classes = parts2.flatMap((part, i2) => /^[A-Z]/.test(part) && (wildcard || i2 < parts2.length - 1) ? [{ local: null, name: part, spec: parts2.slice(0, i2 + 1).join(".") }] : []);
+  const last2 = parts2.at(-1);
+  return wildcard ? classes : [...classes, { local: alias ?? last2, name: last2, spec }];
+}
+var targets = (spec, _from, { namespaces }) => namespaces.get(spec.slice(0, spec.lastIndexOf("."))) ?? [];
+var scopeFiles = (file, { namespaces, nsOf }) => namespaces.get(nsOf.get(file)) ?? [file];
+var wordEntries = (words, wanted) => wanted.filter((w) => words.has(w)).map((name2) => ({ name: name2, args: "" }));
+
+// src/langs/java.mjs
+var TYPES = { class_declaration: "class", interface_declaration: "interface", enum_declaration: "enum", record_declaration: "class", annotation_type_declaration: "interface" };
+var DECL_PARENTS2 = /* @__PURE__ */ new Set([
+  ...Object.keys(TYPES),
+  "method_declaration",
+  "constructor_declaration",
+  "compact_constructor_declaration",
+  "variable_declarator",
+  "formal_parameter",
+  "spread_parameter",
+  "enum_constant",
+  "catch_formal_parameter",
+  "annotation_type_element_declaration",
+  "resource"
+]);
+var INHERIT = /* @__PURE__ */ new Set(["superclass", "super_interfaces", "extends_interfaces"]);
+var KEPT_WORDS = ["static", "final"];
+var GETTER_ON = ["Data", "Getter", "Value"];
+var SETTER_ON = ["Data", "Setter"];
+var fieldAccessOf = fieldAccess("field_access", "field", "object");
+var last = (dotted2) => dotted2.slice(dotted2.lastIndexOf(".") + 1);
+function modifiersOf(node) {
+  const words = /* @__PURE__ */ new Set();
+  const annotations = [];
+  for (const c of node.children.find((child) => child.type === "modifiers")?.children ?? []) {
+    if (c.type === "marker_annotation" || c.type === "annotation") {
+      annotations.push({ name: last(c.childForFieldName("name").text), args: c.childForFieldName("arguments")?.text.slice(0, 1e3) ?? "" });
+    } else {
+      words.add(c.type);
+    }
+  }
+  return { visibility: words.has("private") ? "private" : "public", annotations: [...annotations, ...wordEntries(words, KEPT_WORDS)], words };
+}
+function declare(node, level) {
+  if (level === "inner") return [];
+  const common = (kind, name2, extra = {}) => {
+    const { visibility, annotations, words } = modifiersOf(node);
+    const roots = kind === "method" && name2.text === "main" && words.has("static") ? ["entry point"] : [];
+    return { kind, name: name2, visibility, annotations, roots, ...extra };
+  };
+  if (TYPES[node.type]) return [common(TYPES[node.type], node.childForFieldName("name"), { scope: true })];
+  if (level !== "class") return [];
+  if (node.type === "method_declaration" || node.type === "annotation_type_element_declaration") return [common("method", node.childForFieldName("name"))];
+  if (node.type === "enum_constant") return [common("field", node.childForFieldName("name"))];
+  if (node.type !== "field_declaration") return [];
+  const declarators = node.childrenForFieldName("declarator");
+  return declarators.map((d) => common("field", d.childForFieldName("name"), { outer: declarators.length === 1 ? node : d }));
+}
+function imports(node) {
+  if (node.type === "package_declaration") return [];
+  if (node.type !== "import_declaration") return null;
+  const spec = node.children.find((c) => c.type === "scoped_identifier" || c.type === "identifier")?.text;
+  return spec ? importBindings2(spec, { wildcard: node.children.some((c) => c.type === "asterisk") }) : [];
+}
+function lombok(out2) {
+  const names = /* @__PURE__ */ new Map();
+  for (const { symbol, name: name2 } of out2.annotations) names.set(symbol, [...names.get(symbol) ?? [], name2]);
+  const has = (id, list) => (names.get(id) ?? []).some((n) => list.includes(n));
+  const aliases = /* @__PURE__ */ new Map();
+  for (const field of out2.symbols.filter((s) => s.kind === "field" && !has(s.id, ["static"]))) {
+    const owner = field.id.replace(/~\d+$/, "").replace(/\.[^.#]+$/, "");
+    const cap3 = field.name[0].toUpperCase() + field.name.slice(1);
+    const accessors = [
+      ...has(owner, GETTER_ON) || has(field.id, ["Getter"]) ? [`get${cap3}`, `is${cap3}`] : [],
+      ...has(owner, SETTER_ON) || has(field.id, ["Setter"]) ? [`set${cap3}`] : [],
+      ...has(owner, ["With"]) || has(field.id, ["With"]) ? [`with${cap3}`] : []
+    ];
+    accessors.forEach((accessor) => aliases.set(accessor, field.name));
+  }
+  const synthesized = out2.refs.filter((r) => aliases.has(r.name)).map((r) => ({ ...r, name: aliases.get(r.name), kind: "use" }));
+  out2.refs.push(...synthesized);
+}
+var java_default = {
+  identTypes: /* @__PURE__ */ new Set(["identifier", "type_identifier"]),
+  access: (node) => node.type === "method_invocation" ? { member: node.childForFieldName("name"), object: node.childForFieldName("object") } : fieldAccessOf(node),
+  callee: fieldCallee({ method_invocation: "name", object_creation_expression: "type" }),
+  declare,
+  isDeclName: (parent, field) => field === "name" && DECL_PARENTS2.has(parent) || field === "parameters" && parent === "lambda_expression" || parent === "inferred_parameters",
+  special(node) {
+    for (let up = node.parent, depth = 0; up && depth < 3; up = up.parent, depth++) {
+      if (INHERIT.has(up.type)) return "inherit";
+      if (up.type === "annotation" || up.type === "marker_annotation") return "annotation";
+    }
+    return node.type === "type_identifier" ? "type" : null;
+  },
+  namespace: (root) => root.children.find((c) => c.type === "package_declaration")?.children.find((c) => c.type === "scoped_identifier" || c.type === "identifier")?.text ?? null,
+  string: (node) => node.type === "string_literal" ? { text: node.children.filter((c) => c.type.endsWith("fragment") || c.type === "escape_sequence").map((c) => c.text).join("") } : null,
+  imports,
+  targets,
+  scopeFiles,
+  finish: lombok
+};
+
+// src/langs/kotlin.mjs
+var TYPES2 = /* @__PURE__ */ new Set(["class_declaration", "object_declaration"]);
+var CONTAINERS = /* @__PURE__ */ new Set(["class_body", "enum_class_body", "source_file"]);
+var LOCAL = /* @__PURE__ */ new Set(["function_body", "anonymous_initializer", "getter", "setter", "lambda_literal", "block", "secondary_constructor", "property_delegate"]);
+var NAME_FIRST = /* @__PURE__ */ new Set(["variable_declaration", "class_parameter", "parameter", "enum_entry", "type_parameter"]);
+var KEPT_WORDS2 = ["override", "actual", "expect", "operator", "infix", "external"];
+var firstIdentifier = (node) => node?.children.find((c) => c.type === "identifier");
+var dotted = (node) => node.text.replace(/\s+/g, "");
+function modifiersOf2(node) {
+  const words = /* @__PURE__ */ new Set();
+  const annotations = [];
+  for (const c of node.children.find((child) => child.type === "modifiers")?.children ?? []) {
+    if (c.type !== "annotation") {
+      words.add(c.text);
+      continue;
+    }
+    const call = c.children.find((x) => x.type === "constructor_invocation");
+    const type = (call ?? c).children.find((x) => x.type === "user_type");
+    const name2 = type?.children.filter((x) => x.type === "identifier").at(-1)?.text;
+    if (name2) annotations.push({ name: name2, args: call?.children.find((x) => x.type === "value_arguments")?.text.slice(0, 1e3) ?? "" });
+  }
+  return { visibility: words.has("private") ? "private" : "public", annotations: [...annotations, ...wordEntries(words, KEPT_WORDS2)], words };
+}
+function isMember(node) {
+  for (let up = node.parent; up; up = up.parent) {
+    if (CONTAINERS.has(up.type)) return true;
+    if (LOCAL.has(up.type)) return false;
+  }
+  return true;
+}
+function declare2(node, level) {
+  if (level === "inner") return [];
+  const common = (kind, name2, extra = {}) => {
+    const { visibility, annotations } = modifiersOf2(node);
+    const main2 = level === "top" && kind === "function" && name2.text === "main";
+    return { kind, name: name2, visibility, annotations, roots: main2 ? ["entry point"] : [], ...extra };
+  };
+  switch (node.type) {
+    case "class_declaration": {
+      const kind = node.children.some((c) => c.type === "interface") ? "interface" : modifiersOf2(node).words.has("enum") ? "enum" : "class";
+      return [common(kind, node.childForFieldName("name"), { scope: true })];
+    }
+    case "object_declaration":
+      return [common("class", node.childForFieldName("name"), { scope: true })];
+    case "function_declaration":
+      return [common(level === "class" ? "method" : "function", node.childForFieldName("name"))];
+    case "type_alias":
+      return [common("type", node.childForFieldName("type"))];
+    case "enum_entry":
+      return [common("field", firstIdentifier(node))];
+    case "class_parameter":
+      return node.children.some((c) => c.type === "val" || c.type === "var") ? [common("field", firstIdentifier(node))] : [];
+    case "property_declaration": {
+      const name2 = firstIdentifier(node.children.find((c) => c.type === "variable_declaration"));
+      return name2 && isMember(node) ? [common(level === "class" ? "field" : "variable", name2)] : [];
+    }
+    default:
+      return [];
+  }
+}
+function imports2(node) {
+  if (node.type === "package_header") return [];
+  if (node.type !== "import") return null;
+  const spec = dotted(node.children.find((c) => c.type === "qualified_identifier"));
+  return importBindings2(spec, { alias: firstIdentifier(node)?.text, wildcard: node.children.some((c) => c.type === "*") });
+}
+function stringText(node) {
+  let text2 = "";
+  let dollar = false;
+  for (const c of node.children) {
+    const lone = c.type === "string_content" && c.text === "$";
+    if (c.type === "interpolation") text2 += "*";
+    else if (c.type === "string_content" && !lone) text2 += dollar ? `*${c.text.replace(/^\w+/, "")}` : c.text;
+    dollar = lone;
+  }
+  return text2;
+}
+var kotlin_default = {
+  identTypes: /* @__PURE__ */ new Set(["identifier"]),
+  access: (node) => {
+    const [object, member] = node.type === "navigation_expression" ? node.namedChildren : [];
+    return member?.type === "identifier" ? { member, object } : null;
+  },
+  callee: (node) => node.type === "call_expression" ? node.firstNamedChild : null,
+  declare: declare2,
+  isDeclName: (parent, field, node) => field === "name" && (TYPES2.has(parent) || parent === "function_declaration") || field === "type" && parent === "type_alias" || NAME_FIRST.has(parent) && firstIdentifier(node.parent).id === node.id,
+  special(node) {
+    for (let up = node.parent, depth = 0; up && depth < 4; up = up.parent, depth++) {
+      if (up.type === "delegation_specifier") return "inherit";
+      if (up.type === "annotation") return "annotation";
+    }
+    return node.parent?.type === "user_type" ? "type" : null;
+  },
+  namespace: (root) => {
+    const header = root.children.find((c) => c.type === "package_header");
+    return header ? dotted(header.children.find((c) => c.type === "qualified_identifier")) : null;
+  },
+  mentions: (node) => {
+    const match = node.type === "string_content" && node.previousSibling?.text === "$" ? /^\w+/.exec(node.text) : null;
+    return match ? [{ name: match[0] }] : [];
+  },
+  string: (node) => node.type === "string_literal" ? { text: stringText(node), dynamic: node.children.some((c) => c.type === "interpolation" || c.text === "$") } : null,
+  imports: imports2,
+  targets,
+  scopeFiles
+};
+
+// src/langs/python.mjs
+import { posix as posix4 } from "node:path";
+var DECL_PARENTS3 = /^(function_definition|class_definition|keyword_argument|default_parameter|typed_default_parameter)$/;
+var isDunder = (name2) => /^__\w+__$/.test(name2);
+function decorators(outer) {
+  return outer.children.filter((c) => c.type === "decorator").map((decorator) => {
+    const expression2 = decorator.namedChildren[0];
+    const call = expression2.type === "call";
+    return { name: (call ? expression2.childForFieldName("function") : expression2).text, args: call ? expression2.childForFieldName("arguments").text.slice(0, 1e3) : "" };
+  });
+}
+function declaration2(kind, name2, outer, scope = false) {
+  const text2 = name2.text;
+  return [{
+    kind,
+    name: name2,
+    outer,
+    scope,
+    annotations: decorators(outer),
+    visibility: text2.startsWith("_") && !isDunder(text2) ? "private" : "public",
+    roots: isDunder(text2) ? ["dunder"] : []
+  }];
+}
+function importBindings3(node) {
+  if (node.type === "import_statement") {
+    return node.childrenForFieldName("name").map((part) => {
+      const alias = part.childForFieldName("alias");
+      const module2 = (part.type === "aliased_import" ? part.childForFieldName("name") : part).text;
+      return { local: alias?.text ?? module2.split(".")[0], name: "*", spec: alias ? module2 : module2.split(".")[0] };
+    });
+  }
+  if (node.type !== "import_from_statement") return null;
+  const spec = node.childForFieldName("module_name").text;
+  return node.childrenForFieldName("name").map((part) => {
+    const name2 = (part.type === "aliased_import" ? part.childForFieldName("name") : part).text;
+    return { local: part.childForFieldName("alias")?.text ?? name2, name: name2, spec, alt: spec.endsWith(".") ? spec + name2 : `${spec}.${name2}` };
+  });
+}
+var python_default = {
+  identTypes: /* @__PURE__ */ new Set(["identifier"]),
+  access: fieldAccess("attribute", "attribute", "object"),
+  callee: fieldCallee({ call: "function" }),
+  string(node) {
+    if (node.type !== "string") return null;
+    const parts2 = node.children.filter((c) => c.type === "string_content" || c.type === "interpolation");
+    return { text: parts2.map((c) => c.type === "interpolation" ? "*" : c.text).join(""), dynamic: parts2.some((c) => c.type === "interpolation") };
+  },
+  declare(node, level) {
+    if (level === "inner") return [];
+    const outer = node.parent?.type === "decorated_definition" ? node.parent : node;
+    if (node.type === "function_definition") return declaration2(level === "class" ? "method" : "function", node.childForFieldName("name"), outer);
+    if (node.type === "class_definition") return declaration2("class", node.childForFieldName("name"), outer, true);
+    const left = node.childForFieldName("left");
+    if (node.type !== "assignment" || node.parent.type !== "expression_statement" || left?.type !== "identifier") return [];
+    return declaration2(level === "class" ? "field" : "variable", left, node.parent);
+  },
+  isDeclName: (parent, field) => field === "name" && DECL_PARENTS3.test(parent),
+  special(node) {
+    const parent = node.parent;
+    if (parent?.type === "argument_list" && parent.parent?.type === "class_definition") return "inherit";
+    for (let up = parent, depth = 0; up && depth < 3; up = up.parent, depth++) {
+      if (up.type === "decorator") return "annotation";
+      if (up.type === "type") return "type";
+    }
+    return null;
+  },
+  imports: importBindings3,
+  targets(spec, from, { paths }) {
+    const dots = spec.match(/^\.*/)[0].length;
+    let base = dots ? posix4.dirname(from) : "";
+    for (let i2 = 1; i2 < dots; i2++) base = posix4.dirname(base);
+    const stem = posix4.join(base, ...spec.slice(dots).split(".").filter(Boolean));
+    const found = [`${stem}.py`, `${stem}/__init__.py`].find((p) => paths.has(p));
+    return found ? [found] : [];
+  },
+  scopeFiles: (file) => [file]
+};
+
+// src/langs/typescript.mjs
+import { posix as posix5 } from "node:path";
+var TOP = {
+  function_declaration: "function",
+  generator_function_declaration: "function",
+  class_declaration: "class",
+  abstract_class_declaration: "class",
+  interface_declaration: "interface",
+  type_alias_declaration: "type",
+  enum_declaration: "enum"
+};
+var MEMBERS = { method_definition: "method", public_field_definition: "field", field_definition: "field" };
+var NAMES = /* @__PURE__ */ new Set(["identifier", "type_identifier", "property_identifier", "private_property_identifier"]);
+var FUNCTION_VALUES = /* @__PURE__ */ new Set(["arrow_function", "function_expression", "generator_function"]);
+var DECL_PARENTS4 = /* @__PURE__ */ new Set([
+  ...Object.keys(TOP),
+  ...Object.keys(MEMBERS),
+  "variable_declarator",
+  "method_signature",
+  "property_signature",
+  "abstract_method_signature",
+  "function_signature",
+  "type_parameter",
+  "enum_body",
+  "enum_assignment"
+]);
+var INHERIT2 = /* @__PURE__ */ new Set(["extends_clause", "implements_clause", "extends_type_clause", "class_heritage"]);
+var EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
+var exported = (node) => node.parent?.type === "export_statement" ? node.parent : node;
+function decorators2(...nodes) {
+  return nodes.flatMap((n) => n.children.filter((c) => c.type === "decorator")).map((decorator) => {
+    const expression2 = decorator.namedChildren[0];
+    const call = expression2.type === "call_expression";
+    return { name: (call ? expression2.childForFieldName("function") : expression2).text, args: call ? expression2.childForFieldName("arguments").text.slice(0, 1e3) : "" };
+  });
+}
+function topDecl2(node) {
+  if (TOP[node.type]) {
+    const outer2 = exported(node);
+    return [{ kind: TOP[node.type], name: node.childForFieldName("name"), outer: outer2, annotations: decorators2(node, outer2), scope: TOP[node.type] === "class", visibility: outer2 === node ? "private" : "public" }];
+  }
+  const name2 = node.childForFieldName("name");
+  if (node.type !== "variable_declarator" || name2?.type !== "identifier") return [];
+  const list = node.parent;
+  if (exported(list).parent?.type !== "program") return [];
+  const outer = list.namedChildCount === 1 ? exported(list) : node;
+  const kind = FUNCTION_VALUES.has(node.childForFieldName("value")?.type) ? "function" : "variable";
+  return [{ kind, name: name2, outer, visibility: exported(list) === list ? "private" : "public" }];
+}
+function memberDecl(node) {
+  const name2 = node.childForFieldName("name") ?? node.childForFieldName("property");
+  if (!NAMES.has(name2?.type) || name2.text === "constructor") return [];
+  const hidden = name2.type === "private_property_identifier" || node.children.some((c) => c.type === "accessibility_modifier" && c.text === "private");
+  return [{ kind: MEMBERS[node.type], name: name2, annotations: decorators2(node), visibility: hidden ? "private" : "public" }];
+}
+function specifiers(clause, spec, bound) {
+  return clause.namedChildren.filter((s) => s.type === "import_specifier" || s.type === "export_specifier").map((s) => {
+    const name2 = s.childForFieldName("name").text;
+    return { local: bound ? (s.childForFieldName("alias") ?? s.childForFieldName("name")).text : null, name: name2, spec };
+  });
+}
+function importBindings4(node) {
+  const source = node.childForFieldName("source");
+  if (!source || node.type !== "import_statement" && node.type !== "export_statement") return null;
+  const spec = source.text.slice(1, -1);
+  return node.namedChildren.flatMap((part) => {
+    if (part.type === "export_clause") return specifiers(part, spec, false);
+    if (part.type !== "import_clause") return [];
+    return part.namedChildren.flatMap((c) => {
+      if (c.type === "identifier") return [{ local: c.text, name: "default", spec }];
+      if (c.type === "namespace_import") return [{ local: c.namedChildren[0].text, name: "*", spec }];
+      return c.type === "named_imports" ? specifiers(c, spec, true) : [];
+    });
+  });
+}
+var typescript_default = {
+  identTypes: /* @__PURE__ */ new Set([...NAMES, "shorthand_property_identifier"]),
+  access: fieldAccess("member_expression", "property", "object"),
+  callee: fieldCallee({ call_expression: "function", new_expression: "constructor" }),
+  string(node) {
+    if (node.type === "string") return { text: node.text.slice(1, -1) };
+    if (node.type !== "template_string") return null;
+    const parts2 = node.children.slice(1, -1);
+    return { text: parts2.map((c) => c.type === "template_substitution" ? "*" : c.text).join(""), dynamic: parts2.some((c) => c.type === "template_substitution") };
+  },
+  declare(node, level) {
+    if (level === "top") return topDecl2(node);
+    return level === "class" && MEMBERS[node.type] ? memberDecl(node) : [];
+  },
+  isDeclName: (parent, field) => field === "name" && DECL_PARENTS4.has(parent) || field === "alias" || field === "pattern" && /_parameter$/.test(parent) || field === "parameter" && (parent === "arrow_function" || parent === "catch_clause"),
+  special(node) {
+    for (let up = node.parent, depth = 0; up && depth < 3; up = up.parent, depth++) {
+      if (INHERIT2.has(up.type)) return "inherit";
+      if (up.type === "decorator") return "annotation";
+    }
+    return node.type === "type_identifier" ? "type" : null;
+  },
+  imports: importBindings4,
+  exportDefault(node) {
+    if (node.type !== "export_statement" || !node.children.some((c) => c.type === "default")) return null;
+    const target = node.childForFieldName("declaration") ?? node.childForFieldName("value");
+    return (target?.type === "identifier" ? target : target?.childForFieldName("name"))?.text ?? null;
+  },
+  targets(spec, from, { paths }) {
+    if (!spec.startsWith(".")) return [];
+    const base = posix5.join(posix5.dirname(from), spec);
+    const stem = base.replace(/\.[mc]?[jt]sx?$/, "");
+    const found = [base, ...EXTENSIONS.map((e) => stem + e), ...EXTENSIONS.map((e) => `${stem}/index${e}`)].find((p) => paths.has(p));
+    return found ? [found] : [];
+  },
+  scopeFiles: (file) => [file]
+};
+
+// src/langs.mjs
+var LANGS = [
+  { name: "typescript", code: "ts", exts: [".ts", ".mts", ".cts"], pkg: "tree-sitter-typescript", wasm: "tree-sitter-typescript.wasm", adapter: typescript_default },
+  { name: "tsx", code: "ts", exts: [".tsx"], pkg: "tree-sitter-typescript", wasm: "tree-sitter-tsx.wasm", adapter: typescript_default },
+  { name: "javascript", code: "js", exts: [".js", ".jsx", ".mjs", ".cjs"], pkg: "tree-sitter-javascript", wasm: "tree-sitter-javascript.wasm", adapter: typescript_default },
+  { name: "python", code: "py", exts: [".py"], pkg: "tree-sitter-python", wasm: "tree-sitter-python.wasm", adapter: python_default },
+  { name: "go", code: "go", exts: [".go"], pkg: "tree-sitter-go", wasm: "tree-sitter-go.wasm", adapter: go_default },
+  { name: "kotlin", code: "kt", exts: [".kt"], pkg: "@tree-sitter-grammars/tree-sitter-kotlin", wasm: "tree-sitter-kotlin.wasm", adapter: kotlin_default },
+  { name: "java", code: "java", exts: [".java"], pkg: "tree-sitter-java", wasm: "tree-sitter-java.wasm", adapter: java_default }
+];
+
+// src/scan.mjs
+var SKIP_DIRS = /* @__PURE__ */ new Set([
+  "node_modules",
+  "vendor",
+  ".git",
+  ".stalecut",
+  ".venv",
+  "venv",
+  "__pycache__",
+  ".gradle",
+  ".idea",
+  "dist",
+  "out",
+  "coverage",
+  ".next"
+]);
+var BUILD_OUTPUT = /* @__PURE__ */ new Set(["build", "target"]);
+var MAX_BYTES = 1e6;
+var MINIFIED_LINE = 300;
+var byExt = new Map(LANGS.flatMap((lang) => lang.exts.map((ext) => [ext, lang])));
+function listFiles(root, wants = () => false) {
+  const found = [];
+  const walk = (rel, generatedOnly) => {
+    for (const entry of readdirSync(join(root, rel), { withFileTypes: true })) {
+      if (entry.isSymbolicLink()) continue;
+      const path = rel ? `${rel}/${entry.name}` : entry.name;
+      if (generatedOnly && !(entry.isDirectory() && entry.name.startsWith("generated"))) continue;
+      if (entry.isDirectory()) {
+        if (BUILD_OUTPUT.has(entry.name)) walk(path, true);
+        else if (!SKIP_DIRS.has(entry.name)) walk(path, false);
+      } else if (byExt.has(extname(entry.name))) {
+        found.push({ path, lang: byExt.get(extname(entry.name)) });
+      } else if (wants(path)) {
+        found.push({ path, lang: null });
+      }
+    }
+  };
+  walk("", false);
+  return found.sort((a, b) => a.path < b.path ? -1 : 1);
+}
+function readSource(root, path) {
+  const bytes = readFileSync(join(root, path));
+  const sha2562 = createHash2("sha256").update(bytes).digest("hex");
+  if (bytes.length > MAX_BYTES) return { sha256: sha2562, skipped: "size" };
+  const text2 = bytes.toString("utf8");
+  return text2.length / text2.split("\n").length > MINIFIED_LINE ? { sha256: sha2562, skipped: "minified" } : { sha256: sha2562, text: text2 };
+}
+
+// src/hidden/bind.mjs
+import { posix as posix6 } from "node:path";
+
+// hidden/go.json
+var go_default2 = {
+  profile: "go",
+  langs: ["go"],
+  rules: [
+    {
+      id: "implicit-interfaces",
+      extractor: "implicit-interface",
+      roots: "implements",
+      known: {
+        "fmt.Stringer": ["String"],
+        "fmt.GoStringer": ["GoString"],
+        "fmt.Formatter": ["Format"],
+        error: ["Error"],
+        "json.Marshaler": ["MarshalJSON"],
+        "json.Unmarshaler": ["UnmarshalJSON"],
+        "encoding.TextMarshaler": ["MarshalText"],
+        "encoding.TextUnmarshaler": ["UnmarshalText"],
+        "encoding.BinaryMarshaler": ["MarshalBinary"],
+        "encoding.BinaryUnmarshaler": ["UnmarshalBinary"],
+        "yaml.Marshaler": ["MarshalYAML"],
+        "yaml.Unmarshaler": ["UnmarshalYAML"],
+        "sort.Interface": ["Len", "Less", "Swap"],
+        "heap.Interface": ["Push", "Pop"],
+        "io.Reader": ["Read"],
+        "io.Writer": ["Write"],
+        "io.Closer": ["Close"],
+        "io.Seeker": ["Seek"],
+        "io.ByteReader": ["ReadByte"],
+        "io.StringWriter": ["WriteString"],
+        "io.WriterTo": ["WriteTo"],
+        "io.ReaderFrom": ["ReadFrom"],
+        "http.Handler": ["ServeHTTP"],
+        "driver.Valuer": ["Value"],
+        "sql.Scanner": ["Scan"],
+        "flag.Value": ["String", "Set"],
+        "errors.Unwrap": ["Unwrap"],
+        "errors.Is": ["Is"],
+        "errors.As": ["As"],
+        "context.Context": ["Deadline", "Done", "Err", "Value"]
+      }
+    },
+    { id: "test-files", extractor: "symbol", roots: "test source", files: ["**/*_test.go"] },
+    { id: "link-directives", extractor: "line-pattern", files: ["**/*.go"], pattern: "^//(?:go:linkname|export)\\s+(\\w+)", via: "keep", target: "name" },
+    { id: "generate-types", extractor: "line-pattern", files: ["**/*.go"], pattern: "^//go:generate\\b.*?-type[= ]([A-Za-z_]\\w*)", via: "config", target: "name" },
+    { id: "template-members", extractor: "expression", files: ["**/*.{go,tmpl,gohtml,tpl,html}"], pattern: "\\{\\{([^{}]{1,200})\\}\\}", via: "template", target: "name" },
+    { id: "reflect-by-name", extractor: "string-literal", callees: ["MethodByName", "FieldByName", "Lookup"], via: "reflection", target: "name" }
+  ]
+};
+
+// hidden/java.json
+var java_default2 = {
+  profile: "java",
+  langs: ["java", "kt"],
+  rules: [
+    {
+      id: "spring-component",
+      extractor: "annotation",
+      roots: "Spring or Jakarta component",
+      names: ["Component", "Service", "Repository", "Controller", "RestController", "Configuration", "ControllerAdvice", "RestControllerAdvice", "SpringBootApplication", "EnableAutoConfiguration", "ConfigurationProperties", "WebFilter", "WebServlet", "WebListener", "Stateless", "Stateful", "MessageDriven", "Path", "Provider", "FeignClient"]
+    },
+    {
+      id: "spring-handler",
+      extractor: "annotation",
+      roots: "framework handler or injection point",
+      names: ["Bean", "RequestMapping", "GetMapping", "PostMapping", "PutMapping", "DeleteMapping", "PatchMapping", "ExceptionHandler", "ModelAttribute", "InitBinder", "Scheduled", "EventListener", "TransactionalEventListener", "KafkaListener", "RabbitListener", "JmsListener", "PostConstruct", "PreDestroy", "Autowired", "Inject", "Resource", "Value", "Qualifier", "GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS", "Produces", "Consumes", "Async", "Cacheable", "CacheEvict", "Transactional", "PreAuthorize", "PostAuthorize", "Secured", "RolesAllowed"]
+    },
+    { id: "jpa-entity", extractor: "annotation", roots: "JPA entity", members: true, names: ["Entity", "Embeddable", "MappedSuperclass", "XmlRootElement", "XmlType", "Document"] },
+    {
+      id: "jpa-mapping",
+      extractor: "annotation",
+      roots: "JPA or JAXB mapping",
+      names: ["Id", "EmbeddedId", "Column", "Embedded", "ManyToOne", "OneToMany", "ManyToMany", "OneToOne", "JoinColumn", "JoinTable", "Convert", "Version", "Enumerated", "Table", "XmlElement", "XmlAttribute", "XmlAccessorType", "Query", "NamedQuery", "NamedQueries", "NamedNativeQuery", "Modifying", "PrePersist", "PostPersist", "PreUpdate", "PostUpdate", "PreRemove", "PostLoad"]
+    },
+    { id: "jpql-names", extractor: "annotation-words", via: "config", names: ["Query", "NamedQuery", "NamedNativeQuery", "SqlResultSetMapping", "Formula", "Where"] },
+    {
+      id: "jackson",
+      extractor: "annotation",
+      roots: "serialization",
+      names: ["JsonProperty", "JsonCreator", "JsonGetter", "JsonSetter", "JsonAnyGetter", "JsonAnySetter", "JsonValue", "JsonDeserialize", "JsonSerialize", "JsonSubTypes", "JsonTypeInfo", "JsonIgnoreProperties", "JsonTypeName", "JsonUnwrapped", "JsonView", "JsonFormat", "JsonAlias", "JsonManagedReference", "JsonBackReference", "JsonIdentityInfo"]
+    },
+    { id: "mapper", extractor: "annotation", roots: "MyBatis or MapStruct mapper", members: true, names: ["Mapper", "MapperScan"] },
+    {
+      id: "generated-code",
+      extractor: "annotation",
+      roots: "annotation processor output may use it",
+      unlessGenerated: true,
+      names: ["AutoValue", "Module", "Provides", "Binds", "Component", "Subcomponent", "Generated", "AutoService", "AutoFactory", "Immutable", "Value.Immutable"]
+    },
+    { id: "override", extractor: "annotation", roots: "override", names: ["Override", "override"] },
+    { id: "contract-modifier", extractor: "annotation", roots: "called by syntax, not by name", names: ["operator", "infix", "external"] },
+    {
+      id: "test-annotation",
+      extractor: "annotation",
+      roots: "test entry",
+      names: ["Test", "ParameterizedTest", "RepeatedTest", "TestFactory", "TestTemplate", "BeforeEach", "AfterEach", "BeforeAll", "AfterAll", "Before", "After", "BeforeClass", "AfterClass", "DataProvider", "Rule", "ClassRule", "ExtendWith", "RunWith", "SpringBootTest", "Nested"]
+    },
+    { id: "suppressed-unused", extractor: "annotation", roots: "suppressed as unused on purpose", names: ["SuppressWarnings", "Suppress"], argsInclude: "unused" },
+    { id: "serialization-hooks", extractor: "symbol", roots: "serialization hook", name: "^(readObject|writeObject|readResolve|writeReplace|readObjectNoData|serialVersionUID)$" },
+    { id: "bean-property", extractor: "symbol", kinds: ["method"], roots: "bean property accessor", name: "^(get|set|is)[A-Z]" },
+    { id: "test-source", extractor: "symbol", roots: "test source", files: ["**/src/test/**", "**/src/integrationTest/**", "**/src/testFixtures/**", "**/src/*Test/**"] },
+    { id: "spring-xml-class", extractor: "xml-attr", files: ["**/*.xml"], attrs: ["class", "factory-class", "interface"], via: "di", target: "fqn" },
+    { id: "spring-xml-bean-ref", extractor: "xml-attr", files: ["**/*.xml"], attrs: ["ref", "parent", "depends-on", "factory-bean", "value-ref", "bean"], via: "di", target: "bean" },
+    { id: "spring-xml-method", extractor: "xml-attr", files: ["**/*.xml"], attrs: ["factory-method", "init-method", "destroy-method"], via: "di", target: "name" },
+    { id: "spring-xml-property", extractor: "xml-attr", files: ["**/*.xml"], elements: ["property", "constructor-arg"], attrs: ["name"], via: "di", target: "property", accessors: true },
+    { id: "mybatis-types", extractor: "xml-attr", files: ["**/*.xml"], elements: ["mapper", "resultMap", "select", "insert", "update", "delete", "parameterMap", "association", "collection", "typeAlias", "result", "id"], attrs: ["namespace", "type", "resultType", "parameterType", "javaType", "typeHandler", "ofType", "alias"], via: "config", target: "fqn" },
+    { id: "mybatis-statements", extractor: "xml-attr", files: ["**/*Mapper.xml", "**/mapper/**/*.xml", "**/mappers/**/*.xml"], elements: ["select", "insert", "update", "delete", "sql", "resultMap"], attrs: ["id"], via: "config", target: "name" },
+    { id: "mybatis-properties", extractor: "xml-attr", files: ["**/*Mapper.xml", "**/mapper/**/*.xml", "**/mappers/**/*.xml"], elements: ["result", "id", "association", "collection"], attrs: ["property"], via: "config", target: "property", accessors: true },
+    { id: "jpa-orm-xml", extractor: "xml-attr", files: ["**/orm.xml", "**/persistence.xml", "**/*.hbm.xml"], elements: ["entity", "embeddable", "mapped-superclass", "class", "hibernate-mapping"], attrs: ["class", "name"], via: "config", target: "fqn" },
+    { id: "jpa-orm-fields", extractor: "xml-attr", files: ["**/orm.xml", "**/*.hbm.xml"], elements: ["basic", "id", "embedded", "many-to-one", "one-to-many", "many-to-many", "one-to-one", "property", "element-collection"], attrs: ["name"], via: "config", target: "property", accessors: true },
+    { id: "persistence-classes", extractor: "xml-text", files: ["**/persistence.xml"], elements: ["class", "provider"], via: "config", target: "fqn" },
+    { id: "web-xml-classes", extractor: "xml-text", files: ["**/web.xml", "**/*.tld", "**/faces-config.xml"], elements: ["servlet-class", "filter-class", "listener-class", "tag-class", "tagclass", "function-class", "validator-class", "managed-bean-class", "converter-class"], via: "manifest", target: "fqn" },
+    { id: "build-main-class", extractor: "xml-text", files: ["**/pom.xml"], elements: ["mainClass", "start-class", "main.class"], via: "manifest", target: "fqn" },
+    { id: "gradle-main-class", extractor: "line-pattern", files: ["**/build.gradle", "**/build.gradle.kts"], pattern: `mainClass(?:Name)?(?:\\.set\\(|\\s*=)\\s*["']([\\w.$]+)["']`, via: "manifest", target: "fqn" },
+    { id: "spring-factories", extractor: "properties", files: ["**/META-INF/spring.factories"], split: ",", via: "services", target: "fqn" },
+    { id: "spring-imports", extractor: "line-list", files: ["**/META-INF/spring/*.imports"], via: "services", target: "fqn" },
+    { id: "service-loader", extractor: "line-list", files: ["**/META-INF/services/*"], via: "services", target: "fqn" },
+    { id: "spring-config-classes", extractor: "properties", files: ["**/application*.properties", "**/bootstrap*.properties"], split: ",", via: "config", target: "fqn" },
+    { id: "spring-config-yaml", extractor: "tree", files: ["**/application*.yml", "**/application*.yaml", "**/bootstrap*.yml"], paths: ["driver-class-name", "class-name", "class", "handler-class", "type"], via: "config", target: "fqn" },
+    { id: "message-keys", extractor: "properties", files: ["**/messages*.properties", "**/*Messages*.properties", "**/i18n/**/*.properties", "**/ValidationMessages*.properties"], keys: true, via: "i18n", target: "name" },
+    { id: "template-expressions", extractor: "expression", files: ["**/*.{jsp,jspx,tag,tagx,html,xhtml,ftl,ftlh,vm,jsf}"], pattern: "[$#*@]\\{([^{}]{1,200})\\}", via: "template", target: "property", accessors: true },
+    { id: "template-bare-fields", extractor: "line-pattern", files: ["**/*.{jsp,jspx,html,xhtml,ftl,ftlh,vm}"], pattern: "\\*\\{\\s*([A-Za-z_]\\w*)", via: "template", target: "property", accessors: true },
+    { id: "jsp-classes", extractor: "line-pattern", files: ["**/*.{jsp,jspx,tag,tagx}"], pattern: '\\b(?:class|type|import)\\s*=\\s*"([A-Za-z_][\\w.$]*)"', via: "template", target: "fqn" },
+    { id: "jsp-scriptlet-calls", extractor: "line-pattern", files: ["**/*.{jsp,jspx,tag}"], pattern: "\\.\\s*([A-Za-z_]\\w*)\\s*\\(", via: "template", target: "name" },
+    { id: "class-by-name", extractor: "string-literal", callees: ["Class.forName", "forName", "loadClass", "findClass", "ClassUtils.forName", "getBean"], via: "reflection", target: "fqn" },
+    { id: "member-by-name", extractor: "string-literal", callees: ["getMethod", "getDeclaredMethod", "getField", "getDeclaredField", "findMethod", "findField", "getProperty", "setProperty", "invoke"], via: "reflection", target: "name" }
+  ]
+};
+
+// hidden/kotlin-android.json
+var kotlin_android_default = {
+  profile: "kotlin-android",
+  langs: ["kt"],
+  rules: [
+    {
+      id: "di",
+      extractor: "annotation",
+      roots: "dependency injection",
+      names: ["Inject", "Provides", "Binds", "Module", "InstallIn", "HiltAndroidApp", "AndroidEntryPoint", "HiltViewModel", "EntryPoint", "AssistedInject", "AssistedFactory", "IntoSet", "IntoMap", "Multibinds", "Single", "Factory", "KoinViewModel", "ComponentScan"]
+    },
+    { id: "room-classes", extractor: "annotation", roots: "Room entity or DAO", members: true, names: ["Entity", "Dao", "Database", "Embedded", "Relation", "Fts4"] },
+    { id: "room-members", extractor: "annotation", roots: "Room mapping", names: ["Query", "Insert", "Update", "Delete", "Upsert", "RawQuery", "Transaction", "TypeConverter", "TypeConverters", "PrimaryKey", "ColumnInfo", "ForeignKey", "Ignore"] },
+    { id: "room-query-names", extractor: "annotation-words", via: "config", names: ["Query", "RawQuery", "DatabaseView"] },
+    { id: "serialization-classes", extractor: "annotation", roots: "serialization", members: true, names: ["Serializable", "Parcelize", "JsonClass", "Keep", "KeepForSdk"] },
+    { id: "serialization-names", extractor: "annotation", roots: "serialization", names: ["SerialName", "SerializedName", "Json", "Contextual", "Polymorphic"] },
+    { id: "preview", extractor: "annotation", roots: "preview", names: ["Preview", "PreviewParameter", "PreviewLightDark", "PreviewFontScale", "PreviewScreenSizes"] },
+    { id: "java-interop", extractor: "annotation", roots: "Java interop", names: ["JvmStatic", "JvmName", "JvmOverloads", "JvmField", "JvmDefault", "JvmSuppressWildcards"] },
+    { id: "framework-callback", extractor: "annotation", roots: "framework callback", names: ["JavascriptInterface", "BindingAdapter", "InverseBindingAdapter", "BindingMethods", "OnLifecycleEvent", "Subscribe"] },
+    { id: "platform-pair", extractor: "annotation", roots: "expect/actual pair", names: ["expect", "actual"] },
+    { id: "stored-key", extractor: "symbol", kinds: ["field", "variable"], roots: "stored-data key", name: "^((KEY|PREF|PREFS|PREFERENCE|COLUMN|TABLE|EXTRA|ARG|ARGUMENT|BUNDLE)_[A-Z0-9_]+|[A-Z0-9_]+_(KEY|PREF|COLUMN|EXTRA))$" },
+    { id: "manifest-components", extractor: "xml-attr", files: ["**/AndroidManifest.xml"], elements: ["application", "activity", "activity-alias", "service", "receiver", "provider", "instrumentation"], attrs: ["android:name", "android:targetActivity", "android:backupAgent", "android:appComponentFactory", "android:manageSpaceActivity", "android:parentActivityName"], via: "manifest", target: "fqn" },
+    { id: "resource-classes", extractor: "xml-attr", files: ["**/res/layout*/**/*.xml", "**/res/navigation*/**/*.xml", "**/res/menu*/**/*.xml", "**/res/xml*/**/*.xml", "**/res/drawable*/**/*.xml"], attrs: ["class", "android:name", "tools:context", "android:fragment", "app:argType", "app:layoutManager"], via: "template", target: "fqn" },
+    { id: "resource-views", extractor: "xml-element", files: ["**/res/layout*/**/*.xml", "**/res/navigation*/**/*.xml", "**/res/xml*/**/*.xml"], via: "template", target: "fqn" },
+    { id: "on-click", extractor: "xml-attr", files: ["**/res/layout*/**/*.xml", "**/res/menu*/**/*.xml"], attrs: ["android:onClick"], via: "template", target: "name" },
+    { id: "data-binding", extractor: "expression", files: ["**/res/layout*/**/*.xml"], pattern: "@\\{([^{}]{1,200})\\}", via: "template", target: "property" },
+    { id: "keep-rules", extractor: "keep-rules", files: ["**/*.pro", "**/proguard*.txt", "**/*proguard*.cfg"], via: "keep" },
+    { id: "build-config-field", extractor: "line-pattern", files: ["**/build.gradle", "**/build.gradle.kts"], pattern: 'buildConfigField\\(\\s*"[^"]*"\\s*,\\s*"(\\w+)"', via: "config", target: "name" },
+    { id: "nav-routes", extractor: "string-literal", callees: ["composable", "navigate", "popBackStack", "navigation", "dialog", "NavHost"], via: "route", target: "name" }
+  ]
+};
+
+// hidden/python.json
+var python_default2 = {
+  profile: "python",
+  langs: ["py"],
+  rules: [
+    { id: "test-files", extractor: "symbol", roots: "test source", files: ["**/test_*.py", "**/*_test.py", "**/conftest.py", "**/tests/**"] },
+    { id: "entry-files", extractor: "symbol", roots: "framework entry file", files: ["**/manage.py", "**/setup.py", "**/wsgi.py", "**/asgi.py", "**/__main__.py", "**/migrations/*.py", "**/management/commands/*.py"] },
+    {
+      id: "decorators",
+      extractor: "annotation",
+      roots: "framework decorator",
+      names: ["route", "get", "post", "put", "delete", "patch", "websocket", "api_view", "action", "receiver", "task", "shared_task", "periodic_task", "command", "group", "callback", "fixture", "hookimpl", "hookspec", "validator", "field_validator", "model_validator", "root_validator", "on_event", "errorhandler", "before_request", "after_request", "context_processor", "template_filter", "template_global", "listener", "subscriber", "register"]
+    },
+    { id: "dynamic-import", extractor: "dynamic-import", callees: ["importlib.import_module", "import_module", "__import__"], via: "reflection" },
+    { id: "settings-strings", extractor: "string-literal", files: ["**/settings*.py", "**/settings/*.py", "**/celery*.py"], via: "config", target: "fqn" },
+    { id: "url-strings", extractor: "string-literal", files: ["**/urls.py", "**/urls/*.py", "**/routing.py"], via: "route", target: "fqn" },
+    { id: "setup-entry-points", extractor: "string-literal", files: ["**/setup.py"], via: "manifest", target: "fqn" },
+    { id: "all-list", extractor: "string-literal", inSymbol: "__all__", via: "config", target: "name" },
+    { id: "attribute-by-name", extractor: "string-literal", callees: ["getattr", "hasattr", "setattr", "delattr"], via: "reflection", target: "name" },
+    { id: "pyproject-entry-points", extractor: "tree", files: ["**/pyproject.toml"], paths: ["project.scripts", "project.gui-scripts", "project.entry-points", "tool.poetry.scripts", "tool.poetry.plugins"], via: "manifest", target: "fqn" },
+    { id: "setup-cfg-entry-points", extractor: "properties", files: ["**/setup.cfg"], via: "manifest", target: "fqn" },
+    { id: "template-members", extractor: "expression", files: ["**/templates/**/*.html", "**/*.jinja", "**/*.j2"], pattern: "\\{\\{([^{}]{1,200})\\}\\}", via: "template", target: "name" }
+  ]
+};
+
+// hidden/typescript.json
+var typescript_default2 = {
+  profile: "typescript",
+  langs: ["ts", "js"],
+  rules: [
+    {
+      id: "file-routes",
+      extractor: "symbol",
+      visibility: "public",
+      roots: "file-based route",
+      files: ["**/app/**/{page,layout,loading,error,not-found,template,default,route,global-error,head,sitemap,robots,manifest}.{ts,tsx,js,jsx,mjs}", "**/pages/**/*.{ts,tsx,js,jsx,mjs}", "**/routes/**/*.{ts,tsx,js,jsx,mjs}", "**/middleware.{ts,js}", "**/instrumentation.{ts,js}"]
+    },
+    {
+      id: "tooling-files",
+      extractor: "symbol",
+      roots: "test or tooling file",
+      files: ["**/*.stories.*", "**/*.story.*", "**/__mocks__/**", "**/__tests__/**", "**/*.{test,spec}.{ts,tsx,js,jsx,mjs}", "**/*.config.{ts,js,mjs,cjs}", "**/.storybook/**", "**/*.d.ts", "**/cypress/**", "**/e2e/**"]
+    },
+    {
+      id: "decorators",
+      extractor: "annotation",
+      roots: "decorator or DI",
+      names: ["Component", "Injectable", "Controller", "Module", "NgModule", "Directive", "Pipe", "Get", "Post", "Put", "Delete", "Patch", "Input", "Output", "HostListener", "HostBinding", "ViewChild", "Inject", "Resolver", "Query", "Mutation", "Field", "Column", "PrimaryGeneratedColumn", "Prop", "WebSocketGateway", "SubscribeMessage", "Cron", "Process"]
+    },
+    { id: "decorated-models", extractor: "annotation", roots: "decorated model", members: true, names: ["Entity", "ObjectType", "InputType", "Schema", "Table"] },
+    { id: "dynamic-import", extractor: "dynamic-import", callees: ["import", "require", "require.resolve", "import.meta.glob", "import.meta.globEager"], via: "reflection" },
+    { id: "route-strings", extractor: "string-literal", files: ["**/*[rR]oute*.{ts,tsx,js,jsx,mjs}", "**/router*.{ts,tsx,js,jsx,mjs}"], via: "route", target: "name" },
+    { id: "package-entries", extractor: "tree", files: ["**/package.json"], paths: ["main", "module", "browser", "types", "typings", "bin", "exports"], via: "manifest", target: "path" },
+    { id: "package-scripts", extractor: "tree", files: ["**/package.json"], paths: ["scripts"], split: "space", via: "config", target: "path" },
+    { id: "i18n-keys", extractor: "tree", files: ["**/{locales,locale,i18n,lang,translations,messages}/**/*.json"], paths: ["*"], keys: true, via: "i18n", target: "name" }
+  ]
+};
+
+// src/hidden/rules.mjs
+var TEXT = /* @__PURE__ */ new Set(["xml-attr", "xml-element", "xml-text", "tree", "properties", "line-list", "keep-rules", "line-pattern", "expression"]);
+var SOURCE = /* @__PURE__ */ new Set(["annotation", "annotation-words", "symbol", "string-literal", "dynamic-import", "implicit-interface"]);
+var VIA = /* @__PURE__ */ new Set(["manifest", "route", "di", "keep", "i18n", "config", "reflection", "services", "template", "serialization", "string"]);
+var KINDS = /* @__PURE__ */ new Set(["fqn", "name", "path", "property", "bean"]);
+var escape = (text2) => text2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function globToRegExp(glob) {
+  let source = "";
+  for (let i2 = 0; i2 < glob.length; i2++) {
+    if (glob.startsWith("**/", i2)) {
+      source += "(?:[^/]+/)*";
+      i2 += 2;
+    } else if (glob.startsWith("**", i2)) {
+      source += ".*";
+      i2 += 1;
+    } else if (glob[i2] === "*") source += "[^/]*";
+    else if (glob[i2] === "?") source += "[^/]";
+    else if (glob[i2] === "[") {
+      const end = glob.indexOf("]", i2);
+      source += glob.slice(i2, end + 1);
+      i2 = end;
+    } else if (glob[i2] === "{") {
+      const end = glob.indexOf("}", i2);
+      source += `(?:${glob.slice(i2 + 1, end).split(",").map(escape).join("|")})`;
+      i2 = end;
+    } else source += escape(glob[i2]);
+  }
+  return new RegExp(`^${source}$`);
+}
+function compile(rule, pack) {
+  const where = `${pack.profile}/${rule.id ?? "?"}`;
+  if (!rule.id || !TEXT.has(rule.extractor) && !SOURCE.has(rule.extractor)) throw new Error(`${where}: unknown extractor ${rule.extractor}`);
+  if (rule.via && !VIA.has(rule.via)) throw new Error(`${where}: unknown via ${rule.via}`);
+  if (rule.target && !KINDS.has(rule.target)) throw new Error(`${where}: unknown target ${rule.target}`);
+  if (TEXT.has(rule.extractor) && !rule.files) throw new Error(`${where}: a text rule needs files`);
+  if (rule.extractor === "string-literal" && !(rule.files || rule.callees || rule.inSymbol)) throw new Error(`${where}: a string-literal rule needs files, callees or inSymbol`);
+  const globs = (rule.files ?? []).map(globToRegExp);
+  return {
+    ...rule,
+    langs: pack.langs,
+    profile: pack.profile,
+    matches: (path) => globs.length === 0 || globs.some((g) => g.test(path)),
+    regex: rule.pattern ? new RegExp(rule.pattern, "g") : null,
+    nameTest: rule.name ? new RegExp(rule.name) : null
+  };
+}
+function loadRules(packs = [kotlin_android_default, typescript_default2, python_default2, go_default2, java_default2]) {
+  const rules = packs.flatMap((pack) => pack.rules.map((rule) => compile(rule, pack)));
+  const text2 = rules.filter((r) => TEXT.has(r.extractor));
+  return { rules, text: text2, source: rules.filter((r) => SOURCE.has(r.extractor)), wants: (path) => text2.some((r) => r.matches(path)) };
+}
+
+// src/hidden/bind.mjs
+var OUTPUT_DIRS = /* @__PURE__ */ new Set(["dist", "build", "lib", "out", "esm", "cjs", "es"]);
+var MAX_PATTERN_HITS = 5e3;
+var cap = (name2) => name2[0].toUpperCase() + name2.slice(1);
+var stemOf = (path) => path.replace(/\.[A-Za-z0-9]+$/, "");
+function dottedRegExp(pattern) {
+  const escape2 = (text2) => text2.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+  const parts2 = [...pattern.matchAll(/\*\*|\*|\?|[^*?]+/g)].map(([t]) => ({ "**": ".*", "*": "[^.]*", "?": "[^.]" })[t] ?? escape2(t));
+  return new RegExp(`^${parts2.join("")}$`);
+}
+function fqnsOf(symbol, namespace) {
+  const [code, rest] = [symbol.id.slice(0, symbol.id.indexOf(":")), symbol.id.split("#")[1].replace(/~\d+$/, "")];
+  const base = code === "kt" || code === "java" ? namespace : stemOf(symbol.file).replace(/\/__init__$/, "").split("/").join(".");
+  const dotted2 = [base, rest].filter(Boolean).join(".");
+  return rest.includes(".") ? [dotted2, [base, rest.replaceAll(".", "$")].filter(Boolean).join(".")] : [dotted2];
+}
+function makeBinder(symbols, parsed) {
+  const namespace = new Map(parsed.map((f) => [f.path, f.extracted.namespace]));
+  const byName = /* @__PURE__ */ new Map();
+  const bySuffix = /* @__PURE__ */ new Map();
+  const fqnList = [];
+  const topOf = /* @__PURE__ */ new Map();
+  const add = (map, key, value) => (map.get(key) ?? map.set(key, []).get(key)).push(value);
+  for (const symbol of symbols) {
+    add(byName, symbol.name, symbol.id);
+    if (isTopLevel(symbol)) add(topOf, symbol.file, symbol);
+    for (const fqn2 of fqnsOf(symbol, namespace.get(symbol.file))) {
+      fqnList.push([fqn2, symbol.id]);
+      const parts2 = fqn2.split(".");
+      for (let i2 = 0; i2 < parts2.length - 1; i2++) add(bySuffix, parts2.slice(i2).join("."), symbol.id);
+    }
+  }
+  const stems = /* @__PURE__ */ new Map();
+  const stemSuffix = /* @__PURE__ */ new Map();
+  for (const { path } of parsed) {
+    add(stems, stemOf(path), path);
+    const parts2 = stemOf(path).split("/");
+    for (let i2 = 0; i2 < parts2.length; i2++) add(stemSuffix, parts2.slice(i2).join("/"), path);
+  }
+  const nameOf = new Map(symbols.map((s) => [s.id, s.name]));
+  const nameHit = (name2) => byName.has(name2) ? [{ to: byName.get(name2).length === 1 ? byName.get(name2)[0] : null, name: name2, match: "exact" }] : [];
+  const hitsFor = (ids, match) => ids.map((to) => ({ to, name: nameOf.get(to), match }));
+  const topHits = (paths, match) => hitsFor(paths.flatMap((p) => (topOf.get(p) ?? []).map((s) => s.id)), match);
+  const fqn = (raw) => {
+    const value = raw.replace(/^\./, "").replace(/\(.*$|[#]\w*$|::\w*$/, "").replace(/[:$]/g, ".");
+    if (/[*?]/.test(value)) {
+      const test = dottedRegExp(value);
+      return hitsFor(fqnList.filter(([name2]) => test.test(name2)).slice(0, MAX_PATTERN_HITS).map(([, id]) => id), "pattern");
+    }
+    const exact = value.includes(".") ? bySuffix.get(value) : null;
+    return exact ? hitsFor(exact, "exact") : nameHit(value.slice(value.lastIndexOf(".") + 1));
+  };
+  const filesFor = (raw, from) => {
+    let value = stemOf(raw.replace(/^(classpath\*?:|file:)/, "")).replace(/\/index$/, "");
+    const relative2 = value.startsWith(".") ? posix6.join(posix6.dirname(from), value) : value.replace(/^\/+/, "");
+    const first = relative2.split("/");
+    const wanted = [relative2, OUTPUT_DIRS.has(first[0]) ? first.slice(1).join("/") : null].filter(Boolean);
+    if (/[*?]/.test(relative2)) {
+      const tests = wanted.map((w) => globToRegExp(`**/${w}`));
+      return { files: [...stems.entries()].filter(([stem]) => tests.some((t) => t.test(stem))).flatMap(([, paths]) => paths), match: "pattern" };
+    }
+    return { files: wanted.flatMap((w) => stemSuffix.get(w) ?? []), match: "exact" };
+  };
+  return {
+    topHits,
+    filesFor,
+    /** Hits for one mention found in `from`. */
+    bind({ value, kind, members, accessors }, from) {
+      if (kind === "name") return nameHit(value);
+      if (kind === "bean") return [...nameHit(value), ...nameHit(cap(value))];
+      if (kind === "property") return [value, `get${cap(value)}`, `is${cap(value)}`, ...accessors ? [`set${cap(value)}`] : []].flatMap(nameHit);
+      if (kind === "path") {
+        const { files, match } = filesFor(value, from);
+        return topHits(files, match);
+      }
+      const hits = fqn(value);
+      if (!members) return hits;
+      const inside = (id) => hits.some((h) => h.to && id.startsWith(`${h.to}.`));
+      const all = symbols.filter((s) => inside(s.id) && (members === true || members.includes(s.name)));
+      return [...hits, ...hitsFor(all.map((s) => s.id), "exact")];
+    },
+    /** A name pattern such as `on*` (a computed name with a known start or end) against every symbol name. */
+    glob(pattern) {
+      const test = globToRegExp(pattern);
+      return hitsFor([...byName].filter(([name2]) => test.test(name2)).flatMap(([, ids]) => ids).slice(0, MAX_PATTERN_HITS), "pattern");
+    }
+  };
 }
 
 // src/hidden/engine.mjs
@@ -13593,7 +13641,7 @@ function symbolRoots(rules, symbols) {
 function implicitRoots(rules, symbols, parsed) {
   const methods = /* @__PURE__ */ new Map();
   for (const s of symbols.filter((x) => codeOf(x) === "go" && x.kind === "method")) {
-    const key = `${posix6.dirname(s.file)}|${s.id.split("#")[1].split(".")[0]}`;
+    const key = `${posix7.dirname(s.file)}|${s.id.split("#")[1].split(".")[0]}`;
     (methods.get(key) ?? methods.set(key, /* @__PURE__ */ new Map()).get(key)).set(s.name, s);
   }
   const names = new Map(parsed.flatMap((f) => f.extracted.symbols.map((s) => [s.id, s.name])));
@@ -13608,7 +13656,7 @@ function implicitRoots(rules, symbols, parsed) {
 }
 var calleeFits = (callee, list) => list.some((c) => callee === c || callee?.endsWith(`.${c}`));
 var ruleFits = (rule, s) => (!rule.callees || calleeFits(s.callee, rule.callees)) && (!rule.inSymbol || s.from?.endsWith(`#${rule.inSymbol}`));
-var asPath = (text, lang) => lang.code === "py" ? text.replace(/^(\.+)/, (dots) => dots.length === 1 ? "./" : "../".repeat(dots.length - 1)).replaceAll(".", "/").replace(/^\/+/, "") : text;
+var asPath = (text2, lang) => lang.code === "py" ? text2.replace(/^(\.+)/, (dots) => dots.length === 1 ? "./" : "../".repeat(dots.length - 1)).replaceAll(".", "/").replace(/^\/+/, "") : text2;
 function importHits(s, path, lang, index, binder) {
   const glob = s.text.includes("*");
   const files = glob ? binder.filesFor(asPath(s.text, lang), path).files : lang.adapter.targets(s.text, path, index);
@@ -13619,12 +13667,12 @@ function literalHits(s, rule, path, binder) {
   if (rule.target === "name") return binder.glob(s.text);
   return rule.target === "fqn" ? binder.bind({ value: s.text.replaceAll("*", "**"), kind: "fqn" }, path) : binder.bind({ value: s.text, kind: "path" }, path);
 }
-function stringHits({ text }, path, binder) {
-  const bind = (kind) => binder.bind({ value: text, kind }, path);
-  if (text.includes("*")) return NAME_GLOB.test(text) && text.length > MIN_GLOB_TEXT ? binder.glob(text) : PATH_LIKE.test(text) ? bind("path") : [];
-  if (IDENT.test(text)) return bind("name");
-  if (DOTTED.test(text)) return bind("fqn");
-  return PATH_LIKE.test(text) ? bind("path") : [];
+function stringHits({ text: text2 }, path, binder) {
+  const bind = (kind) => binder.bind({ value: text2, kind }, path);
+  if (text2.includes("*")) return NAME_GLOB.test(text2) && text2.length > MIN_GLOB_TEXT ? binder.glob(text2) : PATH_LIKE.test(text2) ? bind("path") : [];
+  if (IDENT.test(text2)) return bind("name");
+  if (DOTTED.test(text2)) return bind("fqn");
+  return PATH_LIKE.test(text2) ? bind("path") : [];
 }
 function findHidden({ root, entries, parsed, symbols, rules }) {
   const binder = makeBinder(symbols, parsed);
@@ -13661,6 +13709,59 @@ function findHidden({ root, entries, parsed, symbols, rules }) {
   }
   const order = (h) => [h.file, String(h.line).padStart(8, "0"), h.name, h.via, h.to ?? ""].join("\0");
   return hidden.sort((a, b) => order(a) < order(b) ? -1 : 1);
+}
+
+// src/modules.mjs
+import { posix as posix8 } from "node:path";
+var BUILDS_FOR = { typescript: ["npm"], tsx: ["npm"], javascript: ["npm"], python: ["python"], go: ["go"], kotlin: ["gradle", "maven"], java: ["gradle", "maven"] };
+var SOURCES = ["build-file", "imports", "jdeps"];
+var dirOf = (path) => posix8.dirname(path);
+var within = (dir, path) => dir === "." || path.startsWith(`${dir}/`);
+function readModule(root, entry) {
+  const spec = BUILD_FILES[posix8.basename(entry.path)];
+  const source = readSource(root, entry.path);
+  const dir = dirOf(entry.path);
+  let read = { name: void 0, deps: [] };
+  try {
+    if (source.text !== void 0) read = spec.read(source.text, dir);
+  } catch (error) {
+    console.error(`stalecut-map: cannot read ${entry.path}: ${error.message}`);
+  }
+  const id = `${spec.build}:${read.name ? spec.key(read.name) : dir}`;
+  return { id, path: dir, build: spec.build, deps: read.deps, key: spec.key };
+}
+function declaredEdges(found) {
+  const byName = new Map(found.map((m) => [m.id, m]));
+  const byDir = new Map(found.map((m) => [`${m.build}:${m.path}`, m]));
+  return found.flatMap((m) => m.deps.map((d) => d.path === void 0 ? byName.get(`${m.build}:${m.key(d.name)}`) : byDir.get(`${m.build}:${posix8.normalize(d.path)}`)).filter((to) => to && to !== m).map((to) => [m.id, to.id, "build-file"]));
+}
+var deepest = (found, file) => found.filter((m) => BUILDS_FOR[file.lang]?.includes(m.build) && within(m.path, file.path)).sort((a, b) => b.path.length - a.path.length)[0];
+function importEdges(files, symbols, refs2, moduleOf) {
+  const fileOf = new Map(symbols.map((s) => [s.id, s.file]));
+  return refs2.filter((r) => r.resolution === "resolved" && r.to).map((r) => [moduleOf.get(r.file), moduleOf.get(fileOf.get(r.to)), "imports"]).filter(([from, to]) => from && to && from !== to);
+}
+function moduleRecords(found, edges) {
+  const best = /* @__PURE__ */ new Map();
+  for (const [from, to, source] of edges) {
+    const key = `${from}\0${to}`;
+    best.set(key, Math.min(best.get(key) ?? Infinity, SOURCES.indexOf(source)));
+  }
+  return found.map(({ id, path, build: build2 }) => {
+    const mine = [...best].filter(([key]) => key.startsWith(`${id}\0`)).map(([key, rank]) => [key.slice(id.length + 1), rank]);
+    const source = SOURCES[Math.max(0, ...mine.map(([, rank]) => rank))];
+    return { id, path, build: build2, deps: mine.map(([to]) => to).sort(), source };
+  }).sort((a, b) => a.id < b.id ? -1 : 1);
+}
+function buildModules({ root, entries, files, symbols, refs: refs2 }) {
+  const seen = /* @__PURE__ */ new Set();
+  const found = entries.filter((e) => Object.hasOwn(BUILD_FILES, posix8.basename(e.path))).map((e) => readModule(root, e)).filter((m) => !seen.has(m.id) && seen.add(m.id));
+  const moduleOf = /* @__PURE__ */ new Map();
+  for (const file of files) {
+    file.module = deepest(found, file)?.id ?? null;
+    moduleOf.set(file.path, file.module);
+  }
+  const edges = [...declaredEdges(found), ...importEdges(files, symbols, refs2, moduleOf)];
+  return moduleRecords(found, edges);
 }
 
 // src/parser.mjs
@@ -17135,11 +17236,11 @@ function parseMatchPredicate(steps, index, operator, textPredicates) {
     for (const c of captures) {
       if (c.name === captureName) nodes.push(c.node.text);
     }
-    const test = /* @__PURE__ */ __name((text, positive) => {
-      return positive ? regex.test(text) : !regex.test(text);
+    const test = /* @__PURE__ */ __name((text2, positive) => {
+      return positive ? regex.test(text2) : !regex.test(text2);
     }, "test");
     if (nodes.length === 0) return !isPositive;
-    return matchAll ? nodes.every((text) => test(text, isPositive)) : nodes.some((text) => test(text, isPositive));
+    return matchAll ? nodes.every((text2) => test(text2, isPositive)) : nodes.some((text2) => test(text2, isPositive));
   });
 }
 __name(parseMatchPredicate, "parseMatchPredicate");
@@ -17169,7 +17270,7 @@ function parseAnyOfPredicate(steps, index, operator, textPredicates) {
       if (c.name === captureName) nodes.push(c.node.text);
     }
     if (nodes.length === 0) return !isPositive;
-    return nodes.every((text) => values.includes(text) === isPositive);
+    return nodes.every((text2) => values.includes(text2) === isPositive);
   });
 }
 __name(parseAnyOfPredicate, "parseAnyOfPredicate");
@@ -17699,10 +17800,10 @@ async function createParser() {
     }
     return parsers.get(lang.name);
   };
-  return async (lang, text) => {
+  return async (lang, text2) => {
     const parser = await parserFor(lang);
     const deadline = Date.now() + PARSE_TIMEOUT_MS;
-    return parser.parse(text, null, { progressCallback: () => Date.now() > deadline });
+    return parser.parse(text2, null, { progressCallback: () => Date.now() > deadline });
   };
 }
 
@@ -17813,7 +17914,7 @@ var package_default = {
 async function buildMap(root) {
   const parse2 = await createParser();
   const rules = loadRules();
-  const entries = listFiles(root, rules.wants);
+  const entries = listFiles(root, (path) => rules.wants(path) || isBuildFile(path));
   const files = [];
   const parsed = [];
   for (const { path, lang } of entries) {
@@ -17832,6 +17933,7 @@ async function buildMap(root) {
   }
   const used = new Set(parsed.map((f) => f.lang));
   const symbols = parsed.flatMap((f) => f.extracted.symbols);
+  const refs2 = resolveRefs(parsed);
   const map = {
     schema: 1,
     tool: `stalecut-map@${package_default.version}`,
@@ -17840,9 +17942,9 @@ async function buildMap(root) {
     sources: { parser: [...used].map((l) => `${l.name}@${package_default.dependencies[l.pkg]}`).sort(), graphify: null, reports: [] },
     files,
     symbols,
-    refs: resolveRefs(parsed),
+    refs: refs2,
     hidden: findHidden({ root, entries, parsed, symbols, rules }),
-    modules: [],
+    modules: buildModules({ root, entries, files, symbols, refs: refs2 }),
     verdicts: []
   };
   map.verdicts = computeVerdicts(map);
@@ -17902,6 +18004,51 @@ function cardText({ symbol: s, body: body2, refs: refs2, refsTotal, hidden, verd
   return [head, "```", body2, "```", ...verdictLines, `refs (${refsTotal}${refsTotal > refs2.length ? `, first ${refs2.length} shown` : ""}):`, ...list, ...named.length ? ["hidden refs:", ...named] : []].join("\n");
 }
 
+// src/module-graph.mjs
+var LABEL_OUT = /[^\w./:@ -]/g;
+function analyseModules(modules) {
+  const deps = new Map(modules.map((m) => [m.id, m.deps]));
+  const index = /* @__PURE__ */ new Map();
+  const low = /* @__PURE__ */ new Map();
+  const onStack = /* @__PURE__ */ new Set();
+  const stack = [];
+  const cycles = [];
+  const visit = (id) => {
+    index.set(id, index.size);
+    low.set(id, index.get(id));
+    stack.push(id);
+    onStack.add(id);
+    for (const next of deps.get(id) ?? []) {
+      if (!index.has(next)) visit(next);
+      if (onStack.has(next)) low.set(id, Math.min(low.get(id), low.get(next)));
+    }
+    if (low.get(id) !== index.get(id)) return;
+    const group = [];
+    do
+      group.push(stack.pop());
+    while (group.at(-1) !== id);
+    group.forEach((g) => onStack.delete(g));
+    if (group.length > 1) cycles.push(group.sort());
+  };
+  for (const id of deps.keys()) if (!index.has(id)) visit(id);
+  const needed = new Set(modules.flatMap((m) => m.deps));
+  return { cycles: cycles.sort(), leaves: modules.filter((m) => !needed.has(m.id)).map((m) => m.id) };
+}
+function mermaid(modules) {
+  const { cycles, leaves } = analyseModules(modules);
+  const names = new Map(modules.map((m, i2) => [m.id, `m${i2}`]));
+  const together = (a, b) => cycles.some((c) => c.includes(a) && c.includes(b));
+  const lines = ["flowchart LR", ...modules.map((m) => `  ${names.get(m.id)}["${m.id.replace(LABEL_OUT, "_")}${leaves.includes(m.id) ? " (leaf)" : ""}"]`)];
+  const edges = modules.flatMap((m) => m.deps.filter((d) => names.has(d)).map((d) => [m.id, d]));
+  lines.push(...edges.map(([from, to]) => `  ${names.get(from)} --> ${names.get(to)}`));
+  const red = edges.flatMap(([from, to], i2) => together(from, to) ? [i2] : []);
+  lines.push("  classDef leaf fill:#e8f5e9,stroke:#2e7d32", "  classDef cycle stroke:#d00,stroke-width:3px");
+  if (leaves.length) lines.push(`  class ${leaves.map((id) => names.get(id)).join(",")} leaf`);
+  const inCycle = cycles.flat();
+  if (inCycle.length) lines.push(`  class ${inCycle.map((id) => names.get(id)).join(",")} cycle`);
+  return [...lines, ...red.map((i2) => `  linkStyle ${i2} stroke:#d00,stroke-width:3px`)].join("\n");
+}
+
 // src/queue.mjs
 var ORDER = { certain: 0, likely: 1, ask: 2 };
 var TWIN_MIN_LINES = 6;
@@ -17925,12 +18072,18 @@ function twinPairs(map) {
   }
   return [...pairs.values()];
 }
+var leafRank = (map) => {
+  const leaves = new Set(analyseModules(map.modules).leaves);
+  const moduleOf = new Map(map.files.map((f) => [f.path, f.module]));
+  return (file) => leaves.has(moduleOf.get(file)) ? 0 : 1;
+};
 var groupOf = (v) => ({ certain: v.covered === true ? 2 : 1, likely: 3, ask: 4 })[v.level];
 function cardQueue(root, map, budget) {
   const byId = new Map(map.symbols.map((s) => [s.id, s]));
+  const rank = leafRank(map);
   const items = unused(map).map((v) => ({ ...v, group: groupOf(v) }));
   const listed2 = items.filter((v) => v.level === "certain" && v.tools.length).map(({ symbol, file, tools }) => ({ symbol, file, tools }));
-  const queue = items.filter((v) => !(v.level === "certain" && v.tools.length)).sort((a, b) => a.group - b.group).map((v) => [byId.get(v.symbol)]);
+  const queue = items.filter((v) => !(v.level === "certain" && v.tools.length)).sort((a, b) => a.group - b.group || rank(a.file) - rank(b.file)).map((v) => [byId.get(v.symbol)]);
   queue.push(...twinPairs(map));
   const cards2 = [];
   let tokens = 0;
@@ -17950,6 +18103,7 @@ var USAGE = `Usage: stalecut-map <command> [--root DIR] [--text]
   build                        parse the project and write .stalecut/map.json
   refs <symbol-id|file:line>   print one card: the symbol, its body, its refs and its verdict
   unused [--files a,b] [--module ID]   symbols that are not used, with verdict and reasons
+  modules [--mermaid]          the module graph, its cycles and leaf modules; --mermaid draws it as a flowchart
   cards [--budget TOKENS]      the sweep queue as cards under a token budget (default ${DEFAULT_BUDGET})`;
 async function build(root) {
   const map = await buildMap(root);
@@ -17957,9 +18111,9 @@ async function build(root) {
   const count = (test) => map.files.filter((f) => test(f.status)).length;
   const levels = Object.fromEntries(["certain", "likely", "ask", "used"].map((l) => [l, map.verdicts.filter((v) => v.level === l).length]));
   const result = { files: map.files.length, symbols: map.symbols.length, refs: map.refs.length, errors: count((s) => s === "errors"), skipped: count((s) => s.startsWith("skipped")), verdicts: levels, out: ".stalecut/map.json" };
-  const text = `Map built: ${result.files} files, ${result.symbols} symbols, ${result.refs} refs (${result.errors} with syntax errors, ${result.skipped} skipped) -> ${result.out}
+  const text2 = `Map built: ${result.files} files, ${result.symbols} symbols, ${result.refs} refs (${result.errors} with syntax errors, ${result.skipped} skipped) -> ${result.out}
 Verdicts: ${Object.entries(levels).map(([l, n]) => `${n} ${l}`).join(", ")}`;
-  return { result, text };
+  return { result, text: text2 };
 }
 function refs(root, query) {
   if (!query) throw new Error(USAGE);
@@ -17971,9 +18125,15 @@ function refs(root, query) {
 }
 function unusedList(root, values) {
   const result = unused(loadMap(root), { files: values.files?.split(","), module: values.module });
-  const text = result.map((v) => `${v.level}  ${v.symbol}  ${v.file}:${v.span[0]}
+  const text2 = result.map((v) => `${v.level}  ${v.symbol}  ${v.file}:${v.span[0]}
 ${v.reasons.map((r) => `    - ${r}`).join("\n")}`).join("\n");
-  return { result, text };
+  return { result, text: text2 };
+}
+function moduleGraph(root, values) {
+  const { modules } = loadMap(root);
+  const result = { modules, ...analyseModules(modules) };
+  const text2 = values.mermaid ? mermaid(modules) : modules.map((m) => `${m.id}  ${m.path}  -> ${m.deps.join(", ") || "-"}`).join("\n");
+  return { result, text: text2 };
 }
 function cards(root, values) {
   const budget = Number(values.budget ?? DEFAULT_BUDGET);
@@ -17981,15 +18141,15 @@ function cards(root, values) {
   const result = cardQueue(root, loadMap(root), budget);
   const body2 = result.cards.map((c) => c.twins ? c.twins.map(cardText).join("\n--- twin ---\n") : cardText(c));
   const listed2 = result.listed.map((l) => `${l.symbol}  corroborated by ${l.tools.join(", ")}`);
-  const text = [`certain and corroborated by a tool (${listed2.length}, no card):`, ...listed2, ...body2.flatMap((b) => ["", b]), "", `${result.tokens}/${result.budget} tokens, ${result.remaining} more in the queue`].join("\n");
-  return { result, text };
+  const text2 = [`certain and corroborated by a tool (${listed2.length}, no card):`, ...listed2, ...body2.flatMap((b) => ["", b]), "", `${result.tokens}/${result.budget} tokens, ${result.remaining} more in the queue`].join("\n");
+  return { result, text: text2 };
 }
 async function main(argv) {
   try {
     const { values, positionals } = parseArgs({
       args: argv,
       allowPositionals: true,
-      options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" } }
+      options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" }, mermaid: { type: "boolean" } }
     });
     const [command, query] = positionals;
     const root = resolve2(values.root);
@@ -17997,11 +18157,12 @@ async function main(argv) {
       build: () => build(root),
       refs: () => refs(root, query),
       unused: () => unusedList(root, values),
+      modules: () => moduleGraph(root, values),
       cards: () => cards(root, values)
     }[command];
     if (!run2) throw new Error(USAGE);
-    const { result, text } = await run2();
-    console.log(values.text ? text : JSON.stringify(result));
+    const { result, text: text2 } = await run2();
+    console.log(values.text || values.mermaid ? text2 : JSON.stringify(result));
     return 0;
   } catch (error) {
     console.error(error.message);

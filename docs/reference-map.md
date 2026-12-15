@@ -69,6 +69,7 @@ The launcher (`stalecut-map.mjs`) checks the SHA-256 of the program (`stalecut-m
 | `refs <symbol-id\|file:line>` | one card for a symbol (the innermost one at `file:line`) |
 | `unused [--files a,b] [--module id]` | every symbol that is not used, with verdict and reasons, sorted certain, likely, ask |
 | `modules [--mermaid]` | the module graph with its cycles and leaf modules; `--mermaid` prints a `flowchart LR` (an arrow means "depends on", cycle edges red, leaf modules green) |
+| `baseline write` / `baseline check` | the ratchet for legacy code (see Baseline); `check` exits 1 when it fails |
 | `cards [--budget N]` | the sweep queue under a token budget (default 40000, about 4 characters a token): certain items a tool corroborates (listed, no card), certain and not covered by tests, certain and covered, likely, ask, then rule-1 twin pairs (same normalised body, or the same top-level name in different files) |
 
 `build` writes one verdict per symbol into `verdicts`.
@@ -79,6 +80,15 @@ The launcher (`stalecut-map.mjs`) checks the SHA-256 of the program (`stalecut-m
 - Parsing runs on worker threads (cores - 1, fewer for few files). Hidden references, resolution, modules and verdicts are computed again on every `build` and `update`; they work from the cached parses.
 - Sharding: `.stalecut/map/meta.json` plus `files, symbols, refs, hidden, modules, findings, verdicts` as `.jsonl` (one record per line). Every command reads either layout; a build removes the other one.
 - Measured on a generated Java project (`node map/perf.mjs --files 10000`: 1.27 million lines, 110000 symbols, 630000 refs; 12 cores): cold build 13 s, warm build 4.9 s, update of 20 files 4.6 s, `refs` 0.67 s (almost all of it reading the map; 0.17 s at 1000 files). Peak memory of a cold build 1.4 GB. At 1000 files: cold 1.6 s, update 0.7 s. `map/test/perf.test.mjs` checks the shape (growth with size, cache and update gains), not fixed times.
+
+## Baseline
+
+For a legacy project whose old findings cannot all be fixed now. `baseline write` stores a fingerprint of every current finding in `.stalecut/baseline.json`; `baseline check` (run after `build` or `update`) fails, exit 1, when:
+- a finding is **new**: its fingerprint is not in the baseline and no baseline finding of the same rule and symbol name was touched;
+- a baseline finding the change touched got **worse**: same rule and symbol name, different body, more lines;
+- a module has **more findings of a rule** than the baseline. Counts may only go down. `--text` prints the findings per module, baseline against now: the trend.
+
+Findings are the unused symbols (certain and likely), the twin pairs, and the findings of tool reports (`tool:rule`). A fingerprint is the rule, the symbol's language and qualified name without its file, and the hash of its normalised body, so it survives moving a file and reformatting, and changes when the code does. The file has no dates or line numbers. A sweep batch ends with `baseline write`, which removes the items it deleted. `.stalecut/` is ignored by git in most projects; commit `baseline.json` with `!.stalecut/baseline.json` in `.gitignore` (and `.stalecut/*` instead of `.stalecut/`).
 
 ## Hidden references
 

@@ -20,7 +20,7 @@ export function unused(map, { files, module } = {}) {
 
 // Rule 1 (parallel paths) candidates, listed last: long functions or classes with the same normalised body,
 // or the same top-level name in different files.
-function twinPairs(map) {
+export function twinPairs(map) {
   const groups = new Map();
   const add = (key, s) => groups.set(key, [...(groups.get(key) ?? []), s]);
   for (const s of map.symbols.filter((x) => TWIN_KINDS.has(x.kind) && x.span[1] - x.span[0] + 1 >= TWIN_MIN_LINES)) {

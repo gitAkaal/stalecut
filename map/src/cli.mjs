@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { isMainThread } from "node:worker_threads";
+import { checkBaseline, writeBaseline } from "./baseline.mjs";
 import { buildMap } from "./build.mjs";
 import { cardText, findSymbol, makeCard } from "./card.mjs";
 import { graphPath } from "./graphify.mjs";
@@ -18,6 +19,7 @@ const USAGE = `Usage: stalecut-map <command> [--root DIR] [--text]
   refs <symbol-id|file:line>   print one card: the symbol, its body, its refs and its verdict
   unused [--files a,b] [--module ID]   symbols that are not used, with verdict and reasons
   modules [--mermaid]          the module graph, its cycles and leaf modules; --mermaid draws it as a flowchart
+  baseline write|check         write .stalecut/baseline.json from the current findings; check fails (exit 1) on a new or worse finding, or more findings of a rule in a module than the baseline
   cards [--budget TOKENS]      the sweep queue as cards under a token budget (default ${DEFAULT_BUDGET})`;
 
 async function build(root, values, only = null) {
@@ -59,6 +61,20 @@ function moduleGraph(root, values) {
   return { result, text };
 }
 
+function baseline(root, action) {
+  if (!["write", "check"].includes(action)) throw new Error(USAGE);
+  const map = loadMap(root);
+  if (action === "write") {
+    const written = writeBaseline(root, map);
+    return { result: { written }, text: `Baseline written: ${written} findings -> .stalecut/baseline.json` };
+  }
+  const result = checkBaseline(root, map);
+  const line = (item) => `  ${item.rule}  ${item.symbol ?? item.key}`;
+  const trend = Object.entries(result.counts).map(([module, rules]) => `  ${module}: ${Object.entries(rules).map(([rule, [was, now]]) => `${rule} ${was} -> ${now}`).join(", ")}`);
+  const text = [result.ok ? "Baseline check passed." : "Baseline check FAILED.", ...result.new.length ? ["new:", ...result.new.map(line)] : [], ...result.worse.length ? ["worse:", ...result.worse.map((w) => `${line(w)}  (${w.was} -> ${w.size} lines)`)] : [], ...result.over.length ? ["over the baseline:", ...result.over.map((o) => `  ${o.module}  ${o.rule}  ${o.baseline} -> ${o.now}`)] : [], "findings per module (baseline -> now):", ...trend].join("\n");
+  return { result, text, status: result.ok ? 0 : 1 };
+}
+
 function cards(root, values) {
   const budget = Number(values.budget ?? DEFAULT_BUDGET);
   if (!Number.isInteger(budget) || budget < 1) throw new Error("--budget needs a whole number of tokens");
@@ -84,12 +100,13 @@ export async function main(argv) {
       refs: () => refs(root, query),
       unused: () => unusedList(root, values),
       modules: () => moduleGraph(root, values),
+      baseline: () => baseline(root, query),
       cards: () => cards(root, values),
     }[command];
     if (!run) throw new Error(USAGE);
-    const { result, text } = await run();
+    const { result, text, status = 0 } = await run();
     console.log(values.text || values.mermaid ? text : JSON.stringify(result));
-    return 0;
+    return status;
   } catch (error) {
     console.error(error.message);
     return 2;

@@ -63,7 +63,7 @@ test("go: package-level and cross-package refs resolve; entry points are roots",
   assert.ok(resolvedTo(map, "internal/server/server_test.go", "Run", "go:internal/server/server.go#Run"));
   const roots = (id) => map.symbols.find((s) => s.id === id).roots;
   assert.deepEqual(roots("go:main.go#main"), ["entry point"]);
-  assert.deepEqual(roots("go:internal/server/server_test.go#TestRun"), ["test entry"]);
+  assert.ok(roots("go:internal/server/server_test.go#TestRun").includes("test entry"));
 });
 
 test("a function that only calls itself is still unused", () => {

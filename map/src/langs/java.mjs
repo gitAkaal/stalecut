@@ -19,7 +19,7 @@ function modifiersOf(node) {
   const annotations = [];
   for (const c of node.children.find((child) => child.type === "modifiers")?.children ?? []) {
     if (c.type === "marker_annotation" || c.type === "annotation") {
-      annotations.push({ name: last(c.childForFieldName("name").text), args: c.childForFieldName("arguments")?.text.slice(0, 200) ?? "" });
+      annotations.push({ name: last(c.childForFieldName("name").text), args: c.childForFieldName("arguments")?.text.slice(0, 1000) ?? "" });
     } else {
       words.add(c.type);
     }

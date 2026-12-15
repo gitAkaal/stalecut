@@ -1,18 +1,23 @@
 import { extract } from "./extract.mjs";
+import { findHidden } from "./hidden/engine.mjs";
+import { loadRules } from "./hidden/rules.mjs";
 import { createParser } from "./parser.mjs";
 import { resolveRefs } from "./resolve.mjs";
 import { listFiles, readSource } from "./scan.mjs";
 import pkg from "../package.json" with { type: "json" };
 
 /**
- * Parses every supported file under `root` and returns the reference map (schema 1).
+ * Parses every supported file under `root`, finds hidden references with the rule packs, and returns the reference map (schema 1).
  * Files with syntax errors keep their symbols and refs; skipped files are listed with the reason.
  */
 export async function buildMap(root) {
   const parse = await createParser();
+  const rules = loadRules();
+  const entries = listFiles(root, rules.wants);
   const files = [];
   const parsed = [];
-  for (const { path, lang } of listFiles(root)) {
+  for (const { path, lang } of entries) {
+    if (!lang) continue;
     const source = readSource(root, path);
     const record = { id: path, path, lang: lang.name, sha256: source.sha256, module: null, status: "parsed" };
     files.push(record);
@@ -26,6 +31,7 @@ export async function buildMap(root) {
     tree.delete();
   }
   const used = new Set(parsed.map((f) => f.lang));
+  const symbols = parsed.flatMap((f) => f.extracted.symbols);
   return {
     schema: 1,
     tool: `stalecut-map@${pkg.version}`,
@@ -33,9 +39,9 @@ export async function buildMap(root) {
     builtAt: new Date().toISOString(),
     sources: { parser: [...used].map((l) => `${l.name}@${pkg.dependencies[l.pkg]}`).sort(), graphify: null, reports: [] },
     files,
-    symbols: parsed.flatMap((f) => f.extracted.symbols),
+    symbols,
     refs: resolveRefs(parsed),
-    hidden: [],
+    hidden: findHidden({ root, entries, parsed, symbols, rules }),
     modules: [],
     verdicts: [],
   };

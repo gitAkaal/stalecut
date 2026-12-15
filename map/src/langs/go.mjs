@@ -23,8 +23,9 @@ function topDecl(node, path) {
     }
     case "type_spec":
     case "type_alias": {
-      const kind = TYPE_KINDS[node.childForFieldName("type")?.type] ?? "type";
-      return [declaration(kind, name, node.parent.namedChildCount === 1 ? node.parent : node, path)];
+      const type = node.childForFieldName("type");
+      const contract = type?.type === "interface_type" ? { contract: type.descendantsOfType("method_elem").map((m) => m.childForFieldName("name").text) } : {};
+      return [declaration(TYPE_KINDS[type?.type] ?? "type", name, node.parent.namedChildCount === 1 ? node.parent : node, path, contract)];
     }
     case "var_spec":
     case "const_spec": {

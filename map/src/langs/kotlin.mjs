@@ -20,7 +20,7 @@ function modifiersOf(node) {
     const call = c.children.find((x) => x.type === "constructor_invocation");
     const type = (call ?? c).children.find((x) => x.type === "user_type");
     const name = type?.children.filter((x) => x.type === "identifier").at(-1)?.text;
-    if (name) annotations.push({ name, args: call?.children.find((x) => x.type === "value_arguments")?.text.slice(0, 200) ?? "" });
+    if (name) annotations.push({ name, args: call?.children.find((x) => x.type === "value_arguments")?.text.slice(0, 1000) ?? "" });
   }
   return { visibility: words.has("private") ? "private" : "public", annotations: [...annotations, ...wordEntries(words, KEPT_WORDS)], words };
 }

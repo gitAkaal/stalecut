@@ -19,6 +19,8 @@ async function make(out) {
   await build({
     absWorkingDir: here, entryPoints: ["src/cli.mjs"], bundle: true, platform: "node", format: "esm", target: "node22",
     outfile: join(out, "stalecut-map.core.mjs"), legalComments: "none", logLevel: "warning",
+    // yaml's Node build is CommonJS and requires Node built-ins by name.
+    banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' },
   });
   writeFileSync(join(out, "stalecut-map.mjs"), readFileSync(join(here, "launcher.mjs"), "utf8").replace(/\r\n/g, "\n"));
   copyFileSync(join(here, "node_modules/web-tree-sitter/web-tree-sitter.wasm"), join(out, "wasm/web-tree-sitter.wasm"));

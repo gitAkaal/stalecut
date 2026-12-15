@@ -12,28 +12,37 @@ import { posix } from "node:path";
  */
 export function resolveRefs(files) {
   const byFile = new Map(files.map((f) => [f.path, f]));
-  const dirs = new Map();
-  for (const { path } of files) dirs.set(posix.dirname(path), [...(dirs.get(posix.dirname(path)) ?? []), path]);
-  const namespaces = new Map();
-  const nsOf = new Map();
-  for (const { path, extracted } of files) {
-    if (!extracted.namespace) continue;
-    nsOf.set(path, extracted.namespace);
-    namespaces.set(extracted.namespace, [...(namespaces.get(extracted.namespace) ?? []), path]);
-  }
   const world = {
     byFile,
-    index: { paths: new Set(byFile.keys()), dirs, namespaces, nsOf },
+    index: makeIndex(files),
     tops: new Map(files.map((f) => [f.path, groupTopLevel(f.extracted.symbols)])),
     names: new Set(files.flatMap((f) => f.extracted.symbols.map((s) => s.name))),
   };
   return files.flatMap((file) => resolveFile(file, world));
 }
 
+/** What adapters see of the project: the file paths, directories, and package names of every parsed file. */
+export function makeIndex(files) {
+  const dirs = new Map();
+  const namespaces = new Map();
+  const nsOf = new Map();
+  const add = (map, key, path) => (map.get(key) ?? map.set(key, []).get(key)).push(path);
+  for (const { path, extracted } of files) {
+    add(dirs, posix.dirname(path), path);
+    if (!extracted.namespace) continue;
+    nsOf.set(path, extracted.namespace);
+    add(namespaces, extracted.namespace, path);
+  }
+  return { paths: new Set(files.map((f) => f.path)), dirs, namespaces, nsOf };
+}
+
+/** A symbol of a file's top level has no `.` in its qualified name. */
+export const isTopLevel = (symbol) => !symbol.id.split("#")[1].includes(".");
+
 function groupTopLevel(symbols) {
   const byName = new Map();
   for (const s of symbols) {
-    if (!s.id.split("#")[1].includes(".")) byName.set(s.name, [...(byName.get(s.name) ?? []), s]);
+    if (isTopLevel(s)) byName.set(s.name, [...(byName.get(s.name) ?? []), s]);
   }
   return byName;
 }

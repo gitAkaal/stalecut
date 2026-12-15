@@ -22,10 +22,19 @@ const EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"
 
 const exported = (node) => (node.parent?.type === "export_statement" ? node.parent : node);
 
+// Decorators sit on the declaration, or on the `export` statement around it.
+function decorators(...nodes) {
+  return nodes.flatMap((n) => n.children.filter((c) => c.type === "decorator")).map((decorator) => {
+    const expression = decorator.namedChildren[0];
+    const call = expression.type === "call_expression";
+    return { name: (call ? expression.childForFieldName("function") : expression).text, args: call ? expression.childForFieldName("arguments").text.slice(0, 1000) : "" };
+  });
+}
+
 function topDecl(node) {
   if (TOP[node.type]) {
     const outer = exported(node);
-    return [{ kind: TOP[node.type], name: node.childForFieldName("name"), outer, scope: TOP[node.type] === "class", visibility: outer === node ? "private" : "public" }];
+    return [{ kind: TOP[node.type], name: node.childForFieldName("name"), outer, annotations: decorators(node, outer), scope: TOP[node.type] === "class", visibility: outer === node ? "private" : "public" }];
   }
   const name = node.childForFieldName("name");
   if (node.type !== "variable_declarator" || name?.type !== "identifier") return [];
@@ -40,7 +49,7 @@ function memberDecl(node) {
   const name = node.childForFieldName("name") ?? node.childForFieldName("property");
   if (!NAMES.has(name?.type) || name.text === "constructor") return [];
   const hidden = name.type === "private_property_identifier" || node.children.some((c) => c.type === "accessibility_modifier" && c.text === "private");
-  return [{ kind: MEMBERS[node.type], name, visibility: hidden ? "private" : "public" }];
+  return [{ kind: MEMBERS[node.type], name, annotations: decorators(node), visibility: hidden ? "private" : "public" }];
 }
 
 function specifiers(clause, spec, bound) {

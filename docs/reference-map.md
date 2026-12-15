@@ -41,7 +41,7 @@ All paths are relative to `root`, with `/` separators.
 - `symbol.id` is `<lang>:<file>#<qualified name>`, for example `ts:src/price.ts#formatPrice` or `py:app/models.py#Note.__repr__`. Language codes: `ts` (ts, tsx, mts, cts), `js` (js, jsx, mjs, cjs), `py`, `go`, `kt`, `java`. A second symbol with the same qualified name in a file gets `~2`, `~3`, and so on.
 - `symbol.kind`: `function`, `method`, `class`, `interface`, `type`, `enum`, `variable`, `field`.
 - `symbol.visibility`: `public` (exported, capitalised in Go, no leading underscore in Python, or a member without a `private` modifier) or `private`.
-- `symbol.roots`: reasons the symbol is called from outside the code. Language rules only until the hidden-reference engine exists (Go `main`, `init` and tests; Python dunder methods).
+- `symbol.roots`: reasons the symbol is called from outside the code. They come from language rules (Go `main`, `init` and tests; Python dunder methods; `main` methods; Kotlin and Java `main`) and from the rule packs below.
 - `symbol.fingerprint`: first 16 hex digits of the SHA-256 of the body with whitespace collapsed. It survives moves and reformatting.
 - `ref.kind`: `call`, `import`, `type`, `inherit`, `annotation`, or `use` (any other mention of the name, such as passing a function as a value).
 - `ref.resolution`: `resolved` (bound to one symbol by an import, a declaration in the same file, or the same Go package, so `to` is set), `name` (matched by name only, `to` is `null`), `inferred` and `ambiguous` (Graphify edges). A symbol's code refs are the refs with `to` equal to its id plus the `name` refs whose `name` equals its name.
@@ -59,10 +59,36 @@ The launcher (`stalecut-map.mjs`) checks the SHA-256 of the program (`stalecut-m
 
 | Command | Does |
 |---|---|
-| `build` | parses every supported file (TypeScript, TSX, JavaScript, Python, Go, Kotlin, Java) and writes `.stalecut/map.json` |
+| `build` | parses every supported file, applies the hidden-reference rule packs, (TypeScript, TSX, JavaScript, Python, Go, Kotlin, Java) and writes `.stalecut/map.json` |
 | `refs <symbol-id\|file:line>` | one card for a symbol (the innermost one at `file:line`) |
 
 Later stages add `update`, `unused`, `modules`, `baseline` and `cards`.
+
+## Hidden references
+
+Code can be reached without a code ref: a manifest names a class, a config file names a bean, a template calls `getName()`, a string names a function. The map finds these with rule packs and records them in `hidden`; a symbol with a hidden ref is never certain, and a symbol with a root is never certain.
+
+A `hidden` record is `{to, name, via, file, line, match}`: `to` is the symbol when exactly one fits, else `null`, which means every symbol of that `name`. `match` is `pattern` when the source was a wildcard or a computed string (`"on" + event`, `` import(`./plugins/${x}.js`) ``). Names no symbol bears produce no record. `file` and `line` are where the reference was found.
+
+Rules live in `map/hidden/<profile>.json` (`kotlin-android`, `typescript`, `python`, `go`, `java`; the Java pack also covers Kotlin on the JVM). A pack is `{profile, langs, rules}` and a rule is `{id, extractor, ...}`; a rule with an unknown extractor, `via` or `target` stops the program at start. Shipped packs only: a project cannot add rules, so repo content never changes what runs.
+
+| Extractor | Reads | Produces |
+|---|---|---|
+| `xml-attr`, `xml-element`, `xml-text` | attribute values, dotted element names (Android custom views), element text; `elements` and `attrs` narrow it | hidden refs to `target` (`fqn`, `name`, `bean`, `property`, `path`) |
+| `tree` | JSON, YAML and TOML key paths (`scripts`, `project.scripts`; a bare name matches at any depth); `keys` takes the key names | hidden refs |
+| `properties`, `line-list` | `key=value` files (`spring.factories`, `setup.cfg`), one-name-per-line files (`META-INF/services/*`) | hidden refs |
+| `keep-rules` | ProGuard and R8 `-keep` statements, with their member lists | hidden refs (`keep`) |
+| `line-pattern`, `expression` | a regular expression with one group per line; or the `.name` parts inside `${...}`, `{{...}}` spans (JSP, Thymeleaf, Go templates, Jinja, data binding) | hidden refs; a `property` also matches `getX`, `isX` and, with `accessors`, `setX` |
+| `annotation`, `annotation-words` | annotations, decorators and modifiers (`override`, `actual`) by name; the words inside query annotations | roots (`members` roots every member too; `unlessGenerated` only when no generated sources exist); hidden refs |
+| `symbol` | symbols by file glob, kind, visibility and name pattern | roots (tests, file-based routes, stored-data keys, bean accessors) |
+| `string-literal`, `dynamic-import` | string literals by file, callee (`Class.forName`, `getattr`) or enclosing symbol (`__all__`); strings passed to `import()`, `require`, `importlib.import_module` | hidden refs; a dynamic import keeps every top-level name of each file it can load |
+| `implicit-interface` | Go types whose methods cover an interface's method names (declared in the project, or a listed standard-library interface) | roots on those methods |
+
+Every other string literal that equals a symbol name, a dotted name or a path to a source file is a hidden ref with `via: "string"`. A computed string with a known start or end (`"on" + name`) matches names by pattern.
+
+Inputs are untrusted. XML is parsed with entities off (an external entity makes the parser refuse the file), YAML with the core schema, no custom tags and 10 aliases at most, and every walk is iterative with a node cap. Config and source files over 1 MB are skipped, lines over 2000 characters are not scanned, and no pattern in a pack has a nested quantifier. Generated sources (`build/generated*`, `target/generated-sources`) are scanned when present; the rest of `build` and `target` is skipped.
+
+Not covered yet: Go struct fields are not symbols, so struct tags need no rule; Python and TypeScript module re-exports through `__init__.py`/barrels are not roots; MyBatis annotation SQL beyond the first 1000 characters of an annotation; config files outside the globs in the packs.
 
 ## Card
 

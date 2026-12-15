@@ -5,10 +5,18 @@ const DECL_PARENTS = /^(function_definition|class_definition|keyword_argument|de
 
 const isDunder = (name) => /^__\w+__$/.test(name);
 
+function decorators(outer) {
+  return outer.children.filter((c) => c.type === "decorator").map((decorator) => {
+    const expression = decorator.namedChildren[0];
+    const call = expression.type === "call";
+    return { name: (call ? expression.childForFieldName("function") : expression).text, args: call ? expression.childForFieldName("arguments").text.slice(0, 1000) : "" };
+  });
+}
+
 function declaration(kind, name, outer, scope = false) {
   const text = name.text;
   return [{
-    kind, name, outer, scope,
+    kind, name, outer, scope, annotations: decorators(outer),
     visibility: text.startsWith("_") && !isDunder(text) ? "private" : "public",
     roots: isDunder(text) ? ["dunder"] : [],
   }];

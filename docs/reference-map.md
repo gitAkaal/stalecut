@@ -63,7 +63,7 @@ The launcher (`stalecut-map.mjs`) checks the SHA-256 of the program (`stalecut-m
 
 | Command | Does |
 |---|---|
-| `build` | parses every supported file, applies the hidden-reference rule packs, (TypeScript, TSX, JavaScript, Python, Go, Kotlin, Java) and writes `.stalecut/map.json` |
+| `build [--graphify FILE]` | parses every supported file, applies the hidden-reference rule packs, (TypeScript, TSX, JavaScript, Python, Go, Kotlin, Java) and writes `.stalecut/map.json` |
 | `refs <symbol-id\|file:line>` | one card for a symbol (the innermost one at `file:line`) |
 | `unused [--files a,b] [--module id]` | every symbol that is not used, with verdict and reasons, sorted certain, likely, ask |
 | `modules [--mermaid]` | the module graph with its cycles and leaf modules; `--mermaid` prints a `flowchart LR` (an arrow means "depends on", cycle edges red, leaf modules green) |
@@ -96,6 +96,16 @@ Every other string literal that equals a symbol name, a dotted name or a path to
 Inputs are untrusted. XML is parsed with entities off (an external entity makes the parser refuse the file), YAML with the core schema, no custom tags and 10 aliases at most, and every walk is iterative with a node cap. Config and source files over 1 MB are skipped, lines over 2000 characters are not scanned, and no pattern in a pack has a nested quantifier. Generated sources (`build/generated*`, `target/generated-sources`) are scanned when present; the rest of `build` and `target` is skipped.
 
 Not covered yet: Go struct fields are not symbols, so struct tags need no rule; Python and TypeScript module re-exports through `__init__.py`/barrels are not roots; MyBatis annotation SQL beyond the first 1000 characters of an annotation; config files outside the globs in the packs.
+
+## Graphify
+
+`build` reads `graphify-out/graph.json` when it exists, or the file named by `--graphify` (it must be inside the project root). The map reads it and never runs Graphify.
+
+- `graph.schema_version` must be 1.x; any other value ignores the graph, with a note on stderr, and `sources.graphify` stays `null`. Otherwise `sources.graphify` is `{version, schema_version}`.
+- A node maps to the symbol of `source_file` with the same name (the label without `()` and dots) nearest to `source_location`. Files outside the root, unknown files and nodes without a symbol on the target side are dropped.
+- Edges with the relations calls, imports, imports_from, inherits, extends, implements, uses, references or instantiates become refs with `source: "graphify"`. EXTRACTED is `resolved`, INFERRED is `inferred`, AMBIGUOUS or anything else is `ambiguous`. The last two keep a symbol out of "certain" and make it "ask". A resolved edge our own parser found too is not added twice.
+- Edges from a file modified after the graph file was written are skipped, because their lines no longer fit; the map's own parse covers that file. The rule packs for hidden references always run.
+- The file is capped at 64 MB and is only read as JSON data.
 
 ## Modules
 

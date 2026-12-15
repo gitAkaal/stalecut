@@ -7367,8 +7367,91 @@ var require_dist = __commonJS({
 
 // src/cli.mjs
 import { writeFileSync } from "node:fs";
-import { join as join3, resolve as resolve2 } from "node:path";
+import { join as join3, resolve as resolve4 } from "node:path";
 import { parseArgs } from "node:util";
+
+// src/graphify.mjs
+import { existsSync, statSync as statSync2 } from "node:fs";
+import { resolve as resolve2 } from "node:path";
+
+// src/inputs.mjs
+import { readFileSync, statSync } from "node:fs";
+import { isAbsolute, relative, resolve } from "node:path";
+var MAX_INPUT_BYTES = 64 * 1024 * 1024;
+function insideRoot(root, path) {
+  const full = resolve(root, path);
+  const rel = relative(resolve(root), full);
+  if (rel.startsWith("..") || isAbsolute(rel)) throw new Error(`${path} is outside the project root`);
+  return rel.split("\\").join("/") || ".";
+}
+function readInput(root, path) {
+  const rel = insideRoot(root, path);
+  const size = statSync(resolve(root, rel)).size;
+  if (size > MAX_INPUT_BYTES) throw new Error(`${rel} is ${size} bytes; the limit is ${MAX_INPUT_BYTES}`);
+  return { path: rel, text: readFileSync(resolve(root, rel), "utf8") };
+}
+
+// src/graphify.mjs
+var DEFAULT_GRAPH = "graphify-out/graph.json";
+var SUPPORTED_MAJOR = "1";
+var KINDS = { calls: "call", imports: "import", imports_from: "import", inherits: "inherit", extends: "inherit", implements: "inherit", uses: "use", references: "use", instantiates: "call" };
+var RESOLUTION = { EXTRACTED: "resolved", INFERRED: "inferred" };
+var LINE = /\d+/;
+var lineOf = (value) => value === void 0 ? void 0 : Math.max(1, Number(LINE.exec(String(value))?.[0] ?? 1));
+var bareName = (label) => String(label ?? "").replace(/\(\)$/, "").split(/[.:]+/).filter(Boolean).at(-1);
+var plain = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
+function symbolFinder(root, symbols, graphTime) {
+  const byFile = /* @__PURE__ */ new Map();
+  for (const s of symbols) byFile.set(s.file, [...byFile.get(s.file) ?? [], s]);
+  const fresh = /* @__PURE__ */ new Map();
+  const isFresh = (file) => {
+    if (!fresh.has(file)) fresh.set(file, statSync2(resolve2(root, file)).mtimeMs <= graphTime);
+    return fresh.get(file);
+  };
+  const fileOf = (path) => {
+    try {
+      const rel = insideRoot(root, String(path));
+      return byFile.has(rel) ? rel : void 0;
+    } catch {
+      return void 0;
+    }
+  };
+  return (node) => {
+    const file = fileOf(node.source_file);
+    if (!file || !isFresh(file)) return { file: void 0 };
+    const line = lineOf(node.source_location);
+    const name2 = bareName(node.label);
+    const near = byFile.get(file).filter((s) => !name2 || s.name === name2).sort((a, b) => Math.abs(a.span[0] - (line ?? a.span[0])) - Math.abs(b.span[0] - (line ?? b.span[0])));
+    return { file, line, symbol: near[0] };
+  };
+}
+function edgeRef(edge, nodes) {
+  const kind = KINDS[String(edge.relation).toLowerCase()];
+  const from = nodes.get(edge.source);
+  const to = nodes.get(edge.target);
+  if (!kind || !from?.file || !to?.symbol || from.symbol === to.symbol) return null;
+  return { from: from.symbol?.id ?? null, to: to.symbol.id, name: to.symbol.name, kind, file: from.file, line: lineOf(edge.source_location) ?? from.line ?? 1, resolution: RESOLUTION[edge.confidence] ?? "ambiguous", source: "graphify" };
+}
+function readGraphify(root, path, symbols, parserRefs) {
+  const { path: rel, text: text2 } = readInput(root, path);
+  const data = plain(JSON.parse(text2));
+  const meta = plain(data.graph);
+  const version = meta.schema_version ?? data.schema_version;
+  if (String(version).split(".")[0] !== SUPPORTED_MAJOR) {
+    console.error(`stalecut-map: ${rel} has schema_version ${JSON.stringify(version)}; this tool reads ${SUPPORTED_MAJOR}.x. Ignoring the graph.`);
+    return null;
+  }
+  const find = symbolFinder(root, symbols, statSync2(resolve2(root, rel)).mtimeMs);
+  const nodes = new Map((Array.isArray(data.nodes) ? data.nodes : []).map((n) => [plain(n).id, find(plain(n))]));
+  const known = new Set(parserRefs.filter((r) => r.resolution === "resolved").map((r) => `${r.from}\0${r.to}`));
+  const edges = data.links ?? data.edges;
+  const refs2 = (Array.isArray(edges) ? edges : []).map((e) => edgeRef(plain(e), nodes)).filter(Boolean).filter((r) => r.resolution !== "resolved" || !known.has(`${r.from}\0${r.to}`));
+  return { info: { version: String(meta.graphify_version ?? meta.version ?? "unknown"), schema_version: version }, refs: refs2 };
+}
+function graphPath(root, named) {
+  if (named) return named;
+  return existsSync(resolve2(root, DEFAULT_GRAPH)) ? DEFAULT_GRAPH : null;
+}
 
 // src/build-files.mjs
 import { posix } from "node:path";
@@ -12497,20 +12580,20 @@ var GRADLE_PROJECT = /project\(\s*(?:path\s*=\s*)?["']:([\w:.-]+)["']/g;
 var GO_REQUIRE = /^\s*(?:require\s+)?([^\s()]+)\s+v[\w.+-]+/gm;
 var GO_REPLACE = /^\s*(?:replace\s+)?[^\s()]+(?:\s+v[\w.+-]+)?\s*=>\s*(\.{1,2}\/?[^\s]*)/gm;
 var NPM_DEPS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
-var plain = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
+var plain2 = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
 var text = (value) => typeof value === "string" ? value : void 0;
 var pythonName = (value) => value.toLowerCase().replace(/[-_.]+/g, "-");
 function npm(source) {
-  const pkg = plain(JSON.parse(source));
-  return { name: text(pkg.name), deps: NPM_DEPS.flatMap((key) => Object.keys(plain(pkg[key]))).map((name2) => ({ name: name2 })) };
+  const pkg = plain2(JSON.parse(source));
+  return { name: text(pkg.name), deps: NPM_DEPS.flatMap((key) => Object.keys(plain2(pkg[key]))).map((name2) => ({ name: name2 })) };
 }
 function gradle(source) {
   return { name: void 0, deps: [...source.matchAll(GRADLE_PROJECT)].map((m) => ({ path: m[1].replaceAll(":", "/") })) };
 }
 function maven(source) {
-  const project = plain(pom.parse(source).project);
-  const deps = plain(project.dependencies).dependency ?? [];
-  return { name: text(project.artifactId), deps: deps.map((d) => text(plain(d).artifactId)).filter(Boolean).map((name2) => ({ name: name2 })) };
+  const project = plain2(pom.parse(source).project);
+  const deps = plain2(project.dependencies).dependency ?? [];
+  return { name: text(project.artifactId), deps: deps.map((d) => text(plain2(d).artifactId)).filter(Boolean).map((name2) => ({ name: name2 })) };
 }
 function go(source, dir) {
   const name2 = /^module\s+(\S+)/m.exec(source)?.[1];
@@ -12519,11 +12602,11 @@ function go(source, dir) {
   return { name: name2, deps: [...required, ...replaced] };
 }
 function python(source) {
-  const doc = plain(parse(source));
-  const poetry = plain(plain(doc.tool).poetry);
-  const listed2 = [...Array.isArray(plain(doc.project).dependencies) ? doc.project.dependencies : []].map((d) => /^[A-Za-z0-9_.-]+/.exec(String(d))?.[0]).filter(Boolean);
-  const names = [...listed2, ...Object.keys(plain(poetry.dependencies))];
-  return { name: text(plain(doc.project).name) ?? text(poetry.name), deps: names.map((name2) => ({ name: name2 })) };
+  const doc = plain2(parse(source));
+  const poetry = plain2(plain2(doc.tool).poetry);
+  const listed2 = [...Array.isArray(plain2(doc.project).dependencies) ? doc.project.dependencies : []].map((d) => /^[A-Za-z0-9_.-]+/.exec(String(d))?.[0]).filter(Boolean);
+  const names = [...listed2, ...Object.keys(plain2(poetry.dependencies))];
+  return { name: text(plain2(doc.project).name) ?? text(poetry.name), deps: names.map((name2) => ({ name: name2 })) };
 }
 var BUILD_FILES = {
   "package.json": { build: "npm", read: npm, key: (n) => n },
@@ -12707,7 +12790,7 @@ function bindTarget(binding, file, world) {
 
 // src/scan.mjs
 import { createHash as createHash2 } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync as readFileSync2 } from "node:fs";
 import { extname, join } from "node:path";
 
 // src/langs/go.mjs
@@ -13227,7 +13310,7 @@ function listFiles(root, wants = () => false) {
   return found.sort((a, b) => a.path < b.path ? -1 : 1);
 }
 function readSource(root, path) {
-  const bytes = readFileSync(join(root, path));
+  const bytes = readFileSync2(join(root, path));
   const sha2562 = createHash2("sha256").update(bytes).digest("hex");
   if (bytes.length > MAX_BYTES) return { sha256: sha2562, skipped: "size" };
   const text2 = bytes.toString("utf8");
@@ -13460,7 +13543,7 @@ var typescript_default2 = {
 var TEXT = /* @__PURE__ */ new Set(["xml-attr", "xml-element", "xml-text", "tree", "properties", "line-list", "keep-rules", "line-pattern", "expression"]);
 var SOURCE = /* @__PURE__ */ new Set(["annotation", "annotation-words", "symbol", "string-literal", "dynamic-import", "implicit-interface"]);
 var VIA = /* @__PURE__ */ new Set(["manifest", "route", "di", "keep", "i18n", "config", "reflection", "services", "template", "serialization", "string"]);
-var KINDS = /* @__PURE__ */ new Set(["fqn", "name", "path", "property", "bean"]);
+var KINDS2 = /* @__PURE__ */ new Set(["fqn", "name", "path", "property", "bean"]);
 var escape = (text2) => text2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function globToRegExp(glob) {
   let source = "";
@@ -13489,7 +13572,7 @@ function compile(rule, pack) {
   const where = `${pack.profile}/${rule.id ?? "?"}`;
   if (!rule.id || !TEXT.has(rule.extractor) && !SOURCE.has(rule.extractor)) throw new Error(`${where}: unknown extractor ${rule.extractor}`);
   if (rule.via && !VIA.has(rule.via)) throw new Error(`${where}: unknown via ${rule.via}`);
-  if (rule.target && !KINDS.has(rule.target)) throw new Error(`${where}: unknown target ${rule.target}`);
+  if (rule.target && !KINDS2.has(rule.target)) throw new Error(`${where}: unknown target ${rule.target}`);
   if (TEXT.has(rule.extractor) && !rule.files) throw new Error(`${where}: a text rule needs files`);
   if (rule.extractor === "string-literal" && !(rule.files || rule.callees || rule.inSymbol)) throw new Error(`${where}: a string-literal rule needs files, callees or inSymbol`);
   const globs = (rule.files ?? []).map(globToRegExp);
@@ -13562,10 +13645,10 @@ function makeBinder(symbols, parsed) {
   };
   const filesFor = (raw, from) => {
     let value = stemOf(raw.replace(/^(classpath\*?:|file:)/, "")).replace(/\/index$/, "");
-    const relative2 = value.startsWith(".") ? posix6.join(posix6.dirname(from), value) : value.replace(/^\/+/, "");
-    const first = relative2.split("/");
-    const wanted = [relative2, OUTPUT_DIRS.has(first[0]) ? first.slice(1).join("/") : null].filter(Boolean);
-    if (/[*?]/.test(relative2)) {
+    const relative3 = value.startsWith(".") ? posix6.join(posix6.dirname(from), value) : value.replace(/^\/+/, "");
+    const first = relative3.split("/");
+    const wanted = [relative3, OUTPUT_DIRS.has(first[0]) ? first.slice(1).join("/") : null].filter(Boolean);
+    if (/[*?]/.test(relative3)) {
       const tests = wanted.map((w) => globToRegExp(`**/${w}`));
       return { files: [...stems.entries()].filter(([stem]) => tests.some((t) => t.test(stem))).flatMap(([, paths]) => paths), match: "pattern" };
     }
@@ -13765,7 +13848,7 @@ function buildModules({ root, entries, files, symbols, refs: refs2 }) {
 }
 
 // src/parser.mjs
-import { readFileSync as readFileSync2 } from "node:fs";
+import { readFileSync as readFileSync3 } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 // node_modules/web-tree-sitter/web-tree-sitter.js
@@ -15362,13 +15445,13 @@ async function Module2(moduleArg = {}) {
       }
       readAsync = /* @__PURE__ */ __name(async (url) => {
         if (isFileURI(url)) {
-          return new Promise((resolve3, reject) => {
+          return new Promise((resolve5, reject) => {
             var xhr = new XMLHttpRequest();
             xhr.open("GET", url, true);
             xhr.responseType = "arraybuffer";
             xhr.onload = () => {
               if (xhr.status == 200 || xhr.status == 0 && xhr.response) {
-                resolve3(xhr.response);
+                resolve5(xhr.response);
                 return;
               }
               reject(xhr.status);
@@ -15564,9 +15647,9 @@ async function Module2(moduleArg = {}) {
     __name(receiveInstantiationResult, "receiveInstantiationResult");
     var info2 = getWasmImports();
     if (Module["instantiateWasm"]) {
-      return new Promise((resolve3, reject) => {
+      return new Promise((resolve5, reject) => {
         Module["instantiateWasm"](info2, (mod, inst) => {
-          resolve3(receiveInstance(mod, inst));
+          resolve5(receiveInstance(mod, inst));
         });
       });
     }
@@ -16899,8 +16982,8 @@ async function Module2(moduleArg = {}) {
   if (runtimeInitialized) {
     moduleRtn = Module;
   } else {
-    moduleRtn = new Promise((resolve3, reject) => {
-      readyPromiseResolve = resolve3;
+    moduleRtn = new Promise((resolve5, reject) => {
+      readyPromiseResolve = resolve5;
       readyPromiseReject = reject;
     });
   }
@@ -17795,7 +17878,7 @@ async function createParser() {
   const parserFor = async (lang) => {
     if (!parsers.has(lang.name)) {
       const parser = new Parser();
-      parser.setLanguage(await Language.load(readFileSync2(wasmPath(lang.wasm))));
+      parser.setLanguage(await Language.load(readFileSync3(wasmPath(lang.wasm))));
       parsers.set(lang.name, parser);
     }
     return parsers.get(lang.name);
@@ -17911,7 +17994,7 @@ var package_default = {
 };
 
 // src/build.mjs
-async function buildMap(root) {
+async function buildMap(root, { graphify = null } = {}) {
   const parse2 = await createParser();
   const rules = loadRules();
   const entries = listFiles(root, (path) => rules.wants(path) || isBuildFile(path));
@@ -17933,13 +18016,15 @@ async function buildMap(root) {
   }
   const used = new Set(parsed.map((f) => f.lang));
   const symbols = parsed.flatMap((f) => f.extracted.symbols);
-  const refs2 = resolveRefs(parsed);
+  const parserRefs = resolveRefs(parsed);
+  const graph = graphify ? readGraphify(root, graphify, symbols, parserRefs) : null;
+  const refs2 = [...parserRefs, ...graph?.refs ?? []];
   const map = {
     schema: 1,
     tool: `stalecut-map@${package_default.version}`,
     root: ".",
     builtAt: (/* @__PURE__ */ new Date()).toISOString(),
-    sources: { parser: [...used].map((l) => `${l.name}@${package_default.dependencies[l.pkg]}`).sort(), graphify: null, reports: [] },
+    sources: { parser: [...used].map((l) => `${l.name}@${package_default.dependencies[l.pkg]}`).sort(), graphify: graph?.info ?? null, reports: [] },
     files,
     symbols,
     refs: refs2,
@@ -17952,16 +18037,16 @@ async function buildMap(root) {
 }
 
 // src/card.mjs
-import { existsSync, readFileSync as readFileSync3 } from "node:fs";
-import { isAbsolute, join as join2, relative, resolve } from "node:path";
+import { existsSync as existsSync2, readFileSync as readFileSync4 } from "node:fs";
+import { isAbsolute as isAbsolute2, join as join2, relative as relative2, resolve as resolve3 } from "node:path";
 var BODY_LINES = 40;
 var MAX_REFS = 50;
 var MAX_HIDDEN = 20;
 var MAX_TEXT = 160;
 function loadMap(root) {
   const file = join2(root, ".stalecut", "map.json");
-  if (!existsSync(file)) throw new Error("No .stalecut/map.json here. Run the build command first.");
-  const map = JSON.parse(readFileSync3(file, "utf8"));
+  if (!existsSync2(file)) throw new Error("No .stalecut/map.json here. Run the build command first.");
+  const map = JSON.parse(readFileSync4(file, "utf8"));
   if (map.schema !== 1) throw new Error(`map.json has schema ${map.schema}; this tool reads schema 1. Run build again.`);
   return map;
 }
@@ -17972,10 +18057,10 @@ function findSymbol(map, query) {
   return map.symbols.filter((s) => s.file === file && s.span[0] <= Number(line) && Number(line) <= s.span[1]).sort((a, b) => a.span[1] - a.span[0] - (b.span[1] - b.span[0]))[0];
 }
 function sourceLines(root, file) {
-  const full = resolve(root, file);
-  const rel = relative(resolve(root), full);
-  if (rel.startsWith("..") || isAbsolute(rel)) throw new Error(`${file} is outside the root`);
-  return readFileSync3(full, "utf8").split(/\r?\n/);
+  const full = resolve3(root, file);
+  const rel = relative2(resolve3(root), full);
+  if (rel.startsWith("..") || isAbsolute2(rel)) throw new Error(`${file} is outside the root`);
+  return readFileSync4(full, "utf8").split(/\r?\n/);
 }
 function cap2(lines) {
   if (lines.length <= BODY_LINES) return lines;
@@ -18100,13 +18185,13 @@ function cardQueue(root, map, budget) {
 // src/cli.mjs
 var DEFAULT_BUDGET = 4e4;
 var USAGE = `Usage: stalecut-map <command> [--root DIR] [--text]
-  build                        parse the project and write .stalecut/map.json
+  build [--graphify FILE]      parse the project and write .stalecut/map.json; reads graphify-out/graph.json when it exists
   refs <symbol-id|file:line>   print one card: the symbol, its body, its refs and its verdict
   unused [--files a,b] [--module ID]   symbols that are not used, with verdict and reasons
   modules [--mermaid]          the module graph, its cycles and leaf modules; --mermaid draws it as a flowchart
   cards [--budget TOKENS]      the sweep queue as cards under a token budget (default ${DEFAULT_BUDGET})`;
-async function build(root) {
-  const map = await buildMap(root);
+async function build(root, values) {
+  const map = await buildMap(root, { graphify: graphPath(root, values.graphify) });
   writeFileSync(join3(root, ".stalecut", "map.json"), JSON.stringify(map));
   const count = (test) => map.files.filter((f) => test(f.status)).length;
   const levels = Object.fromEntries(["certain", "likely", "ask", "used"].map((l) => [l, map.verdicts.filter((v) => v.level === l).length]));
@@ -18149,12 +18234,12 @@ async function main(argv) {
     const { values, positionals } = parseArgs({
       args: argv,
       allowPositionals: true,
-      options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" }, mermaid: { type: "boolean" } }
+      options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" }, graphify: { type: "string" }, mermaid: { type: "boolean" } }
     });
     const [command, query] = positionals;
-    const root = resolve2(values.root);
+    const root = resolve4(values.root);
     const run2 = {
-      build: () => build(root),
+      build: () => build(root, values),
       refs: () => refs(root, query),
       unused: () => unusedList(root, values),
       modules: () => moduleGraph(root, values),

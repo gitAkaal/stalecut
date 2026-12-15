@@ -1,3 +1,4 @@
+import { readGraphify } from "./graphify.mjs";
 import { isBuildFile } from "./build-files.mjs";
 import { extract } from "./extract.mjs";
 import { findHidden } from "./hidden/engine.mjs";
@@ -11,9 +12,9 @@ import pkg from "../package.json" with { type: "json" };
 
 /**
  * Parses every supported file under `root`, finds hidden references with the rule packs, and returns the reference map (schema 1).
- * Files with syntax errors keep their symbols and refs; skipped files are listed with the reason.
+ * `graphify` is the path of a Graphify graph.json inside the root (read only). Files with syntax errors keep their symbols and refs; skipped files are listed with the reason.
  */
-export async function buildMap(root) {
+export async function buildMap(root, { graphify = null } = {}) {
   const parse = await createParser();
   const rules = loadRules();
   const entries = listFiles(root, (path) => rules.wants(path) || isBuildFile(path));
@@ -35,13 +36,15 @@ export async function buildMap(root) {
   }
   const used = new Set(parsed.map((f) => f.lang));
   const symbols = parsed.flatMap((f) => f.extracted.symbols);
-  const refs = resolveRefs(parsed);
+  const parserRefs = resolveRefs(parsed);
+  const graph = graphify ? readGraphify(root, graphify, symbols, parserRefs) : null;
+  const refs = [...parserRefs, ...(graph?.refs ?? [])];
   const map = {
     schema: 1,
     tool: `stalecut-map@${pkg.version}`,
     root: ".",
     builtAt: new Date().toISOString(),
-    sources: { parser: [...used].map((l) => `${l.name}@${pkg.dependencies[l.pkg]}`).sort(), graphify: null, reports: [] },
+    sources: { parser: [...used].map((l) => `${l.name}@${pkg.dependencies[l.pkg]}`).sort(), graphify: graph?.info ?? null, reports: [] },
     files,
     symbols,
     refs,

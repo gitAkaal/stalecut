@@ -4,18 +4,19 @@ import { parseArgs } from "node:util";
 import { buildMap } from "./build.mjs";
 import { cardText, findSymbol, loadMap, makeCard } from "./card.mjs";
 import { analyseModules, mermaid } from "./module-graph.mjs";
+import { graphPath } from "./graphify.mjs";
 import { cardQueue, unused } from "./queue.mjs";
 
 const DEFAULT_BUDGET = 40000;
 const USAGE = `Usage: stalecut-map <command> [--root DIR] [--text]
-  build                        parse the project and write .stalecut/map.json
+  build [--graphify FILE]      parse the project and write .stalecut/map.json; reads graphify-out/graph.json when it exists
   refs <symbol-id|file:line>   print one card: the symbol, its body, its refs and its verdict
   unused [--files a,b] [--module ID]   symbols that are not used, with verdict and reasons
   modules [--mermaid]          the module graph, its cycles and leaf modules; --mermaid draws it as a flowchart
   cards [--budget TOKENS]      the sweep queue as cards under a token budget (default ${DEFAULT_BUDGET})`;
 
-async function build(root) {
-  const map = await buildMap(root);
+async function build(root, values) {
+  const map = await buildMap(root, { graphify: graphPath(root, values.graphify) });
   writeFileSync(join(root, ".stalecut", "map.json"), JSON.stringify(map));
   const count = (test) => map.files.filter((f) => test(f.status)).length;
   const levels = Object.fromEntries(["certain", "likely", "ask", "used"].map((l) => [l, map.verdicts.filter((v) => v.level === l).length]));
@@ -61,12 +62,12 @@ export async function main(argv) {
   try {
     const { values, positionals } = parseArgs({
       args: argv, allowPositionals: true,
-      options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" }, mermaid: { type: "boolean" } },
+      options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" }, graphify: { type: "string" }, mermaid: { type: "boolean" } },
     });
     const [command, query] = positionals;
     const root = resolve(values.root);
     const run = {
-      build: () => build(root),
+      build: () => build(root, values),
       refs: () => refs(root, query),
       unused: () => unusedList(root, values),
       modules: () => moduleGraph(root, values),

@@ -1,0 +1,64 @@
+import { readFileSync, utimesSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { project, run } from "./helpers.mjs";
+
+const LIB = "export function viaGraph() {\n  return 1;\n}\nexport function inferredOnly() {\n  return 2;\n}\nexport function ambiguousOnly() {\n  return 3;\n}\nexport function untouched() {\n  return 4;\n}\n";
+const USE = "export function runner(x: any) {\n  return x();\n}\nrunner(null);\n";
+const node = (id, label, file, line) => ({ id, label, source_file: file, source_location: `L${line}` });
+const edge = (target, confidence, relation = "calls") => ({ source: "run", target, relation, confidence, confidence_score: 0.8, source_file: "src/use.ts", source_location: "L2" });
+
+const graph = (extra = {}) => JSON.stringify({
+  directed: true, multigraph: false, graph: { schema_version: 1, graphify_version: "0.9.130" },
+  nodes: [node("run", "runner()", "src/use.ts", 1), node("v", "viaGraph()", "src/lib.ts", 1), node("i", "inferredOnly()", "src/lib.ts", 4), node("a", "ambiguousOnly()", "src/lib.ts", 7), { id: "out", label: "x", source_file: "../../etc/passwd" }, { id: "f", label: "lib.ts", source_file: "src/lib.ts" }],
+  links: [edge("v", "EXTRACTED"), edge("i", "INFERRED"), edge("a", "AMBIGUOUS"), edge("out", "EXTRACTED"), edge("f", "EXTRACTED"), edge("v", "EXTRACTED", "contains"), edge("v", "EXTRACTED", "calls_nothing")],
+  ...extra,
+});
+
+function build(files, args = []) {
+  const root = project(files);
+  const done = run(["build", "--root", root, ...args]);
+  return { root, done, map: done.status === 0 ? JSON.parse(readFileSync(join(root, ".stalecut", "map.json"), "utf8")) : null };
+}
+const level = (map, name) => map.verdicts.find((v) => v.symbol === `ts:src/lib.ts#${name}`).level;
+
+test("graphify edges become refs; inferred and ambiguous ones block certain", () => {
+  const { map, done } = build({ "src/lib.ts": LIB, "src/use.ts": USE, "graphify-out/graph.json": graph() });
+  assert.equal(done.status, 0, done.stderr);
+  assert.deepEqual(map.sources.graphify, { version: "0.9.130", schema_version: 1 });
+  const g = map.refs.filter((r) => r.source === "graphify");
+  assert.deepEqual(g.map((r) => [r.name, r.resolution, r.kind, r.from]).sort(), [
+    ["ambiguousOnly", "ambiguous", "call", "ts:src/use.ts#runner"],
+    ["inferredOnly", "inferred", "call", "ts:src/use.ts#runner"],
+    ["viaGraph", "resolved", "call", "ts:src/use.ts#runner"],
+  ]);
+  assert.equal(level(map, "viaGraph"), "used");
+  assert.equal(level(map, "inferredOnly"), "ask");
+  assert.equal(level(map, "ambiguousOnly"), "ask");
+  assert.equal(level(map, "untouched"), "certain");
+});
+
+test("an unknown schema_version is ignored with a note; no graph means null", () => {
+  const bad = build({ "src/lib.ts": LIB, "src/use.ts": USE, "graphify-out/graph.json": graph({ graph: { schema_version: 7 } }) });
+  assert.equal(bad.done.status, 0);
+  assert.match(bad.done.stderr, /schema_version 7/);
+  assert.equal(bad.map.sources.graphify, null);
+  assert.equal(level(bad.map, "inferredOnly"), "certain");
+  const none = build({ "src/lib.ts": LIB });
+  assert.equal(none.map.sources.graphify, null);
+  const missing = build({ "src/lib.ts": LIB }, ["--graphify", "nope.json"]);
+  assert.equal(missing.done.status, 2);
+});
+
+test("a graph path outside the root is refused; edges from files newer than the graph are skipped", () => {
+  const outside = build({ "src/lib.ts": LIB }, ["--graphify", "../elsewhere/graph.json"]);
+  assert.equal(outside.done.status, 2);
+  assert.match(outside.done.stderr, /outside the project root/);
+  const root = project({ "src/lib.ts": LIB, "src/use.ts": USE, "graphify-out/graph.json": graph() });
+  const old = new Date(Date.now() - 3_600_000);
+  utimesSync(join(root, "graphify-out", "graph.json"), old, old);
+  assert.equal(run(["build", "--root", root]).status, 0);
+  const map = JSON.parse(readFileSync(join(root, ".stalecut", "map.json"), "utf8"));
+  assert.equal(map.refs.filter((r) => r.source === "graphify").length, 0);
+});

@@ -47,14 +47,5 @@ export function buildMap(root) {
   return JSON.parse(readFileSync(join(root, ".stalecut", "map.json"), "utf8"));
 }
 
-/**
- * Ids a first verdict pass would call certain (docs/reference-map.md): no code refs, no hidden refs, no roots,
- * and the file parsed without errors. The verdict stage replaces this; the benchmark scores it meanwhile.
- */
-export function certainIds(map) {
-  const status = new Map(map.files.map((f) => [f.path, f.status]));
-  return map.symbols
-    .filter((s) => status.get(s.file) === "parsed" && s.roots.length === 0 && codeRefs(map, s).length === 0 &&
-      !map.hidden.some((h) => h.to === s.id || (h.to === null && h.name === s.name)))
-    .map((s) => s.id);
-}
+/** Ids the map marks certain. */
+export const certainIds = (map) => map.verdicts.filter((v) => v.level === "certain").map((v) => v.symbol);

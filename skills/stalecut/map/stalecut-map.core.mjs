@@ -17706,6 +17706,76 @@ async function createParser() {
   };
 }
 
+// src/verdict.mjs
+var FAMILY = { kotlin: "jvm", java: "jvm", typescript: "js", tsx: "js", javascript: "js", python: "py", go: "go" };
+var SECURITY = /auth|crypt|passw|secret|token|credential|permission|session|login|csrf|sanitiz|jwt|signature|keystore|certificate|cipher|hmac/i;
+var STRING_VIA = /* @__PURE__ */ new Set(["string", "config", "i18n"]);
+var SHOWN = 3;
+var place = (r) => `${r.file}:${r.line}`;
+var listed = (items) => items.slice(0, SHOWN).join(", ") + (items.length > SHOWN ? `, +${items.length - SHOWN} more` : "");
+var push = (map, key, value) => (map.get(key) ?? map.set(key, []).get(key)).push(value);
+function makeContext(map) {
+  const ctx = { status: new Map(map.files.map((f) => [f.path, f])), byName: /* @__PURE__ */ new Map(), byId: new Map(map.symbols.map((s) => [s.id, s])), refsFrom: /* @__PURE__ */ new Map(), refsTo: /* @__PURE__ */ new Map(), nameRefs: /* @__PURE__ */ new Map(), hiddenTo: /* @__PURE__ */ new Map(), hiddenName: /* @__PURE__ */ new Map(), usedIn: /* @__PURE__ */ new Set() };
+  for (const s of map.symbols) push(ctx.byName, s.name, s);
+  for (const r of map.refs) {
+    if (r.from) push(ctx.refsFrom, r.from, r);
+    push(r.to ? ctx.refsTo : ctx.nameRefs, r.to ?? r.name, r);
+    if (r.kind !== "import") ctx.usedIn.add(`${r.file}\0${r.name}`);
+  }
+  for (const h of map.hidden) push(h.to ? ctx.hiddenTo : ctx.hiddenName, h.to ?? h.name, h);
+  ctx.skipped = map.files.filter((f) => f.status.startsWith("skipped")).map((f) => ({ family: FAMILY[f.lang], module: f.module }));
+  return ctx;
+}
+var refsOf = (s, ctx) => [...ctx.refsTo.get(s.id) ?? [], ...ctx.nameRefs.get(s.name) ?? []];
+var hiddenOf = (s, ctx) => [...ctx.hiddenTo.get(s.id) ?? [], ...ctx.hiddenName.get(s.name) ?? []];
+function intrinsic(s, ctx) {
+  const file = ctx.status.get(s.file);
+  const ask = s.roots.map((r) => `root: ${r}`);
+  const likely = [];
+  if (file.status === "errors") ask.push("file has syntax errors");
+  if (ctx.skipped.some((k) => k.family === FAMILY[file.lang] && (k.module === file.module || k.module === null || file.module === null))) ask.push("a skipped file of this language and module may reference it");
+  if (SECURITY.test(`${s.name} ${s.file}`)) ask.push("security code");
+  for (const h of hiddenOf(s, ctx)) {
+    const reason = `${h.via} ${place(h)}`;
+    if (h.match === "pattern") ask.push(`computed name matches: ${reason}`);
+    else (STRING_VIA.has(h.via) ? likely : ask).push(`named by ${reason}`);
+  }
+  return { ask, likely };
+}
+var staysOnItsOwn = ({ ask, likely }) => ask.length + likely.length > 0;
+var targets2 = (r, ctx) => r.to ? [r.to] : (ctx.byName.get(r.name) ?? []).map((s) => s.id);
+var fromLive = (r, live, ctx) => r.from ? live.has(r.from) : r.kind !== "import" || !ctx.usedIn.has(`${r.file}\0${r.name}`);
+function liveSet(map, ctx, own) {
+  const live = /* @__PURE__ */ new Set();
+  const queue = [];
+  const mark = (id) => {
+    if (live.has(id)) return;
+    live.add(id);
+    queue.push(id);
+  };
+  map.symbols.filter((s) => staysOnItsOwn(own.get(s.id))).forEach((s) => mark(s.id));
+  map.refs.filter((r) => !r.from && fromLive(r, live, ctx)).forEach((r) => targets2(r, ctx).forEach(mark));
+  while (queue.length) ctx.refsFrom.get(queue.pop())?.forEach((r) => targets2(r, ctx).forEach(mark));
+  return live;
+}
+function verdictOf(s, ctx, own, live) {
+  const mine = refsOf(s, ctx);
+  const liveRefs = mine.filter((r) => fromLive(r, live, ctx));
+  const verdict = (level, reasons) => ({ symbol: s.id, level, reasons, tools: [], covered: null });
+  if (liveRefs.some((r) => r.resolution === "resolved")) return verdict("used", [`resolved ref ${place(liveRefs.find((r) => r.resolution === "resolved"))}`]);
+  if (liveRefs.length) return verdict("ask", [`${liveRefs.length} ref(s) not bound to this symbol (same name or uncertain edge): ${listed(liveRefs.map(place))}`]);
+  const dead = mine.length ? [`referenced only from dead code: ${listed(mine.map(place))}`] : [];
+  if (own.ask.length) return verdict("ask", [...own.ask, ...dead]);
+  if (own.likely.length) return verdict("likely", [...own.likely, ...dead]);
+  return verdict("certain", dead.length ? dead : ["no references"]);
+}
+function computeVerdicts(map) {
+  const ctx = makeContext(map);
+  const own = new Map(map.symbols.map((s) => [s.id, intrinsic(s, ctx)]));
+  const live = liveSet(map, ctx, own);
+  return map.symbols.map((s) => verdictOf(s, ctx, own.get(s.id), live));
+}
+
 // package.json
 var package_default = {
   name: "stalecut-map",
@@ -17762,7 +17832,7 @@ async function buildMap(root) {
   }
   const used = new Set(parsed.map((f) => f.lang));
   const symbols = parsed.flatMap((f) => f.extracted.symbols);
-  return {
+  const map = {
     schema: 1,
     tool: `stalecut-map@${package_default.version}`,
     root: ".",
@@ -17775,6 +17845,8 @@ async function buildMap(root) {
     modules: [],
     verdicts: []
   };
+  map.verdicts = computeVerdicts(map);
+  return map;
 }
 
 // src/card.mjs
@@ -17782,6 +17854,7 @@ import { existsSync, readFileSync as readFileSync3 } from "node:fs";
 import { isAbsolute, join as join2, relative, resolve } from "node:path";
 var BODY_LINES = 40;
 var MAX_REFS = 50;
+var MAX_HIDDEN = 20;
 var MAX_TEXT = 160;
 function loadMap(root) {
   const file = join2(root, ".stalecut", "map.json");
@@ -17811,29 +17884,81 @@ function makeCard(root, map, symbol) {
   const lines = sourceLines(root, symbol.file).slice(symbol.span[0] - 1, symbol.span[1]);
   const mine = map.refs.filter((r) => r.to === symbol.id || r.to === null && r.name === symbol.name);
   const cache = /* @__PURE__ */ new Map();
-  const refs2 = mine.slice(0, MAX_REFS).map((r) => {
+  const lineAt = (r) => {
     if (!cache.has(r.file)) cache.set(r.file, sourceLines(root, r.file));
-    return { file: r.file, line: r.line, kind: r.kind, resolution: r.resolution, text: cache.get(r.file)[r.line - 1].trim().slice(0, MAX_TEXT) };
-  });
+    return (cache.get(r.file)[r.line - 1] ?? "").trim().slice(0, MAX_TEXT);
+  };
+  const refs2 = mine.slice(0, MAX_REFS).map((r) => ({ file: r.file, line: r.line, kind: r.kind, resolution: r.resolution, source: r.source, text: lineAt(r) }));
+  const hidden = map.hidden.filter((h) => h.to === symbol.id || h.to === null && h.name === symbol.name).slice(0, MAX_HIDDEN).map((h) => ({ file: h.file, line: h.line, via: h.via, match: h.match, text: lineAt(h) }));
+  const verdict = map.verdicts.find((v) => v.symbol === symbol.id) ?? null;
   const { id, name: name2, kind, file, span, visibility, roots } = symbol;
-  return { symbol: { id, name: name2, kind, file, span, visibility, roots }, signature: lines[0].trim(), body: cap2(lines).join("\n"), refs: refs2, refsTotal: mine.length };
+  return { symbol: { id, name: name2, kind, file, span, visibility, roots }, signature: lines[0].trim(), body: cap2(lines).join("\n"), refs: refs2, refsTotal: mine.length, hidden, verdict };
 }
-function cardText({ symbol: s, body: body2, refs: refs2, refsTotal }) {
+function cardText({ symbol: s, body: body2, refs: refs2, refsTotal, hidden, verdict }) {
   const head = `${s.id}  ${s.kind}  ${s.file}:${s.span[0]}-${s.span[1]}  ${s.visibility}${s.roots.length ? `  roots: ${s.roots.join(", ")}` : ""}`;
   const list = refs2.map((r) => `  ${r.file}:${r.line}  ${r.kind}  ${r.resolution}  ${r.text}`);
-  return [head, "```", body2, "```", `refs (${refsTotal}${refsTotal > refs2.length ? `, first ${refs2.length} shown` : ""}):`, ...list].join("\n");
+  const named = hidden.map((h) => `  ${h.file}:${h.line}  ${h.via}  ${h.match}  ${h.text}`);
+  const verdictLines = verdict ? [`verdict: ${verdict.level}${verdict.tools.length ? `  tools: ${verdict.tools.join(", ")}` : ""}${verdict.covered === null ? "" : `  covered: ${verdict.covered}`}`, ...verdict.reasons.map((r) => `  - ${r}`)] : [];
+  return [head, "```", body2, "```", ...verdictLines, `refs (${refsTotal}${refsTotal > refs2.length ? `, first ${refs2.length} shown` : ""}):`, ...list, ...named.length ? ["hidden refs:", ...named] : []].join("\n");
+}
+
+// src/queue.mjs
+var ORDER = { certain: 0, likely: 1, ask: 2 };
+var TWIN_MIN_LINES = 6;
+var TWIN_KINDS = /* @__PURE__ */ new Set(["function", "method", "class"]);
+var CHARS_PER_TOKEN = 4;
+function unused(map, { files, module: module2 } = {}) {
+  const fileModule = new Map(map.files.map((f) => [f.path, f.module]));
+  const symbols = new Map(map.symbols.map((s) => [s.id, s]));
+  return map.verdicts.filter((v) => v.level !== "used").map((v) => ({ ...v, file: symbols.get(v.symbol).file, span: symbols.get(v.symbol).span })).filter((v) => (!files || files.includes(v.file)) && (!module2 || fileModule.get(v.file) === module2)).sort((a, b) => ORDER[a.level] - ORDER[b.level] || a.file.localeCompare(b.file) || a.span[0] - b.span[0]);
+}
+function twinPairs(map) {
+  const groups = /* @__PURE__ */ new Map();
+  const add = (key, s) => groups.set(key, [...groups.get(key) ?? [], s]);
+  for (const s of map.symbols.filter((x) => TWIN_KINDS.has(x.kind) && x.span[1] - x.span[0] + 1 >= TWIN_MIN_LINES)) {
+    add(`body:${s.fingerprint}`, s);
+    if (isTopLevel(s)) add(`name:${s.kind}:${s.name}`, s);
+  }
+  const pairs = /* @__PURE__ */ new Map();
+  for (const [first, ...rest] of [...groups.values()].filter((g) => g.length > 1)) {
+    for (const other of rest) pairs.set(`${first.id}\0${other.id}`, [first, other]);
+  }
+  return [...pairs.values()];
+}
+var groupOf = (v) => ({ certain: v.covered === true ? 2 : 1, likely: 3, ask: 4 })[v.level];
+function cardQueue(root, map, budget) {
+  const byId = new Map(map.symbols.map((s) => [s.id, s]));
+  const items = unused(map).map((v) => ({ ...v, group: groupOf(v) }));
+  const listed2 = items.filter((v) => v.level === "certain" && v.tools.length).map(({ symbol, file, tools }) => ({ symbol, file, tools }));
+  const queue = items.filter((v) => !(v.level === "certain" && v.tools.length)).sort((a, b) => a.group - b.group).map((v) => [byId.get(v.symbol)]);
+  queue.push(...twinPairs(map));
+  const cards2 = [];
+  let tokens = 0;
+  for (const symbols of queue) {
+    const made = symbols.map((s) => makeCard(root, map, s));
+    const cost = made.reduce((n, c) => n + Math.ceil(cardText(c).length / CHARS_PER_TOKEN), 0);
+    if (tokens + cost > budget) break;
+    tokens += cost;
+    cards2.push(made.length > 1 ? { twins: made } : made[0]);
+  }
+  return { budget, tokens, listed: listed2, cards: cards2, remaining: queue.length - cards2.length };
 }
 
 // src/cli.mjs
+var DEFAULT_BUDGET = 4e4;
 var USAGE = `Usage: stalecut-map <command> [--root DIR] [--text]
   build                        parse the project and write .stalecut/map.json
-  refs <symbol-id|file:line>   print one card: the symbol, its body and every reference to it`;
+  refs <symbol-id|file:line>   print one card: the symbol, its body, its refs and its verdict
+  unused [--files a,b] [--module ID]   symbols that are not used, with verdict and reasons
+  cards [--budget TOKENS]      the sweep queue as cards under a token budget (default ${DEFAULT_BUDGET})`;
 async function build(root) {
   const map = await buildMap(root);
   writeFileSync(join3(root, ".stalecut", "map.json"), JSON.stringify(map));
   const count = (test) => map.files.filter((f) => test(f.status)).length;
-  const result = { files: map.files.length, symbols: map.symbols.length, refs: map.refs.length, errors: count((s) => s === "errors"), skipped: count((s) => s.startsWith("skipped")), out: ".stalecut/map.json" };
-  const text = `Map built: ${result.files} files, ${result.symbols} symbols, ${result.refs} refs (${result.errors} with syntax errors, ${result.skipped} skipped) -> ${result.out}`;
+  const levels = Object.fromEntries(["certain", "likely", "ask", "used"].map((l) => [l, map.verdicts.filter((v) => v.level === l).length]));
+  const result = { files: map.files.length, symbols: map.symbols.length, refs: map.refs.length, errors: count((s) => s === "errors"), skipped: count((s) => s.startsWith("skipped")), verdicts: levels, out: ".stalecut/map.json" };
+  const text = `Map built: ${result.files} files, ${result.symbols} symbols, ${result.refs} refs (${result.errors} with syntax errors, ${result.skipped} skipped) -> ${result.out}
+Verdicts: ${Object.entries(levels).map(([l, n]) => `${n} ${l}`).join(", ")}`;
   return { result, text };
 }
 function refs(root, query) {
@@ -17844,13 +17969,38 @@ function refs(root, query) {
   const card = makeCard(root, map, symbol);
   return { result: card, text: cardText(card) };
 }
+function unusedList(root, values) {
+  const result = unused(loadMap(root), { files: values.files?.split(","), module: values.module });
+  const text = result.map((v) => `${v.level}  ${v.symbol}  ${v.file}:${v.span[0]}
+${v.reasons.map((r) => `    - ${r}`).join("\n")}`).join("\n");
+  return { result, text };
+}
+function cards(root, values) {
+  const budget = Number(values.budget ?? DEFAULT_BUDGET);
+  if (!Number.isInteger(budget) || budget < 1) throw new Error("--budget needs a whole number of tokens");
+  const result = cardQueue(root, loadMap(root), budget);
+  const body2 = result.cards.map((c) => c.twins ? c.twins.map(cardText).join("\n--- twin ---\n") : cardText(c));
+  const listed2 = result.listed.map((l) => `${l.symbol}  corroborated by ${l.tools.join(", ")}`);
+  const text = [`certain and corroborated by a tool (${listed2.length}, no card):`, ...listed2, ...body2.flatMap((b) => ["", b]), "", `${result.tokens}/${result.budget} tokens, ${result.remaining} more in the queue`].join("\n");
+  return { result, text };
+}
 async function main(argv) {
   try {
-    const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { root: { type: "string", default: "." }, text: { type: "boolean" } } });
+    const { values, positionals } = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" } }
+    });
     const [command, query] = positionals;
     const root = resolve2(values.root);
-    if (command !== "build" && command !== "refs") throw new Error(USAGE);
-    const { result, text } = command === "build" ? await build(root) : refs(root, query);
+    const run2 = {
+      build: () => build(root),
+      refs: () => refs(root, query),
+      unused: () => unusedList(root, values),
+      cards: () => cards(root, values)
+    }[command];
+    if (!run2) throw new Error(USAGE);
+    const { result, text } = await run2();
     console.log(values.text ? text : JSON.stringify(result));
     return 0;
   } catch (error) {

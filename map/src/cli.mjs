@@ -3,17 +3,22 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { buildMap } from "./build.mjs";
 import { cardText, findSymbol, loadMap, makeCard } from "./card.mjs";
+import { cardQueue, unused } from "./queue.mjs";
 
+const DEFAULT_BUDGET = 40000;
 const USAGE = `Usage: stalecut-map <command> [--root DIR] [--text]
   build                        parse the project and write .stalecut/map.json
-  refs <symbol-id|file:line>   print one card: the symbol, its body and every reference to it`;
+  refs <symbol-id|file:line>   print one card: the symbol, its body, its refs and its verdict
+  unused [--files a,b] [--module ID]   symbols that are not used, with verdict and reasons
+  cards [--budget TOKENS]      the sweep queue as cards under a token budget (default ${DEFAULT_BUDGET})`;
 
 async function build(root) {
   const map = await buildMap(root);
   writeFileSync(join(root, ".stalecut", "map.json"), JSON.stringify(map));
   const count = (test) => map.files.filter((f) => test(f.status)).length;
-  const result = { files: map.files.length, symbols: map.symbols.length, refs: map.refs.length, errors: count((s) => s === "errors"), skipped: count((s) => s.startsWith("skipped")), out: ".stalecut/map.json" };
-  const text = `Map built: ${result.files} files, ${result.symbols} symbols, ${result.refs} refs (${result.errors} with syntax errors, ${result.skipped} skipped) -> ${result.out}`;
+  const levels = Object.fromEntries(["certain", "likely", "ask", "used"].map((l) => [l, map.verdicts.filter((v) => v.level === l).length]));
+  const result = { files: map.files.length, symbols: map.symbols.length, refs: map.refs.length, errors: count((s) => s === "errors"), skipped: count((s) => s.startsWith("skipped")), verdicts: levels, out: ".stalecut/map.json" };
+  const text = `Map built: ${result.files} files, ${result.symbols} symbols, ${result.refs} refs (${result.errors} with syntax errors, ${result.skipped} skipped) -> ${result.out}\nVerdicts: ${Object.entries(levels).map(([l, n]) => `${n} ${l}`).join(", ")}`;
   return { result, text };
 }
 
@@ -26,14 +31,39 @@ function refs(root, query) {
   return { result: card, text: cardText(card) };
 }
 
+function unusedList(root, values) {
+  const result = unused(loadMap(root), { files: values.files?.split(","), module: values.module });
+  const text = result.map((v) => `${v.level}  ${v.symbol}  ${v.file}:${v.span[0]}\n${v.reasons.map((r) => `    - ${r}`).join("\n")}`).join("\n");
+  return { result, text };
+}
+
+function cards(root, values) {
+  const budget = Number(values.budget ?? DEFAULT_BUDGET);
+  if (!Number.isInteger(budget) || budget < 1) throw new Error("--budget needs a whole number of tokens");
+  const result = cardQueue(root, loadMap(root), budget);
+  const body = result.cards.map((c) => (c.twins ? c.twins.map(cardText).join("\n--- twin ---\n") : cardText(c)));
+  const listed = result.listed.map((l) => `${l.symbol}  corroborated by ${l.tools.join(", ")}`);
+  const text = [`certain and corroborated by a tool (${listed.length}, no card):`, ...listed, ...body.flatMap((b) => ["", b]), "", `${result.tokens}/${result.budget} tokens, ${result.remaining} more in the queue`].join("\n");
+  return { result, text };
+}
+
 /** Runs one command. Exit codes: 0 ok, 2 usage or fatal error. */
 export async function main(argv) {
   try {
-    const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { root: { type: "string", default: "." }, text: { type: "boolean" } } });
+    const { values, positionals } = parseArgs({
+      args: argv, allowPositionals: true,
+      options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" } },
+    });
     const [command, query] = positionals;
     const root = resolve(values.root);
-    if (command !== "build" && command !== "refs") throw new Error(USAGE);
-    const { result, text } = command === "build" ? await build(root) : refs(root, query);
+    const run = {
+      build: () => build(root),
+      refs: () => refs(root, query),
+      unused: () => unusedList(root, values),
+      cards: () => cards(root, values),
+    }[command];
+    if (!run) throw new Error(USAGE);
+    const { result, text } = await run();
     console.log(values.text ? text : JSON.stringify(result));
     return 0;
   } catch (error) {

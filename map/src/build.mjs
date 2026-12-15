@@ -3,6 +3,7 @@ import { findHidden } from "./hidden/engine.mjs";
 import { loadRules } from "./hidden/rules.mjs";
 import { createParser } from "./parser.mjs";
 import { resolveRefs } from "./resolve.mjs";
+import { computeVerdicts } from "./verdict.mjs";
 import { listFiles, readSource } from "./scan.mjs";
 import pkg from "../package.json" with { type: "json" };
 
@@ -32,7 +33,7 @@ export async function buildMap(root) {
   }
   const used = new Set(parsed.map((f) => f.lang));
   const symbols = parsed.flatMap((f) => f.extracted.symbols);
-  return {
+  const map = {
     schema: 1,
     tool: `stalecut-map@${pkg.version}`,
     root: ".",
@@ -45,4 +46,6 @@ export async function buildMap(root) {
     modules: [],
     verdicts: [],
   };
+  map.verdicts = computeVerdicts(map);
+  return map;
 }

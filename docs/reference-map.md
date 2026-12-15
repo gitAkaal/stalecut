@@ -54,11 +54,11 @@ All paths are relative to `root`, with `/` separators.
 
 `node <skill>/map/stalecut-map.mjs <command> [--root .] [--text]`
 
-The launcher checks the SHA-256 of the bundle and the WASM files against `SHA256SUMS`, then starts the real program under Node's permission model: read access to the root and the skill folder only, write access to `<root>/.stalecut` only, no child processes, no network. Output is JSON on stdout; `--text` prints it for people. Exit codes: 0 ok, 1 findings in `check`, 2 usage or fatal error.
+The launcher (`stalecut-map.mjs`) checks the SHA-256 of the program (`stalecut-map.core.mjs`) and the WASM files against `SHA256SUMS`, then starts the program under Node's permission model: read access to the root and the skill folder only, write access to `<root>/.stalecut` only, no child processes, no worker threads, no network. Symlinks are never followed. Output is JSON on stdout; `--text` prints it for people. Exit codes: 0 ok, 1 findings in `check`, 2 usage or fatal error.
 
 | Command | Does |
 |---|---|
-| `build` | parses every supported file and writes `.stalecut/map.json` |
+| `build` | parses every supported file (TypeScript, TSX and JavaScript so far) and writes `.stalecut/map.json` |
 | `refs <symbol-id\|file:line>` | one card for a symbol (the innermost one at `file:line`) |
 
 Later stages add `update`, `unused`, `modules`, `baseline` and `cards`.
@@ -75,3 +75,7 @@ A card is what the reviewer reads instead of the file: the symbol's signature li
 - **recall at certain**: the share of `deletable` marked certain.
 
 Without a `certain.json` it scores a whole-word grep baseline (zero other mentions means "certain"), which shows the wrong deletions today's grep-only procedure risks.
+
+## Building the program
+
+Source is in `map/` (plain ESM JavaScript, exact dependency versions, lockfile, no install scripts). `npm run bundle` in `map/` writes `skills/stalecut/map/`: the launcher, the esbuild bundle, the WASM files and `SHA256SUMS`. `npm test` first fails if that folder differs from a fresh build, then runs the tests.

@@ -1,0 +1,81 @@
+/**
+ * Binds raw refs to symbols using syntax only:
+ *  - resolved: through an import binding, a top-level declaration in the same scope (the file, or the Go package),
+ *    or a namespace member such as `fmt.money`, with exactly one candidate.
+ *  - name: any other mention of a name that some symbol bears. It counts against every symbol of that name.
+ * Mentions of names no symbol bears are dropped. Adapters add `targets(spec, from, index)` (files an import
+ * names) and `scopeFiles(file, index)` (files sharing top-level names) to the shape in extract.mjs.
+ * @param {{path: string, lang: object, extracted: object}[]} files
+ * @returns {object[]} refs
+ */
+export function resolveRefs(files) {
+  const byFile = new Map(files.map((f) => [f.path, f]));
+  const world = {
+    byFile,
+    index: { paths: new Set(byFile.keys()) },
+    tops: new Map(files.map((f) => [f.path, groupTopLevel(f.extracted.symbols)])),
+    names: new Set(files.flatMap((f) => f.extracted.symbols.map((s) => s.name))),
+  };
+  return files.flatMap((file) => resolveFile(file, world));
+}
+
+function groupTopLevel(symbols) {
+  const byName = new Map();
+  for (const s of symbols) {
+    if (!s.id.split("#")[1].includes(".")) byName.set(s.name, [...(byName.get(s.name) ?? []), s]);
+  }
+  return byName;
+}
+
+const topIn = (world, paths, name) => paths.flatMap((p) => world.tops.get(p)?.get(name) ?? []);
+
+// What one mention of a name refers to, as partial refs. A unique candidate gives a resolved ref;
+// otherwise the ref stays a same-name mention.
+function mentions(raw, bound, scope, world) {
+  const base = { from: raw.from, name: raw.name, kind: raw.kind, line: raw.line };
+  const pick = (candidates) => {
+    const unique = candidates.length === 1;
+    return [{ ...base, to: unique ? candidates[0].id : null, resolution: unique ? "resolved" : "name" }];
+  };
+  if (bound && !bound.name) {
+    // namespace import: `ns.x` binds to x; a bare `ns` may reach any of its names; `ns` before a dot needs nothing
+    if (raw.member) return pick(topIn(world, bound.files, raw.name));
+    const all = bound.files.flatMap((p) => [...world.tops.get(p).values()].flat());
+    return raw.qualifies ? [] : all.map((s) => ({ ...base, name: s.name, to: null, resolution: "name" }));
+  }
+  if (bound && !raw.member) {
+    return [{ ...base, name: bound.name, to: bound.symbol?.id ?? null, resolution: bound.symbol ? "resolved" : "name" }];
+  }
+  return pick(raw.member ? [] : topIn(world, scope, raw.name));
+}
+
+function resolveFile(file, world) {
+  const refs = [];
+  const bindings = new Map();
+  const add = (partial) => {
+    const ref = { from: null, to: null, kind: "use", file: file.path, resolution: "name", source: "parser", ...partial };
+    const selfRef = ref.to !== null && ref.to === ref.from;
+    if (!selfRef && (ref.to || world.names.has(ref.name))) refs.push(ref);
+  };
+
+  for (const binding of file.extracted.bindings) {
+    const target = bindTarget(binding, file, world);
+    if (binding.local) bindings.set(binding.local, target);
+    if (target.name) add({ name: target.name, kind: "import", line: binding.line, to: target.symbol?.id ?? null, resolution: target.symbol ? "resolved" : "name" });
+  }
+  const scope = file.lang.adapter.scopeFiles(file.path, world.index);
+  for (const raw of file.extracted.refs) {
+    mentions(raw, bindings.get(raw.member ? raw.qualifier : raw.name), scope, world).forEach(add);
+  }
+  return refs;
+}
+
+// Where an import points: a namespace `{ files }`, or a name `{ files, name, symbol }`.
+function bindTarget(binding, file, world) {
+  const { adapter } = file.lang;
+  const files = adapter.targets(binding.spec, file.path, world.index);
+  if (binding.name === "*") return { files };
+  const name = binding.name === "default" ? files.map((p) => world.byFile.get(p).extracted.defaultExport).find(Boolean) : binding.name;
+  const candidates = name ? topIn(world, files, name) : [];
+  return { files, name: name ?? binding.local, symbol: candidates.length === 1 ? candidates[0] : null };
+}

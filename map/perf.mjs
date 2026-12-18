@@ -62,7 +62,9 @@ export function measure(root, files) {
   const update = timed(["update", ...base, "--files", changed.join(",")]).seconds;
   for (const path of changed) {
     const file = join(root, path);
-    writeFileSync(file, readFileSync(file, "utf8").replace("\n", "\n// shifted\n"));
+    const text = readFileSync(file, "utf8");
+    const second = text.indexOf("\n") + 1; // a new second line moves every line below it
+    writeFileSync(file, `${text.slice(0, second)}// shifted\n${text.slice(second)}`);
   }
   const shift = timed(["update", ...base, "--files", changed.join(",")]).seconds;
   const refs = timed(["refs", `java:${paths[1]}#C1`, ...base]).seconds;

@@ -7599,23 +7599,63 @@ function bindTarget(binding, file, world) {
 
 // src/verdict.mjs
 var FAMILY = { kotlin: "jvm", java: "jvm", typescript: "js", tsx: "js", javascript: "js", python: "py", go: "go" };
+var FAMILIES = [...new Set(Object.values(FAMILY))];
 var SECURITY = /auth|crypt|passw|secret|token|credential|permission|session|login|csrf|sanitiz|jwt|signature|keystore|certificate|cipher|hmac/i;
 var STRING_VIA = /* @__PURE__ */ new Set(["string", "config", "i18n"]);
 var SHOWN = 3;
-var familyOf = (ctx, file) => FAMILY[ctx.status.get(file).lang];
-var nameKey = (family, name2) => `${family}\0${name2}`;
 var place = (r) => `${r.file}:${r.line}`;
 var listed = (refs2, total) => refs2.slice(0, SHOWN).map(place).join(", ") + (total > SHOWN ? `, +${total - SHOWN} more` : "");
 var push = (map, key, value) => (map.get(key) ?? map.set(key, []).get(key)).push(value);
+function groupBy(keys, groups) {
+  const start2 = new Int32Array(groups + 1);
+  for (const key of keys) if (key >= 0) start2[key + 1]++;
+  for (let g = 0; g < groups; g++) start2[g + 1] += start2[g];
+  const order = new Int32Array(start2[groups]);
+  const next = start2.slice(0, groups);
+  keys.forEach((key, item) => {
+    if (key >= 0) order[next[key]++] = item;
+  });
+  return (g) => order.subarray(start2[g], start2[g + 1]);
+}
+function makeGraph(map) {
+  const fileNo = new Map(map.files.map((f, i2) => [f.path, i2]));
+  const familyOf = map.files.map((f) => FAMILIES.indexOf(FAMILY[f.lang]));
+  const names = FAMILIES.map(() => /* @__PURE__ */ new Map());
+  let nameCount = 0;
+  const nameNo = (family, name2) => names[family].get(name2) ?? names[family].set(name2, nameCount++).get(name2);
+  const ids = new Map(map.symbols.map((s, i2) => [s.id, i2]));
+  const idNo = (id) => id ? ids.get(id) ?? ids.set(id, ids.size).get(id) : -1;
+  const count = map.refs.length;
+  const g = { from: new Int32Array(count), to: new Int32Array(count), key: new Int32Array(count), pair: new Int32Array(count).fill(-1), resolved: new Uint8Array(count) };
+  const pairs = [];
+  const onFile = new Int32Array(count);
+  let pairCount = 0;
+  map.refs.forEach((r, k) => {
+    onFile[k] = fileNo.get(r.file);
+    g.from[k] = idNo(r.from);
+    g.to[k] = idNo(r.to);
+    g.key[k] = g.to[k] < 0 ? nameNo(familyOf[onFile[k]], r.name) : -1;
+    g.resolved[k] = r.resolution === "resolved" ? 1 : 0;
+    if (r.kind !== "import" || g.from[k] >= 0) return;
+    const byName = pairs[onFile[k]] ??= /* @__PURE__ */ new Map();
+    g.pair[k] = byName.get(r.name) ?? byName.set(r.name, pairCount++).get(r.name);
+  });
+  g.mentioned = new Uint8Array(pairCount);
+  map.refs.forEach((r, k) => {
+    const pair = r.kind === "import" ? void 0 : pairs[onFile[k]]?.get(r.name);
+    if (pair !== void 0) g.mentioned[pair] = 1;
+  });
+  g.keyOfSymbol = Int32Array.from(map.symbols, (s) => nameNo(familyOf[fileNo.get(s.file)], s.name));
+  g.total = ids.size;
+  g.refsFrom = groupBy(g.from, g.total);
+  g.refsTo = groupBy(g.to, g.total);
+  g.refsNamed = groupBy(g.key, nameCount);
+  g.symbolsNamed = groupBy(g.keyOfSymbol, nameCount);
+  g.names = nameCount;
+  return g;
+}
 function makeContext(map) {
-  const ctx = { status: new Map(map.files.map((f) => [f.path, f])), byName: /* @__PURE__ */ new Map(), byId: new Map(map.symbols.map((s) => [s.id, s])), refsFrom: /* @__PURE__ */ new Map(), refsTo: /* @__PURE__ */ new Map(), nameRefs: /* @__PURE__ */ new Map(), hiddenTo: /* @__PURE__ */ new Map(), hiddenName: /* @__PURE__ */ new Map(), security: /* @__PURE__ */ new Map(), usedIn: /* @__PURE__ */ new Set() };
-  for (const s of map.symbols) push(ctx.byName, nameKey(familyOf(ctx, s.file), s.name), s);
-  for (const r of map.refs) {
-    if (r.from) push(ctx.refsFrom, r.from, r);
-    if (r.to) push(ctx.refsTo, r.to, r);
-    else push(ctx.nameRefs, nameKey(familyOf(ctx, r.file), r.name), r);
-    if (r.kind !== "import") ctx.usedIn.add(`${r.file}\0${r.name}`);
-  }
+  const ctx = { status: new Map(map.files.map((f) => [f.path, f])), hiddenTo: /* @__PURE__ */ new Map(), hiddenName: /* @__PURE__ */ new Map(), security: /* @__PURE__ */ new Map() };
   for (const h of map.hidden) push(h.to ? ctx.hiddenTo : ctx.hiddenName, h.to ?? h.name, h);
   for (const f of map.findings.filter((x) => x.kind === "security" && x.symbol)) push(ctx.security, f.symbol, f);
   ctx.skipped = map.files.filter((f) => f.status.startsWith("skipped")).map((f) => ({ family: FAMILY[f.lang], module: f.module }));
@@ -7637,58 +7677,67 @@ function intrinsic(s, ctx) {
   }
   return { ask, likely };
 }
-var staysOnItsOwn = ({ ask, likely }) => ask.length + likely.length > 0;
-var fromLive = (r, live, ctx) => r.from ? live.has(r.from) : r.kind !== "import" || !ctx.usedIn.has(`${r.file}\0${r.name}`);
-function liveSet(map, ctx, own) {
-  const live = /* @__PURE__ */ new Set();
-  const queue = [];
-  const mark = (id) => {
-    if (live.has(id)) return;
-    live.add(id);
-    queue.push(id);
+var fromLive = (g, live, k) => g.from[k] >= 0 ? live[g.from[k]] === 1 : g.pair[k] < 0 || !g.mentioned[g.pair[k]];
+function liveSet(g, own) {
+  const live = new Uint8Array(g.total);
+  const stack = new Int32Array(g.total);
+  let top = 0;
+  const mark = (i2) => {
+    if (live[i2]) return;
+    live[i2] = 1;
+    stack[top++] = i2;
   };
-  map.symbols.filter((s) => staysOnItsOwn(own.get(s.id))).forEach((s) => mark(s.id));
-  const reached = /* @__PURE__ */ new Set();
-  const reach = (r) => {
-    if (r.to) return mark(r.to);
-    const key = nameKey(familyOf(ctx, r.file), r.name);
-    if (!reached.has(key)) ctx.byName.get(key)?.forEach((s) => mark(s.id));
-    reached.add(key);
+  own.forEach((o, i2) => o.ask.length + o.likely.length && mark(i2));
+  const reached = new Uint8Array(g.names);
+  const reach = (k) => {
+    if (g.to[k] >= 0) return mark(g.to[k]);
+    if (reached[g.key[k]]) return;
+    reached[g.key[k]] = 1;
+    g.symbolsNamed(g.key[k]).forEach(mark);
   };
-  map.refs.filter((r) => !r.from && fromLive(r, live, ctx)).forEach(reach);
-  while (queue.length) ctx.refsFrom.get(queue.pop())?.forEach(reach);
+  for (let k = 0; k < g.from.length; k++) if (g.from[k] < 0 && fromLive(g, live, k)) reach(k);
+  while (top) g.refsFrom(stack[--top]).forEach(reach);
   return live;
 }
-function sharedNameRefs(ctx, live) {
-  const memo = /* @__PURE__ */ new Map();
-  return (s) => {
-    const key = nameKey(familyOf(ctx, s.file), s.name);
-    if (!memo.has(key)) {
-      const all2 = ctx.nameRefs.get(key) ?? [];
-      memo.set(key, { all: all2, live: all2.filter((r) => fromLive(r, live, ctx)) });
-    }
-    return memo.get(key);
-  };
+function tally(refs2, test) {
+  const first = [];
+  let total = 0;
+  for (const k of refs2) {
+    if (!test(k)) continue;
+    total++;
+    if (first.length < SHOWN) first.push(k);
+  }
+  return { total, first };
 }
-function verdictOf(s, ctx, own, live, named) {
-  const mine = ctx.refsTo.get(s.id) ?? [];
-  const same = named(s);
-  const liveMine = mine.filter((r) => fromLive(r, live, ctx));
+function sharedNameRefs(g, live) {
+  const memo = /* @__PURE__ */ new Map();
+  return (key) => memo.get(key) ?? memo.set(key, { all: tally(g.refsNamed(key), () => true), live: tally(g.refsNamed(key), (k) => fromLive(g, live, k)) }).get(key);
+}
+function verdictOf(s, i2, view) {
+  const { map, g, live, own, named } = view;
   const verdict = (level, reasons) => ({ symbol: s.id, level, reasons, tools: [], covered: null });
-  const resolved = liveMine.find((r) => r.resolution === "resolved");
-  if (resolved) return verdict("used", [`resolved ref ${place(resolved)}`]);
-  if (liveMine.length + same.live.length) return verdict("ask", [`${liveMine.length + same.live.length} ref(s) not bound to this symbol (same name or uncertain edge): ${listed([...liveMine, ...same.live.slice(0, SHOWN)], liveMine.length + same.live.length)}`]);
-  const dead = mine.length + same.all.length ? [`referenced only from dead code: ${listed([...mine, ...same.all.slice(0, SHOWN)], mine.length + same.all.length)}`] : [];
+  const to = g.refsTo(i2);
+  const resolved = to.find((k) => g.resolved[k] && fromLive(g, live, k));
+  if (resolved !== void 0) return verdict("used", [`resolved ref ${place(map.refs[resolved])}`]);
+  const same = named(g.keyOfSymbol[i2]);
+  const mine = tally(to, (k) => fromLive(g, live, k));
+  const liveCount = mine.total + same.live.total;
+  const refsOf = (...lists) => lists.flatMap((list3) => list3.first).map((k) => map.refs[k]);
+  if (liveCount) return verdict("ask", [`${liveCount} ref(s) not bound to this symbol (same name or uncertain edge): ${listed(refsOf(mine, same.live), liveCount)}`]);
+  const all2 = tally(to, () => true);
+  const deadCount = all2.total + same.all.total;
+  const dead = deadCount ? [`referenced only from dead code: ${listed(refsOf(all2, same.all), deadCount)}`] : [];
   if (own.ask.length) return verdict("ask", [...own.ask, ...dead]);
   if (own.likely.length) return verdict("likely", [...own.likely, ...dead]);
   return verdict("certain", dead.length ? dead : ["no references"]);
 }
 function computeVerdicts(map) {
+  const g = makeGraph(map);
   const ctx = makeContext(map);
-  const own = new Map(map.symbols.map((s) => [s.id, intrinsic(s, ctx)]));
-  const live = liveSet(map, ctx, own);
-  const named = sharedNameRefs(ctx, live);
-  return map.symbols.map((s) => verdictOf(s, ctx, own.get(s.id), live, named));
+  const own = map.symbols.map((s) => intrinsic(s, ctx));
+  const live = liveSet(g, own);
+  const named = sharedNameRefs(g, live);
+  return map.symbols.map((s, i2) => verdictOf(s, i2, { map, g, live, own: own[i2], named }));
 }
 
 // src/card.mjs
@@ -7854,7 +7903,7 @@ function readBaseline(root, file) {
   if (!validBaseline(data)) throw new Error(`${file} is not a schema 1 baseline.`);
   return data.items;
 }
-var tally = (items) => {
+var tally2 = (items) => {
   const counts = {};
   for (const { module: module2, rule } of items) counts[module2] = { ...counts[module2], [rule]: (counts[module2]?.[rule] ?? 0) + 1 };
   return counts;
@@ -7872,7 +7921,7 @@ function checkBaseline(root, map, file) {
     if (!before) fresh.push(item);
     else if (item.size > before.size) worse.push({ ...item, was: before.size });
   }
-  const [was, is] = [tally(base), tally(now)];
+  const [was, is] = [tally2(base), tally2(now)];
   const counts = {};
   const over = [];
   for (const module2 of /* @__PURE__ */ new Set([...Object.keys(was), ...Object.keys(is)])) {

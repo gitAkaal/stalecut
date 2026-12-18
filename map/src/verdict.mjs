@@ -10,25 +10,74 @@
  * as a whole. Anything that stays is a source of liveness, so this never turns a kept symbol's callee into certain.
  */
 export const FAMILY = { kotlin: "jvm", java: "jvm", typescript: "js", tsx: "js", javascript: "js", python: "py", go: "go" };
+const FAMILIES = [...new Set(Object.values(FAMILY))];
 const SECURITY = /auth|crypt|passw|secret|token|credential|permission|session|login|csrf|sanitiz|jwt|signature|keystore|certificate|cipher|hmac/i;
 const STRING_VIA = new Set(["string", "config", "i18n"]);
 const SHOWN = 3;
 
-const familyOf = (ctx, file) => FAMILY[ctx.status.get(file).lang];
-const nameKey = (family, name) => `${family}\0${name}`;
 const place = (r) => `${r.file}:${r.line}`;
 const listed = (refs, total) => refs.slice(0, SHOWN).map(place).join(", ") + (total > SHOWN ? `, +${total - SHOWN} more` : "");
 const push = (map, key, value) => (map.get(key) ?? map.set(key, []).get(key)).push(value);
 
+// `keys` (the group of each item, -1 for none) as lists: group g is order[start[g] .. start[g + 1]), items in their original order.
+function groupBy(keys, groups) {
+  const start = new Int32Array(groups + 1);
+  for (const key of keys) if (key >= 0) start[key + 1]++;
+  for (let g = 0; g < groups; g++) start[g + 1] += start[g];
+  const order = new Int32Array(start[groups]);
+  const next = start.slice(0, groups);
+  keys.forEach((key, item) => {
+    if (key >= 0) order[next[key]++] = item;
+  });
+  return (g) => order.subarray(start[g], start[g + 1]);
+}
+
+/**
+ * The refs as columns, so the walk touches numbers, not objects. Symbol i is map.symbols[i], ref k is map.refs[k].
+ * A name is one number for every symbol and ref of a language family. A symbol id that a ref names but no symbol bears gets a number too.
+ * An import without a `from` is live only if no other ref of its file mentions the name: `pair` numbers those (file, name) pairs, `mentioned` marks them.
+ */
+function makeGraph(map) {
+  const fileNo = new Map(map.files.map((f, i) => [f.path, i]));
+  const familyOf = map.files.map((f) => FAMILIES.indexOf(FAMILY[f.lang]));
+  const names = FAMILIES.map(() => new Map());
+  let nameCount = 0;
+  const nameNo = (family, name) => names[family].get(name) ?? names[family].set(name, nameCount++).get(name);
+  const ids = new Map(map.symbols.map((s, i) => [s.id, i]));
+  const idNo = (id) => (id ? ids.get(id) ?? ids.set(id, ids.size).get(id) : -1);
+  const count = map.refs.length;
+  const g = { from: new Int32Array(count), to: new Int32Array(count), key: new Int32Array(count), pair: new Int32Array(count).fill(-1), resolved: new Uint8Array(count) };
+  const pairs = [];
+  const onFile = new Int32Array(count);
+  let pairCount = 0;
+  map.refs.forEach((r, k) => {
+    onFile[k] = fileNo.get(r.file);
+    g.from[k] = idNo(r.from);
+    g.to[k] = idNo(r.to);
+    g.key[k] = g.to[k] < 0 ? nameNo(familyOf[onFile[k]], r.name) : -1;
+    g.resolved[k] = r.resolution === "resolved" ? 1 : 0;
+    if (r.kind !== "import" || g.from[k] >= 0) return;
+    const byName = (pairs[onFile[k]] ??= new Map());
+    g.pair[k] = byName.get(r.name) ?? byName.set(r.name, pairCount++).get(r.name);
+  });
+  g.mentioned = new Uint8Array(pairCount);
+  map.refs.forEach((r, k) => {
+    const pair = r.kind === "import" ? undefined : pairs[onFile[k]]?.get(r.name);
+    if (pair !== undefined) g.mentioned[pair] = 1;
+  });
+  g.keyOfSymbol = Int32Array.from(map.symbols, (s) => nameNo(familyOf[fileNo.get(s.file)], s.name));
+  g.total = ids.size;
+  g.refsFrom = groupBy(g.from, g.total);
+  g.refsTo = groupBy(g.to, g.total);
+  g.refsNamed = groupBy(g.key, nameCount);
+  g.symbolsNamed = groupBy(g.keyOfSymbol, nameCount);
+  g.names = nameCount;
+  return g;
+}
+
+// What the verdicts need besides the graph: file records, hidden references by symbol and by name, security findings, skipped files.
 function makeContext(map) {
-  const ctx = { status: new Map(map.files.map((f) => [f.path, f])), byName: new Map(), byId: new Map(map.symbols.map((s) => [s.id, s])), refsFrom: new Map(), refsTo: new Map(), nameRefs: new Map(), hiddenTo: new Map(), hiddenName: new Map(), security: new Map(), usedIn: new Set() };
-  for (const s of map.symbols) push(ctx.byName, nameKey(familyOf(ctx, s.file), s.name), s);
-  for (const r of map.refs) {
-    if (r.from) push(ctx.refsFrom, r.from, r);
-    if (r.to) push(ctx.refsTo, r.to, r);
-    else push(ctx.nameRefs, nameKey(familyOf(ctx, r.file), r.name), r);
-    if (r.kind !== "import") ctx.usedIn.add(`${r.file}\0${r.name}`);
-  }
+  const ctx = { status: new Map(map.files.map((f) => [f.path, f])), hiddenTo: new Map(), hiddenName: new Map(), security: new Map() };
   for (const h of map.hidden) push(h.to ? ctx.hiddenTo : ctx.hiddenName, h.to ?? h.name, h);
   for (const f of map.findings.filter((x) => x.kind === "security" && x.symbol)) push(ctx.security, f.symbol, f);
   ctx.skipped = map.files.filter((f) => f.status.startsWith("skipped")).map((f) => ({ family: FAMILY[f.lang], module: f.module }));
@@ -54,55 +103,64 @@ function intrinsic(s, ctx) {
   return { ask, likely };
 }
 
-const staysOnItsOwn = ({ ask, likely }) => ask.length + likely.length > 0;
-
 // An import is live only if nothing else in its file mentions the name; otherwise the mentions decide.
-const fromLive = (r, live, ctx) => (r.from ? live.has(r.from) : r.kind !== "import" || !ctx.usedIn.has(`${r.file}\0${r.name}`));
+const fromLive = (g, live, k) => (g.from[k] >= 0 ? live[g.from[k]] === 1 : g.pair[k] < 0 || !g.mentioned[g.pair[k]]);
 
-function liveSet(map, ctx, own) {
-  const live = new Set();
-  const queue = [];
-  const mark = (id) => {
-    if (live.has(id)) return;
-    live.add(id);
-    queue.push(id);
+// Which symbols are live: reachable from what stays on its own, or from a ref outside any symbol. A same-name ref keeps every symbol of that name (in its family) alive.
+function liveSet(g, own) {
+  const live = new Uint8Array(g.total);
+  const stack = new Int32Array(g.total);
+  let top = 0;
+  const mark = (i) => {
+    if (live[i]) return;
+    live[i] = 1;
+    stack[top++] = i;
   };
-  map.symbols.filter((s) => staysOnItsOwn(own.get(s.id))).forEach((s) => mark(s.id));
-  // A same-name ref keeps every symbol of that name (in its language family) alive; once per name is enough.
-  const reached = new Set();
-  const reach = (r) => {
-    if (r.to) return mark(r.to);
-    const key = nameKey(familyOf(ctx, r.file), r.name);
-    if (!reached.has(key)) ctx.byName.get(key)?.forEach((s) => mark(s.id));
-    reached.add(key);
+  own.forEach((o, i) => o.ask.length + o.likely.length && mark(i));
+  const reached = new Uint8Array(g.names);
+  const reach = (k) => {
+    if (g.to[k] >= 0) return mark(g.to[k]);
+    if (reached[g.key[k]]) return;
+    reached[g.key[k]] = 1;
+    g.symbolsNamed(g.key[k]).forEach(mark);
   };
-  map.refs.filter((r) => !r.from && fromLive(r, live, ctx)).forEach(reach);
-  while (queue.length) ctx.refsFrom.get(queue.pop())?.forEach(reach);
+  for (let k = 0; k < g.from.length; k++) if (g.from[k] < 0 && fromLive(g, live, k)) reach(k);
+  while (top) g.refsFrom(stack[--top]).forEach(reach);
   return live;
 }
 
-// The same-name refs of a name, and the live ones among them; every symbol of that name shares them, so they are sorted out once.
-function sharedNameRefs(ctx, live) {
-  const memo = new Map();
-  return (s) => {
-    const key = nameKey(familyOf(ctx, s.file), s.name);
-    if (!memo.has(key)) {
-      const all = ctx.nameRefs.get(key) ?? [];
-      memo.set(key, { all, live: all.filter((r) => fromLive(r, live, ctx)) });
-    }
-    return memo.get(key);
-  };
+// How many of `refs` pass `test`, and the first SHOWN of them.
+function tally(refs, test) {
+  const first = [];
+  let total = 0;
+  for (const k of refs) {
+    if (!test(k)) continue;
+    total++;
+    if (first.length < SHOWN) first.push(k);
+  }
+  return { total, first };
 }
 
-function verdictOf(s, ctx, own, live, named) {
-  const mine = ctx.refsTo.get(s.id) ?? [];
-  const same = named(s);
-  const liveMine = mine.filter((r) => fromLive(r, live, ctx));
+// The same-name refs of a name, all and the live ones; every symbol of that name shares them, so they are sorted out once.
+function sharedNameRefs(g, live) {
+  const memo = new Map();
+  return (key) => memo.get(key) ?? memo.set(key, { all: tally(g.refsNamed(key), () => true), live: tally(g.refsNamed(key), (k) => fromLive(g, live, k)) }).get(key);
+}
+
+function verdictOf(s, i, view) {
+  const { map, g, live, own, named } = view;
   const verdict = (level, reasons) => ({ symbol: s.id, level, reasons, tools: [], covered: null });
-  const resolved = liveMine.find((r) => r.resolution === "resolved");
-  if (resolved) return verdict("used", [`resolved ref ${place(resolved)}`]);
-  if (liveMine.length + same.live.length) return verdict("ask", [`${liveMine.length + same.live.length} ref(s) not bound to this symbol (same name or uncertain edge): ${listed([...liveMine, ...same.live.slice(0, SHOWN)], liveMine.length + same.live.length)}`]);
-  const dead = mine.length + same.all.length ? [`referenced only from dead code: ${listed([...mine, ...same.all.slice(0, SHOWN)], mine.length + same.all.length)}`] : [];
+  const to = g.refsTo(i);
+  const resolved = to.find((k) => g.resolved[k] && fromLive(g, live, k));
+  if (resolved !== undefined) return verdict("used", [`resolved ref ${place(map.refs[resolved])}`]);
+  const same = named(g.keyOfSymbol[i]);
+  const mine = tally(to, (k) => fromLive(g, live, k));
+  const liveCount = mine.total + same.live.total;
+  const refsOf = (...lists) => lists.flatMap((list) => list.first).map((k) => map.refs[k]);
+  if (liveCount) return verdict("ask", [`${liveCount} ref(s) not bound to this symbol (same name or uncertain edge): ${listed(refsOf(mine, same.live), liveCount)}`]);
+  const all = tally(to, () => true);
+  const deadCount = all.total + same.all.total;
+  const dead = deadCount ? [`referenced only from dead code: ${listed(refsOf(all, same.all), deadCount)}`] : [];
   if (own.ask.length) return verdict("ask", [...own.ask, ...dead]);
   if (own.likely.length) return verdict("likely", [...own.likely, ...dead]);
   return verdict("certain", dead.length ? dead : ["no references"]);
@@ -110,9 +168,10 @@ function verdictOf(s, ctx, own, live, named) {
 
 /** @returns {object[]} one verdict per symbol of the map (schema `verdicts`), tools and coverage empty. */
 export function computeVerdicts(map) {
+  const g = makeGraph(map);
   const ctx = makeContext(map);
-  const own = new Map(map.symbols.map((s) => [s.id, intrinsic(s, ctx)]));
-  const live = liveSet(map, ctx, own);
-  const named = sharedNameRefs(ctx, live);
-  return map.symbols.map((s) => verdictOf(s, ctx, own.get(s.id), live, named));
+  const own = map.symbols.map((s) => intrinsic(s, ctx));
+  const live = liveSet(g, own);
+  const named = sharedNameRefs(g, live);
+  return map.symbols.map((s, i) => verdictOf(s, i, { map, g, live, own: own[i], named }));
 }

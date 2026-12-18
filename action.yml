@@ -1,0 +1,57 @@
+name: Stalecut
+description: Finds code a pull request adds, changes or leaves unreferenced, and comments on it. Free, no API key.
+author: gitAkaal
+branding:
+  icon: scissors
+  color: gray-dark
+
+inputs:
+  base-sha:
+    description: The commit the pull request is compared with.
+    default: ${{ github.event.pull_request.base.sha }}
+  token:
+    description: Token used to post the comment. Needs pull-requests write.
+    default: ${{ github.token }}
+  max-findings:
+    description: Findings listed per level in the comment (1 to 100). The job summary lists up to 100.
+    default: "10"
+  comment:
+    description: Set to "false" to write only the job summary.
+    default: "true"
+  node-version:
+    description: Node for the reference map. It needs 22.22, 24.13, 25.3 or newer.
+    default: "24"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: ${{ inputs.node-version }}
+        package-manager-cache: false
+
+    - name: Build the map and write the report
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        BASE_SHA: ${{ inputs.base-sha }}
+        MAX_FINDINGS: ${{ inputs.max-findings }}
+        EVENT: ${{ github.event_name }}
+      run: |
+        if [ "$EVENT" != "pull_request" ]; then
+          echo "::error::Stalecut runs on the pull_request event only (not pull_request_target)."
+          exit 1
+        fi
+        node "$ACTION_PATH/action/report.mjs" --root "$GITHUB_WORKSPACE" --base "$BASE_SHA" --max "$MAX_FINDINGS" \
+          --comment-out "$RUNNER_TEMP/stalecut-comment.md" --summary-out "$RUNNER_TEMP/stalecut-summary.md"
+        cat "$RUNNER_TEMP/stalecut-summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+    # A fork's pull request gets a read-only token, so the report stays in the job summary above.
+    - name: Post or update the comment
+      if: inputs.comment != 'false' && github.event.pull_request.head.repo.full_name == github.repository
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        GITHUB_TOKEN: ${{ inputs.token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: node "$ACTION_PATH/action/post.mjs" "$RUNNER_TEMP/stalecut-comment.md"

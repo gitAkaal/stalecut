@@ -67,6 +67,9 @@ jobs:
       - name: Benchmark repo builds
         run: node benchmark/setup.mjs "$(mktemp -d)/bench"
 
+      - name: Exports match the rules
+        run: node exports/generate.mjs --check
+
       - name: Reference map tests
         run: |
           npm ci --ignore-scripts --prefix map

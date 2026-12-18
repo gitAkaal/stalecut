@@ -8498,7 +8498,7 @@ function makeCard(root, map, symbol2) {
   const { id, name: name2, kind, file, span: span2, visibility, roots } = symbol2;
   return { symbol: { id, name: name2, kind, file, span: span2, visibility, roots }, signature: lines2[0].trim(), body: cap(lines2).join("\n"), refs: refs2, refsTotal: mine.length, hidden, findings, verdict };
 }
-var plain2 = (text2) => text2.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "");
+var plain2 = (text2) => text2.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "");
 function cardText(card) {
   return plain2(cardLines(card));
 }

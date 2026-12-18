@@ -115,11 +115,11 @@ test("a file over the size limit is hashed in chunks and skipped, and the walk g
 });
 
 test("a card fence outgrows backticks in the code, and control characters never reach the text output", () => {
-  const root = project({ "a.ts": "function spare() {\n  return \"```\\n\\u001b[31m\";\n}\n// \u001b[2J \u009b31m\n", "go.mod": "module x\n" });
+  const root = project({ "a.ts": "function spare() {\n  return \"```\\n\\u001b[31m\";\n}\n// \u001b[2J \u009b31m \u202e\u2066\u200f\n", "go.mod": "module x\n" });
   buildMap(root);
   const text = run(["refs", "ts:a.ts#spare", "--root", root, "--text"]).stdout;
   assert.match(text, /\n````\n/, "four backticks around a body that holds three");
-  assert.doesNotMatch(text, /[\u001b\u0080-\u009f]/, "C0 and C1 controls (U+009B is a CSI) are both stripped");
+  assert.doesNotMatch(text, /[\u001b\u0080-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/, "C0, C1 (U+009B is a CSI) and bidi controls are all stripped");
 });
 
 test("output and vendor folders are skipped at module roots only, not deeper", () => {

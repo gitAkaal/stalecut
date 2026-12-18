@@ -27,6 +27,8 @@ test("the five rule packs compile, and a bad rule is refused", () => {
   assert.throws(() => loadRules(pack({ extractor: "line-list", files: ["a"], target: "thing" })), /unknown target/);
   assert.throws(() => loadRules(pack({ extractor: "line-list" })), /needs files/);
   assert.throws(() => loadRules(pack({ extractor: "string-literal", via: "string", target: "name" })), /needs files, callees or inSymbol/);
+  assert.throws(() => loadRules(pack({ extractor: "annotation", via: "framework", names: ["A"] })), /framework rule is an annotation rule with a note/);
+  assert.throws(() => loadRules(pack({ extractor: "annotation", names: ["A"], in: ["nobody"] })), /unknown rule nobody/);
 });
 
 test("globs: **, *, ?, {a,b}, [rR]", () => {
@@ -68,7 +70,7 @@ test("java fixture: Spring XML, reflection, template property and @EventListener
   assert.equal(hit(map, "LegacyBean", "di").length, 1);
   assert.equal(hit(map, "ReportPlugin", "reflection").length, 1);
   assert.equal(hit(map, "name", "template")[0].file, "src/main/webapp/profile.jsp");
-  assert.ok(rootsOf(map, "onUser").includes("framework handler or injection point"));
+  assert.equal(hit(map, "onUser", "framework").length, 1, "an @EventListener in a component is proved used, not only rooted");
   assert.ok(rootsOf(map, "AuditListener").includes("Spring or Jakarta component"));
 });
 

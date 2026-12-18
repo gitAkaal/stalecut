@@ -1,6 +1,6 @@
 /**
  * Gives every symbol one verdict (docs/reference-map.md):
- *  - used: a resolved code ref from live code.
+ *  - used: a resolved code ref from live code, or proof that a framework or template uses it (a hidden reference of a kind in PROOF, exact and to this symbol).
  *  - ask: an unbound same-name ref or an inferred/ambiguous edge from live code, a root, a hidden reference
  *    that is not a plain string, a computed-name match, a file with syntax errors, a skipped file in scope, security code.
  *  - likely: nothing above, but a string or config value equals the name, or the symbol is public (code outside the project may use it).
@@ -17,6 +17,8 @@ const FAMILIES = [...new Set(Object.values(FAMILY))];
 const SECURITY = /auth|crypt|passw|secret|token|credential|permission|session|login|csrf|sanitiz|jwt|signature|keystore|certificate|cipher|hmac/i;
 const STRING_VIA = new Set(["string", "config", "i18n"]);
 const SHOWN = 3;
+// Hidden references that prove a use, with the reason shown. A template names a property, so it proves only a name that one symbol bears.
+const PROOF = { framework: (h) => h.note, template: () => "read as a property by a template" };
 
 // The families of the rule packs that read a config file, or null when they are not known (then the file may name anything).
 const familiesOf = (codes) => {
@@ -89,7 +91,7 @@ function makeContext({ files, hidden, findings }) {
 
 const hiddenOf = (s, ctx) => [...(ctx.hiddenTo.get(s.id) ?? []), ...(ctx.hiddenName.get(s.name) ?? [])];
 
-// What keeps a symbol from "certain" on its own, whatever the refs say: { ask: [reason], likely: [reason] }.
+// What keeps a symbol from "certain" on its own, whatever the refs say: { ask: [reason], likely: [reason], used: [reason] }.
 function intrinsic(s, file, ctx) {
   const ask = s.roots.map((r) => `root: ${r}`);
   const likely = s.visibility === "public" ? ["public API: code outside the project may use it"] : [];
@@ -99,12 +101,15 @@ function intrinsic(s, file, ctx) {
   if (refused.length) ask.push(`a config file the parser refused may name it: ${refused.map(place).join(", ")}`);
   if (SECURITY.test(`${s.name} ${s.file}`)) ask.push("security code");
   for (const f of ctx.security.get(s.id) ?? []) ask.push(`security finding: ${f.tool} ${f.rule} ${f.file}:${f.line}`);
+  const used = [];
   for (const h of hiddenOf(s, ctx)) {
     const reason = `${h.via} ${place(h)}`;
-    if (h.match === "pattern") ask.push(`computed name matches: ${reason}`);
+    const proof = h.match === "exact" && h.to === s.id ? PROOF[h.via]?.(h) : null;
+    if (proof) used.push(`${proof} ${place(h)}`);
+    else if (h.match === "pattern") ask.push(`computed name matches: ${reason}`);
     else (STRING_VIA.has(h.via) ? likely : ask).push(`named by ${reason}`);
   }
-  return { ask, likely };
+  return { ask, likely, used };
 }
 
 // An import is live only if nothing else in its file mentions the name; otherwise the mentions decide.
@@ -120,7 +125,7 @@ function liveSet(g, own) {
     live[i] = 1;
     stack[top++] = i;
   };
-  own.forEach((o, i) => o.ask.length + o.likely.length && mark(i));
+  own.forEach((o, i) => o.ask.length + o.likely.length + o.used.length && mark(i));
   const reached = new Uint8Array(g.names);
   const reach = (k) => {
     if (g.to[k] >= 0) return mark(g.to[k]);
@@ -157,6 +162,7 @@ function verdictOf(s, i, view) {
   const to = g.refsTo(i);
   const resolved = to.find((k) => g.resolution[k] === RESOLVED && fromLive(g, live, k));
   if (resolved !== undefined) return verdict("used", [`resolved ref ${refPlace(resolved)}`]);
+  if (own.used.length) return verdict("used", own.used);
   const same = named(g.keyOfSymbol[i]);
   const mine = tally(to, (k) => fromLive(g, live, k));
   const liveCount = mine.total + same.live.total;

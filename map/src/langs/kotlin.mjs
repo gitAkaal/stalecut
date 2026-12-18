@@ -88,6 +88,7 @@ function stringText(node) {
 /** Adapter for Kotlin (tree-sitter-kotlin 1.1.0 has no field names, so parts are found by position). */
 export default {
   identTypes: new Set(["identifier"]),
+  selfScope: true,
   access: (node) => {
     const [object, member] = node.type === "navigation_expression" ? node.namedChildren : [];
     return member?.type === "identifier" ? { member, object } : null;

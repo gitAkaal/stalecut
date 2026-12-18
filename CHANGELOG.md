@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 - unreleased
+- GitHub Action: `action.yml` builds the map on a pull request and posts one comment with the certain, likely and ask findings in the changed code. Free, no API key. Fork pull requests get the report in the job summary instead. Setup and an optional full AI review workflow: `docs/github-action.md`.
+- Exports: `exports/REVIEW.md` for Claude Code's built-in `/code-review`, and `exports/AGENTS.md` for Codex, Cursor and other agents, generated from `core.md`; CI fails if they go stale. See `docs/exports.md`.
+- Map: far less noise on Spring, JPA and Thymeleaf apps. On spring-petclinic the "ask" list went from 289 symbols to 22, with none marked certain. Framework handlers, entity fields and accessors, Jackson and validation members, template properties and same-class calls are now read as uses, with the reason named. A call is bound to its own class only when no other symbol of that name is in the file, so a Kotlin overload or outer function never loses its protection. `@Disabled` on a class covers its tests.
+- README and site lead with what Stalecut does in one sentence, show a before and after, list the three ways to use it, and state the token cost and the safety record up front.
+
 ## 0.5.1 - 2026-12-18
 - Fix: a config file the parser refuses (an XML file with an external entity, for example) now makes the symbols of the languages that read it "ask" (every symbol if that is unknown), and the reason names every refused file. Before, its mentions were dropped without a word, and a symbol it named could be called certain.
 - Fix: `cards` always sends at least one card, so a card longer than the budget can no longer keep `cards --resume` looping.

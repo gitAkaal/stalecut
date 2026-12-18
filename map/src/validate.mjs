@@ -26,6 +26,17 @@ export function validEntry(entry, file) {
     (entry.extracted?.symbols ?? []).every((s) => s.file === file);
 }
 
+const num = (v) => typeof v === "number";
+const rowShape = shape({
+  path, lang: opt(str), sha256: opt(hash), status: opt(str), stat: opt(list(num)), namespace: opt(str), defaultExport: opt(str), contracts: list(shape({})), deps: list(str), keys: list(str),
+  symStart: int, symEnd: int, refStart: int, refEnd: int, hiddenStart: int, hiddenEnd: int,
+});
+
+/** The meta part of the state (state.mjs). */
+export const validMeta = shape({ key: shape({ build: str, schema: int }), sharded: (v) => typeof v === "boolean", generated: (v) => typeof v === "boolean", count: int, names: list(str), rows: list(rowShape) });
+export const validSymbols = list(symbol);
+export const validHidden = list(shape({ to: opt(str), name: str, via: str, file: path, line: int, match: str }));
+
 /** The stat index: `{ at, files: { path: [ctimeMs, size, ino, sha256] } }`. */
 export const validIndex = shape({ at: (v) => typeof v === "number", files: (files) => files !== null && typeof files === "object" && Object.values(files).every((e) => Array.isArray(e) && e.length === 4 && typeof e[0] === "number" && int(e[1]) && typeof e[2] === "number" && hash(e[3])) });
 

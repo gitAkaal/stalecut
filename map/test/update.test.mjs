@@ -95,7 +95,7 @@ test("an update without a usable state does the same as a build: no state, an ed
   const files = { "u/a.ts": ts("export function a() { return b(); }\nexport function b() {}"), "u/d.ts": ts("import { a } from './a';\nexport const d = () => a();") };
   const change = { "u/a.ts": ts("export function a() { return 2; }\nexport function b() {}") };
   equalAfter(files, change, { before: (root) => rmSync(join(root, ".stalecut", "state"), { recursive: true }) });
-  equalAfter(files, change, { before: (root) => writeFileSync(join(root, ".stalecut", "state", "meta.v8"), Buffer.from("not a state")) });
+  equalAfter(files, change, { before: (root) => writeFileSync(join(root, ".stalecut", "state", "meta.json"), Buffer.from("not a state")) });
   equalAfter(files, change, { before: (root) => rmSync(join(root, ".stalecut", "seal.json")) });
   equalAfter(files, change, { args: ["--shard"] });
   const live = project(files);

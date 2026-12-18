@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
-import { deserialize } from "node:v8";
+import { columnsFrom } from "../src/generation.mjs";
 import { core, tempDir } from "./helpers.mjs";
 
 // A generated project and random edits for the equivalence test: after any edits, `update` must leave the same map as a fresh `build`.
@@ -255,8 +255,8 @@ export function firstDifference(a, b) {
 // The state of a folder in a form that does not depend on how it was reached: per file, its facts, the keys (sorted), and its refs as objects.
 function canonicalState(root) {
   const read = (name) => readFileSync(join(root, ".stalecut", "state", name));
-  const meta = deserialize(read("meta.v8"));
-  const refs = deserialize(read("refs.v8"));
+  const meta = JSON.parse(read("meta.json").toString("utf8"));
+  const refs = columnsFrom(read("refs.bin"), meta.count);
   const symbols = JSON.parse(read("symbols.json").toString("utf8"));
   const hidden = JSON.parse(read("hidden.json").toString("utf8"));
   const sources = meta.rows.filter((r) => r.lang);
@@ -265,7 +265,7 @@ function canonicalState(root) {
     ...row, stat: stat !== null, keys: [...keys].sort(), deps: [...deps].sort(), symbols: symbols.slice(symStart, symEnd), hidden: hidden.slice(hiddenStart, hiddenEnd),
     refs: Array.from({ length: refEnd - refStart }, (_, j) => {
       const k = refStart + j;
-      return [idOf(refs.from[k]), idOf(refs.to[k]), sources[refs.file[k]].path, refs.names[refs.name[k]], refs.line[k], refs.kind[k], refs.resolution[k], refs.source[k]];
+      return [idOf(refs.from[k]), idOf(refs.to[k]), sources[refs.file[k]].path, meta.names[refs.name[k]], refs.line[k], refs.kind[k], refs.resolution[k], refs.source[k]];
     }),
   })).concat([{ sharded: meta.sharded, generated: meta.generated }]);
 }

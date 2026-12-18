@@ -2380,9 +2380,9 @@ var require_stringifyNumber = __commonJS({
     function stringifyNumber({ format, minFractionDigits, tag, value }) {
       if (typeof value === "bigint")
         return String(value);
-      const num = typeof value === "number" ? value : Number(value);
-      if (!isFinite(num))
-        return isNaN(num) ? ".nan" : num < 0 ? "-.inf" : ".inf";
+      const num2 = typeof value === "number" ? value : Number(value);
+      if (!isFinite(num2))
+        return isNaN(num2) ? ".nan" : num2 < 0 ? "-.inf" : ".inf";
       let n = Object.is(value, -0) ? "-0" : JSON.stringify(value);
       if (!format && minFractionDigits && (!tag || tag === "tag:yaml.org,2002:float") && /^-?\d/.test(n) && !n.includes("e")) {
         let i2 = n.indexOf(".");
@@ -2422,8 +2422,8 @@ var require_float = __commonJS({
       test: /^[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)[eE][-+]?[0-9]+$/,
       resolve: (str2) => parseFloat(str2),
       stringify(node) {
-        const num = Number(node.value);
-        return isFinite(num) ? num.toExponential() : stringifyNumber.stringifyNumber(node);
+        const num2 = Number(node.value);
+        return isFinite(num2) ? num2.toExponential() : stringifyNumber.stringifyNumber(node);
       }
     };
     var float = {
@@ -2862,8 +2862,8 @@ var require_float2 = __commonJS({
       test: /^[-+]?(?:[0-9][0-9_]*)?(?:\.[0-9_]*)?[eE][-+]?[0-9]+$/,
       resolve: (str2) => parseFloat(str2.replace(/_/g, "")),
       stringify(node) {
-        const num = Number(node.value);
-        return isFinite(num) ? num.toExponential() : stringifyNumber.stringifyNumber(node);
+        const num2 = Number(node.value);
+        return isFinite(num2) ? num2.toExponential() : stringifyNumber.stringifyNumber(node);
       }
     };
     var float = {
@@ -3065,23 +3065,23 @@ var require_timestamp = __commonJS({
     function parseSexagesimal(str2, asBigInt) {
       const sign = str2[0];
       const parts2 = sign === "-" || sign === "+" ? str2.substring(1) : str2;
-      const num = (n) => asBigInt ? BigInt(n) : Number(n);
-      const res = parts2.replace(/_/g, "").split(":").reduce((res2, p) => res2 * num(60) + num(p), num(0));
-      return sign === "-" ? num(-1) * res : res;
+      const num2 = (n) => asBigInt ? BigInt(n) : Number(n);
+      const res = parts2.replace(/_/g, "").split(":").reduce((res2, p) => res2 * num2(60) + num2(p), num2(0));
+      return sign === "-" ? num2(-1) * res : res;
     }
     function stringifySexagesimal(node) {
       let { value } = node;
-      let num = (n) => n;
+      let num2 = (n) => n;
       if (typeof value === "bigint")
-        num = (n) => BigInt(n);
+        num2 = (n) => BigInt(n);
       else if (isNaN(value) || !isFinite(value))
         return stringifyNumber.stringifyNumber(node);
       let sign = "";
       if (value < 0) {
         sign = "-";
-        value *= num(-1);
+        value *= num2(-1);
       }
-      const _60 = num(60);
+      const _60 = num2(60);
       const parts2 = [value % _60];
       if (value < 60) {
         parts2.unshift(0);
@@ -7630,6 +7630,24 @@ var code = (list3, value) => {
   return found;
 };
 var allocate = (count) => ({ count, from: new Int32Array(count), to: new Int32Array(count), file: new Int32Array(count), name: new Int32Array(count), line: new Int32Array(count), kind: new Uint8Array(count), resolution: new Uint8Array(count), source: new Uint8Array(count) });
+var COLUMNS = ["from", "to", "file", "name", "line", "kind", "resolution", "source"];
+var bytesOf = (column) => new Uint8Array(column.buffer, column.byteOffset, column.byteLength);
+var columnsBytes = (refs2) => Buffer.concat(COLUMNS.map((name2) => bytesOf(refs2[name2])));
+function columnsFrom(bytes, count) {
+  const refs2 = allocate(count);
+  let at = 0;
+  for (const name2 of COLUMNS) {
+    const column = bytesOf(refs2[name2]);
+    column.set(bytes.subarray(at, at + column.length));
+    at += column.length;
+  }
+  if (at !== bytes.length) throw new Error("the ref columns have the wrong size");
+  return refs2;
+}
+function refsInRange({ refs: refs2, symbols, sources, names }) {
+  const within2 = (column, low, high) => column.every((v) => v >= low && v < high);
+  return within2(refs2.from, -1, symbols.length) && within2(refs2.to, -1, symbols.length) && within2(refs2.file, 0, sources.length) && within2(refs2.name, 0, names.length) && within2(refs2.kind, 0, KINDS.length) && within2(refs2.resolution, 0, RESOLUTIONS.length) && within2(refs2.source, 0, SOURCES.length);
+}
 var StateMismatch = class extends Error {
 };
 function assemble(rows, prev, extra = []) {
@@ -7975,6 +7993,28 @@ var STATUS = /^(parsed|errors|skipped:[a-z]+)$/;
 function validEntry(entry, file) {
   return shape({ status: (s) => str(s) && STATUS.test(s), extracted: opt(extracted) })(entry) && entry.extracted === null === entry.status.startsWith("skipped") && (entry.extracted?.symbols ?? []).every((s) => s.file === file);
 }
+var num = (v) => typeof v === "number";
+var rowShape = shape({
+  path,
+  lang: opt(str),
+  sha256: opt(hash),
+  status: opt(str),
+  stat: opt(list(num)),
+  namespace: opt(str),
+  defaultExport: opt(str),
+  contracts: list(shape({})),
+  deps: list(str),
+  keys: list(str),
+  symStart: int,
+  symEnd: int,
+  refStart: int,
+  refEnd: int,
+  hiddenStart: int,
+  hiddenEnd: int
+});
+var validMeta = shape({ key: shape({ build: str, schema: int }), sharded: (v) => typeof v === "boolean", generated: (v) => typeof v === "boolean", count: int, names: list(str), rows: list(rowShape) });
+var validSymbols = list(symbol);
+var validHidden = list(shape({ to: opt(str), name: str, via: str, file: path, line: int, match: str }));
 var validIndex = shape({ at: (v) => typeof v === "number", files: (files) => files !== null && typeof files === "object" && Object.values(files).every((e) => Array.isArray(e) && e.length === 4 && typeof e[0] === "number" && int(e[1]) && typeof e[2] === "number" && hash(e[3])) });
 var validSeal = (v) => v !== null && typeof v === "object" && !Array.isArray(v) && Object.values(v).every((e) => Array.isArray(e) && e.length === 2 && e.every((n) => typeof n === "number"));
 var validBaseline = shape({ schema: (v) => v === 1, items: list(shape({ fingerprint: str, key: str, rule: str, module: str, symbol: opt(str), size: int })) });
@@ -9696,9 +9736,9 @@ function toNumber(str2, options = {}) {
   } else if (options.octal && octRegex.test(trimmedStr)) {
     return parse_int(trimmedStr, 8);
   } else if (!isFinite(trimmedStr)) {
-    const num = Number(trimmedStr);
-    if (Number.isNaN(num)) return str2;
-    return handleInfinity(str2, num, options);
+    const num2 = Number(trimmedStr);
+    if (Number.isNaN(num2)) return str2;
+    return handleInfinity(str2, num2, options);
   } else if (trimmedStr.includes("e") || trimmedStr.includes("E")) {
     return resolveEnotation(str2, trimmedStr, options);
   } else {
@@ -9714,23 +9754,23 @@ function toNumber(str2, options = {}) {
       if (!options.leadingZeros && (leadingZeros.length > 1 || leadingZeros.length === 1 && !decimalAdjacentToLeadingZeros)) {
         return str2;
       } else {
-        const num = Number(trimmedStr);
-        const parsedStr = String(num);
-        if (num === 0) return num;
+        const num2 = Number(trimmedStr);
+        const parsedStr = String(num2);
+        if (num2 === 0) return num2;
         if (parsedStr.search(/[eE]/) !== -1) {
-          if (options.eNotation) return num;
+          if (options.eNotation) return num2;
           else return str2;
         } else if (trimmedStr.indexOf(".") !== -1) {
-          if (parsedStr === "0") return num;
-          else if (parsedStr === numTrimmedByZeros) return num;
-          else if (parsedStr === `${sign}${numTrimmedByZeros}`) return num;
+          if (parsedStr === "0") return num2;
+          else if (parsedStr === numTrimmedByZeros) return num2;
+          else if (parsedStr === `${sign}${numTrimmedByZeros}`) return num2;
           else return str2;
         }
         let n = leadingZeros ? numTrimmedByZeros : trimmedStr;
         if (leadingZeros) {
-          return n === parsedStr || sign + n === parsedStr ? num : str2;
+          return n === parsedStr || sign + n === parsedStr ? num2 : str2;
         } else {
-          return n === parsedStr || n === sign + parsedStr ? num : str2;
+          return n === parsedStr || n === sign + parsedStr ? num2 : str2;
         }
       }
     } else {
@@ -9784,13 +9824,13 @@ function parse_int(numStr, base) {
   else if (window && window.parseInt) return window.parseInt(numStr, base);
   else throw new Error("parseInt, Number.parseInt, window.parseInt are not supported");
 }
-function handleInfinity(str2, num, options) {
-  const isPositive = num === Infinity;
+function handleInfinity(str2, num2, options) {
+  const isPositive = num2 === Infinity;
   switch (options.infinity.toLowerCase()) {
     case "null":
       return null;
     case "infinity":
-      return num;
+      return num2;
     // Return Infinity or -Infinity
     case "string":
       return isPositive ? "Infinity" : "-Infinity";
@@ -17310,7 +17350,7 @@ async function Module2(moduleArg = {}) {
   _fd_close.sig = "ii";
   var INT53_MAX = 9007199254740992;
   var INT53_MIN = -9007199254740992;
-  var bigintToI53Checked = /* @__PURE__ */ __name((num) => num < INT53_MIN || num > INT53_MAX ? NaN : Number(num), "bigintToI53Checked");
+  var bigintToI53Checked = /* @__PURE__ */ __name((num2) => num2 < INT53_MIN || num2 > INT53_MAX ? NaN : Number(num2), "bigintToI53Checked");
   function _fd_seek(fd, offset, whence, newOffset) {
     offset = bigintToI53Checked(offset);
     return 70;
@@ -17328,7 +17368,7 @@ async function Module2(moduleArg = {}) {
     }
   }, "printChar");
   var _fd_write = /* @__PURE__ */ __name((fd, iov, iovcnt, pnum) => {
-    var num = 0;
+    var num2 = 0;
     for (var i2 = 0; i2 < iovcnt; i2++) {
       var ptr = LE_HEAP_LOAD_U32((iov >> 2) * 4);
       var len = LE_HEAP_LOAD_U32((iov + 4 >> 2) * 4);
@@ -17336,9 +17376,9 @@ async function Module2(moduleArg = {}) {
       for (var j = 0; j < len; j++) {
         printChar(fd, HEAPU8[ptr + j]);
       }
-      num += len;
+      num2 += len;
     }
-    LE_HEAP_STORE_U32((pnum >> 2) * 4, num);
+    LE_HEAP_STORE_U32((pnum >> 2) * 4, num2);
     return 0;
   }, "_fd_write");
   _fd_write.sig = "iippp";
@@ -18996,7 +19036,6 @@ function addJdepsEdges(modules, edges, files) {
 // src/state.mjs
 import { mkdirSync as mkdirSync3, rmSync as rmSync3 } from "node:fs";
 import { join as join8 } from "node:path";
-import { deserialize, serialize } from "node:v8";
 
 // src/seal.mjs
 import { lstatSync as lstatSync3 } from "node:fs";
@@ -19024,10 +19063,10 @@ function checkSeal(root, rels) {
 
 // src/state.mjs
 var DIR = join8(".stalecut", "state");
-var PARTS = ["meta.v8", "refs.v8", "symbols.json", "hidden.json"];
-var SCHEMA = 1;
+var PARTS = ["meta.json", "refs.bin", "symbols.json", "hidden.json"];
+var SCHEMA = 2;
 var statePaths = () => PARTS.map((part) => join8(DIR, part));
-var keyOf2 = () => ({ build: buildId(), v8: process.versions.v8, schema: SCHEMA });
+var keyOf2 = () => ({ build: buildId(), schema: SCHEMA });
 function dropState(root) {
   rmSync3(join8(root, DIR), { recursive: true, force: true });
 }
@@ -19055,10 +19094,10 @@ function writeState(root, gen, sharded) {
     at += row.hidden.length;
     return row.hidden;
   });
-  const { count, ...columns } = gen.refs;
+  const rows = gen.rows.map((row) => ({ ...rowRecord(row), hiddenStart: row.hiddenStart, hiddenEnd: row.hiddenStart + row.hidden.length }));
   const parts2 = [
-    serialize({ key: keyOf2(), sharded, generated: gen.generated, rows: gen.rows.map((row) => ({ ...rowRecord(row), hiddenStart: row.hiddenStart, hiddenEnd: row.hiddenStart + row.hidden.length })) }),
-    serialize({ count, names: gen.names, ...columns }),
+    Buffer.from(JSON.stringify({ key: keyOf2(), sharded, generated: gen.generated, count: gen.refs.count, names: gen.names, rows })),
+    columnsBytes(gen.refs),
     Buffer.from(JSON.stringify(gen.symbols)),
     Buffer.from(JSON.stringify(hidden))
   ];
@@ -19067,19 +19106,29 @@ function writeState(root, gen, sharded) {
   parts2.forEach((part, i2) => writeStore(root, statePaths()[i2], part));
   return statePaths();
 }
+var readJson = (root, i2) => JSON.parse(readBytes(root, statePaths()[i2]).bytes.toString("utf8"));
 function readState(root) {
   try {
     checkSeal(root, statePaths());
-    const [meta, refs2] = [0, 1].map((i2) => deserialize(readBytes(root, statePaths()[i2]).bytes));
-    if (JSON.stringify(meta.key) !== JSON.stringify(keyOf2())) return null;
-    const symbols = JSON.parse(readBytes(root, statePaths()[2]).bytes.toString("utf8"));
-    const hidden = JSON.parse(readBytes(root, statePaths()[3]).bytes.toString("utf8"));
+    const meta = readJson(root, 0);
+    if (!validMeta(meta) || JSON.stringify(meta.key) !== JSON.stringify(keyOf2())) return null;
+    const [symbols, hidden] = [readJson(root, 2), readJson(root, 3)];
+    if (!validSymbols(symbols) || !validHidden(hidden)) return null;
     const rows = meta.rows.map((r) => ({ ...r, lang: LANGS.find((l) => l.name === r.lang) ?? null, symbols: symbols.slice(r.symStart, r.symEnd), hidden: hidden.slice(r.hiddenStart, r.hiddenEnd) }));
-    const gen = { rows, sources: rows.filter((r) => r.lang), symbols, refs: { count: refs2.count, from: refs2.from, to: refs2.to, file: refs2.file, name: refs2.name, line: refs2.line, kind: refs2.kind, resolution: refs2.resolution, source: refs2.source }, names: refs2.names };
+    const gen = { rows, sources: rows.filter((r) => r.lang), symbols, refs: columnsFrom(readBytes(root, statePaths()[1]).bytes, meta.count), names: meta.names };
+    if (!refsInRange(gen) || !contiguous(meta.rows, [symbols.length, meta.count, hidden.length])) return null;
     return { gen, sharded: meta.sharded, generated: meta.generated };
   } catch {
     return null;
   }
+}
+function contiguous(rows, totals) {
+  let ends = [0, 0, 0];
+  for (const r of rows) {
+    if (r.symStart !== ends[0] || r.refStart !== ends[1] || r.hiddenStart !== ends[2]) return false;
+    ends = [r.symEnd, r.refEnd, r.hiddenEnd];
+  }
+  return ends.every((end, i2) => end === totals[i2]);
 }
 
 // src/build.mjs

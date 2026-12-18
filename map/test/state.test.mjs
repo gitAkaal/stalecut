@@ -1,6 +1,5 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { serialize } from "node:v8";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { assemble, refObject } from "../src/generation.mjs";
@@ -23,7 +22,7 @@ const refsOf = (gen) => Array.from({ length: gen.refs.count }, (_, k) => refObje
 const withState = (gen) => {
   const root = tempDir();
   mkdirSync(join(root, ".stalecut"));
-  writeSeal(root, writeState(root, gen, false));
+  writeSeal(root, writeState(root, { generated: false, ...gen }, false));
   return root;
 };
 
@@ -63,7 +62,7 @@ test("a state that was edited, copied to another checkout or written by another 
   writeFileSync(join(root, meta), readFileSync(join(root, meta)));
   assert.equal(readState(root), null, "an edit in place moves the changed time");
   const other = withState(assemble(rows(), null));
-  writeStore(other, meta, serialize({ key: { build: "another program" }, rows: [] }));
+  writeStore(other, meta, JSON.stringify({ ...JSON.parse(readFileSync(join(other, meta), "utf8")), key: { build: "another program", schema: 2 } }));
   writeSeal(other, statePaths());
   assert.equal(readState(other), null, "sealed but written by another build");
 });
@@ -72,7 +71,7 @@ test("build writes a sealed state, a build with a graph or reports writes none, 
   const root = project({ "src/a.ts": "export function a() {\n  return b();\n}\nfunction b() {\n  return 1;\n}\n" });
   const state = join(root, ".stalecut", "state");
   assert.equal(run(["build", "--root", root]).status, 0);
-  assert.deepEqual(readdirSync(state).sort(), ["hidden.json", "meta.v8", "refs.v8", "symbols.json"]);
+  assert.deepEqual(readdirSync(state).sort(), ["hidden.json", "meta.json", "refs.bin", "symbols.json"]);
   const seal = JSON.parse(readFileSync(join(root, ".stalecut", "seal.json"), "utf8"));
   assert.ok(statePaths().every((p) => Object.hasOwn(seal, p)));
   writeFileSync(join(root, "graph.json"), JSON.stringify({ graph: { schema_version: 1 }, nodes: [], links: [] }));
@@ -80,4 +79,32 @@ test("build writes a sealed state, a build with a graph or reports writes none, 
   assert.ok(!existsSync(state), "a state with a graph in it would carry it into later runs");
   assert.equal(run(["build", "--fresh", "--root", root]).status, 0);
   assert.ok(existsSync(state));
+});
+
+test("a state that is sealed but does not have the shape it is written with is not read: short ref columns, a ref to a symbol that is not there, rows that do not tile", () => {
+  const damage = {
+    "short columns": (root) => writeStore(root, statePaths()[1], readFileSync(join(root, statePaths()[1])).subarray(1)),
+    "ref out of range": (root) => {
+      const bytes = Buffer.from(readFileSync(join(root, statePaths()[1])));
+      bytes.writeInt32LE(999, 0);
+      writeStore(root, statePaths()[1], bytes);
+    },
+    "rows apart": (root) => {
+      const meta = JSON.parse(readFileSync(join(root, statePaths()[0]), "utf8"));
+      meta.rows[1].symStart += 1;
+      writeStore(root, statePaths()[0], JSON.stringify(meta));
+    },
+    "name not a string": (root) => {
+      const meta = JSON.parse(readFileSync(join(root, statePaths()[0]), "utf8"));
+      meta.names[0] = 5;
+      writeStore(root, statePaths()[0], JSON.stringify(meta));
+    },
+  };
+  for (const [what, change] of Object.entries(damage)) {
+    const root = withState(assemble(rows(), null));
+    assert.ok(readState(root), what);
+    change(root);
+    writeSeal(root, statePaths());
+    assert.equal(readState(root), null, what);
+  }
 });

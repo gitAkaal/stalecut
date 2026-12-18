@@ -1,24 +1,24 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { deserialize, serialize } from "node:v8";
 import { buildId } from "./cache.mjs";
+import { columnsBytes, columnsFrom, refsInRange } from "./generation.mjs";
 import { MAX_INPUT_BYTES, readBytes, writeStore } from "./inputs.mjs";
 import { LANGS } from "./langs.mjs";
 import { checkSeal } from "./seal.mjs";
+import { validHidden, validMeta, validSymbols } from "./validate.mjs";
 
 /**
  * The state is what `update` starts from: the generation (generation.mjs) of the last build or update, in `.stalecut/state/`.
- * `meta.v8` holds the rows without their symbols, refs and hidden references, which have parts of their own: `refs.v8` the ref
- * columns, `symbols.json` and `hidden.json` the records. It is read only after the seal check (the seal covers these files
- * like the map), so a state a repository or an archive ships is never deserialised, and it is only valid for the program that
- * wrote it (the bundle's hash and V8's version are in its key). Anything wrong with it means "no state": the caller builds everything.
+ * `meta.json` holds the rows without their symbols and hidden references (`symbols.json`, `hidden.json`) and the names;
+ * `refs.bin` the ref columns as raw bytes. Everything is plain data, shape-checked on read, and read only after the seal
+ * check, and valid only for the program that wrote it. Anything wrong with it means "no state": the caller builds everything.
  */
 const DIR = join(".stalecut", "state");
-const PARTS = ["meta.v8", "refs.v8", "symbols.json", "hidden.json"];
-const SCHEMA = 1;
+const PARTS = ["meta.json", "refs.bin", "symbols.json", "hidden.json"];
+const SCHEMA = 2;
 
 export const statePaths = () => PARTS.map((part) => join(DIR, part));
-const keyOf = () => ({ build: buildId(), v8: process.versions.v8, schema: SCHEMA });
+const keyOf = () => ({ build: buildId(), schema: SCHEMA });
 
 /** Removes the state (and so the next `update` builds everything). */
 export function dropState(root) {
@@ -42,10 +42,10 @@ export function writeState(root, gen, sharded) {
     at += row.hidden.length;
     return row.hidden;
   });
-  const { count, ...columns } = gen.refs;
+  const rows = gen.rows.map((row) => ({ ...rowRecord(row), hiddenStart: row.hiddenStart, hiddenEnd: row.hiddenStart + row.hidden.length }));
   const parts = [
-    serialize({ key: keyOf(), sharded, generated: gen.generated, rows: gen.rows.map((row) => ({ ...rowRecord(row), hiddenStart: row.hiddenStart, hiddenEnd: row.hiddenStart + row.hidden.length })) }),
-    serialize({ count, names: gen.names, ...columns }),
+    Buffer.from(JSON.stringify({ key: keyOf(), sharded, generated: gen.generated, count: gen.refs.count, names: gen.names, rows })),
+    columnsBytes(gen.refs),
     Buffer.from(JSON.stringify(gen.symbols)),
     Buffer.from(JSON.stringify(hidden)),
   ];
@@ -55,22 +55,35 @@ export function writeState(root, gen, sharded) {
   return statePaths();
 }
 
+const readJson = (root, i) => JSON.parse(readBytes(root, statePaths()[i]).bytes.toString("utf8"));
+
 /**
  * The state of the last build, or null when there is none, it was not written by this program in this checkout, it was
- * written by another build of the program, or it cannot be read.
+ * written by another build of the program, or it cannot be read or does not have the shape it is written with.
  * @returns {{gen: object, sharded: boolean, generated: boolean} | null}
  */
 export function readState(root) {
   try {
     checkSeal(root, statePaths());
-    const [meta, refs] = [0, 1].map((i) => deserialize(readBytes(root, statePaths()[i]).bytes));
-    if (JSON.stringify(meta.key) !== JSON.stringify(keyOf())) return null;
-    const symbols = JSON.parse(readBytes(root, statePaths()[2]).bytes.toString("utf8"));
-    const hidden = JSON.parse(readBytes(root, statePaths()[3]).bytes.toString("utf8"));
+    const meta = readJson(root, 0);
+    if (!validMeta(meta) || JSON.stringify(meta.key) !== JSON.stringify(keyOf())) return null;
+    const [symbols, hidden] = [readJson(root, 2), readJson(root, 3)];
+    if (!validSymbols(symbols) || !validHidden(hidden)) return null;
     const rows = meta.rows.map((r) => ({ ...r, lang: LANGS.find((l) => l.name === r.lang) ?? null, symbols: symbols.slice(r.symStart, r.symEnd), hidden: hidden.slice(r.hiddenStart, r.hiddenEnd) }));
-    const gen = { rows, sources: rows.filter((r) => r.lang), symbols, refs: { count: refs.count, from: refs.from, to: refs.to, file: refs.file, name: refs.name, line: refs.line, kind: refs.kind, resolution: refs.resolution, source: refs.source }, names: refs.names };
+    const gen = { rows, sources: rows.filter((r) => r.lang), symbols, refs: columnsFrom(readBytes(root, statePaths()[1]).bytes, meta.count), names: meta.names };
+    if (!refsInRange(gen) || !contiguous(meta.rows, [symbols.length, meta.count, hidden.length])) return null;
     return { gen, sharded: meta.sharded, generated: meta.generated };
   } catch {
     return null;
   }
+}
+
+// Rows tile the symbols, the refs and the hidden references in order, as `assemble` lays them out.
+function contiguous(rows, totals) {
+  let ends = [0, 0, 0];
+  for (const r of rows) {
+    if (r.symStart !== ends[0] || r.refStart !== ends[1] || r.hiddenStart !== ends[2]) return false;
+    ends = [r.symEnd, r.refEnd, r.hiddenEnd];
+  }
+  return ends.every((end, i) => end === totals[i]);
 }

@@ -20,6 +20,7 @@ import { createHash } from "node:crypto";
  * @property {(parentType: string, field: string, node) => boolean} isDeclName   an identifier that only declares
  * @property {(node) => {member: object, object: object|null}|null} access   the parts when this node is an `a.b` access
  * @property {(node) => object|null} callee                   the callee node when this node is a call
+ * @property {boolean} [selfScope]                            a bare name or `this.name` in a class means a member of that class or one around it (Java, Kotlin); the file then lists its `locals`
  * @property {(node) => string|null} special                  "type", "inherit" or "annotation" for a mention, else null
  * @property {(node) => string|null} [namespace]              the package of a file (Kotlin, Java)
  * @property {(node) => {text: string, dynamic?: boolean}|null} [string]  a string literal; `dynamic` when it has interpolations (shown as *)
@@ -41,7 +42,7 @@ export const fieldCallee = (fields) => (node) => (fields[node.type] ? node.child
 
 function accessOf(node, access) {
   const parts = node.parent && access(node.parent);
-  if (parts?.member?.id === node.id) return { member: true, qualifier: parts.object?.type === "identifier" ? parts.object.text : null };
+  if (parts?.member?.id === node.id) return { member: true, qualifier: parts.object?.type === "identifier" || parts.object?.text === "this" ? parts.object.text : null, ...(parts.object ? {} : { bare: true }) };
   return parts?.object?.id === node.id ? { qualifies: true } : {};
 }
 
@@ -101,10 +102,10 @@ function declare(decl, { node, scope, line, ctx, out, notRefs }) {
  * import bindings, default export name, string literals, annotations and the file's namespace.
  * Comments never yield refs; strings yield `strings` records, not refs.
  * @returns {{symbols: object[], refs: object[], bindings: object[], defaultExport: string|null, strings: object[],
- *   annotations: object[], contracts: object[], namespace: string|null}}
+ *   annotations: object[], contracts: object[], locals: string[], namespace: string|null}}
  */
 export function extract(tree, adapter, ctx) {
-  const out = { symbols: [], refs: [], bindings: [], defaultExport: null, strings: [], annotations: [], contracts: [], namespace: adapter.namespace?.(tree.rootNode) ?? null };
+  const out = { symbols: [], refs: [], bindings: [], defaultExport: null, strings: [], annotations: [], contracts: [], locals: [], namespace: adapter.namespace?.(tree.rootNode) ?? null };
   const notRefs = new Set();
   const stack = [{ node: tree.rootNode, field: null, scope: { level: "top", prefix: "", from: null } }];
   while (stack.length) {
@@ -118,7 +119,10 @@ export function extract(tree, adapter, ctx) {
     out.defaultExport = adapter.exportDefault?.(node) ?? out.defaultExport;
     let inner = scope;
     for (const decl of adapter.declare(node, scope.level, ctx.path)) inner = declare(decl, { node, scope, line, ctx, out, notRefs });
-    if (adapter.identTypes.has(node.type) && !notRefs.has(node.id) && !adapter.isDeclName(node.parent?.type, field, node)) {
+    const isName = adapter.identTypes.has(node.type) && !notRefs.has(node.id);
+    const declares = isName && adapter.isDeclName(node.parent?.type, field, node);
+    if (declares && adapter.selfScope) out.locals.push(`${scope.from}\0${node.text}`);
+    if (isName && !declares) {
       const kind = adapter.special(node) ?? (isCallee(node, adapter) ? "call" : "use");
       out.refs.push({ name: node.text, kind, line, from: scope.from, ...accessOf(node, adapter.access) });
     }

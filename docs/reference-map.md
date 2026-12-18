@@ -13,14 +13,14 @@ The map never deletes anything. It gives each symbol one verdict, and `core.md` 
 | **certain** | private, 0 code refs (resolved or same-name, inside one language family), 0 hidden refs, not a root, and the file parsed without errors |
 | **likely** | 0 code refs, but the symbol is public or exported (always capped here), or a string or config value equals the name or path |
 | **ask** | anything unresolved: a same-name ref that could not be bound, an `inferred` or `ambiguous` edge, reflection with a computed name, a root, a skipped or unparsed file in scope, a stored-data key, security code |
-| **used** | at least one resolved code ref |
+| **used** | at least one resolved code ref from live code, or proof that a framework or template uses it (see Proof of use) |
 
 - A **root** is a symbol something outside the code calls: entry point, framework-called, override or interface implementation, `expect`/`actual`, stored-data key. Roots are never certain. Public and exported symbols (`visibility: public`) are capped at likely, because callers outside the project cannot be seen.
 - A deterministic tool hit (knip, deadcode, vulture, PMD, Error Prone, SpotBugs) corroborates a certain. It never upgrades likely or ask.
 - **Dead code does not keep code alive.** A ref counts only when it comes from live code: file-level code, or a symbol that stays (any symbol that is not certain on its own: a root, a hidden ref, security code, a file with errors) or is reached from one. A symbol referenced only from dead code, or only from a dead cycle, is certain, with the reason "referenced only from dead code". Such a batch has to be deleted together; the sweep puts it in one commit. An `import` counts only when nothing else in its file mentions the name.
 - Security code is a name or path containing auth, crypt, password, secret, token, credential, permission, session, login, csrf, sanitiz, jwt, signature, keystore, certificate, cipher or hmac. It is ask.
 - A skipped file (size, minified, timeout) forces ask for every symbol of the same language family (TS/JS, Python, Go, Kotlin/Java) in the same module. A file with syntax errors makes its own symbols ask.
-- Hidden refs: a string, config or i18n match is likely; a computed (pattern) match and every other kind (manifest, route, di, keep, services, template, serialization, reflection) is ask.
+- Hidden refs: a string, config or i18n match is likely; a computed (pattern) match and every other kind (manifest, route, di, keep, services, template, serialization, reflection) is ask, unless it is a proof of use (below).
 - Syntax is not types. A ref that matches a symbol by name only counts as a code ref, but only within one language family (a Go name never binds to a Java symbol), so an unbound same-name ref keeps a symbol out of certain. Wrong deletions are the failure to avoid; missed deletions are cheap.
 
 ## `map.json`
@@ -38,7 +38,7 @@ All paths are relative to `root`, with `/` separators.
 | `configs` | `path`, `sha256`: the config files (manifests, XML, properties, keep rules) the hidden-reference rules and module detection may have read. Every command that reads the map checks them like `files` |
 | `symbols` | `id`, `name`, `kind`, `file`, `span` `[firstLine, lastLine]` (1-based), `visibility`, `roots`, `overrides`, `fingerprint` |
 | `refs` | `from` (the symbol id that contains the ref, or `null` at file level), `to`, `name`, `kind`, `file`, `line`, `resolution`, `source` |
-| `hidden` | `to`, `name`, `via`, `file`, `line`, `match` |
+| `hidden` | `to`, `name`, `via`, `file`, `line`, `match`, `note` (only for `via: framework`) |
 | `modules` | `id`, `path`, `build`, `deps`, `source` |
 | `findings` | `tool`, `rule`, `kind` (`complexity`, `duplicate`, `security`, `unused-local`), `symbol` (the innermost symbol at the line, or `null`), `file`, `line`, `detail` |
 | `verdicts` | `symbol`, `level`, `reasons`, `tools`, `covered` |
@@ -50,9 +50,9 @@ All paths are relative to `root`, with `/` separators.
 - `symbol.roots`: reasons the symbol is called from outside the code. They come from language rules (Go `main`, `init` and tests; Python dunder methods; `main` methods; Kotlin and Java `main`) and from the rule packs below.
 - `symbol.fingerprint`: first 16 hex digits of the SHA-256 of the body with whitespace collapsed. It survives moves and reformatting.
 - `ref.kind`: `call`, `import`, `type`, `inherit`, `annotation`, or `use` (any other mention of the name, such as passing a function as a value).
-- `ref.resolution`: `resolved` (bound to one symbol by an import, a declaration in the same file, or the same Go package, so `to` is set), `name` (matched by name only, `to` is `null`), `inferred` and `ambiguous` (Graphify edges). A symbol's code refs are the refs with `to` equal to its id plus the `name` refs whose `name` equals its name.
+- `ref.resolution`: `resolved` (bound to one symbol by an import, a declaration in the same file, a member of the same class in Java and Kotlin, or the same Go package, so `to` is set), `name` (matched by name only, `to` is `null`), `inferred` and `ambiguous` (Graphify edges). A symbol's code refs are the refs with `to` equal to its id plus the `name` refs whose `name` equals its name.
 - `ref.source`: `parser` or `graphify`.
-- `hidden.via`: `manifest`, `route`, `di`, `keep`, `i18n`, `config`, `reflection`, `services`, `template`, `serialization`, `string`.
+- `hidden.via`: `manifest`, `route`, `di`, `keep`, `i18n`, `config`, `reflection`, `services`, `template`, `serialization`, `string`, `framework`.
 - Comments are never refs.
 - Kotlin and Java: top-level names are shared by every file of a package; an import binds to the one class or function of that name in that package. Members are bound by name only. Lombok (`@Data`, `@Getter`, `@Setter`, `@Value`, `@With`) writes accessors at compile time, so a call to `getX()`, `isX()`, `setX()` or `withX()` counts as a mention of the field `x`. The Kotlin grammar (tree-sitter-kotlin 1.1.0) recovers poorly from some one-line constructs; a file with such errors keeps the symbols it could read, is marked `errors`, and never gets "certain".
 - Above 100000 symbols and refs (or with `--shard`), the same records go to `.stalecut/map/` as JSON lines, and `refs` reads only the two small buckets it needs.
@@ -96,6 +96,25 @@ For a legacy project whose old findings cannot all be fixed now. `baseline write
 
 Findings are the unused symbols (certain and likely), the twin pairs, and the findings of tool reports (`tool:rule`). A fingerprint is the rule, the symbol's language and qualified name without its file, and the hash of its normalised body, so it survives moving a file and reformatting, and changes when the code does. The file has no dates or line numbers. A sweep batch ends with `baseline write`, which removes the items it deleted. A baseline only hides findings, and a repository can ship its own, so `check` never reads one by default. A reviewer takes it from the base branch: `git show <base>:.stalecut/baseline.json > .stalecut/base-baseline.json`, then `baseline check --baseline .stalecut/base-baseline.json`. The map itself never starts git. `.stalecut/.gitignore` keeps `baseline.json` committable.
 
+## Proof of use
+
+A hidden ref is a hint that keeps a symbol from certain. A few are proof, and the symbol is then **used**, with the reason on its verdict. Both are exact and name one symbol (`to` is set):
+
+- `via: framework`: an annotation rule that has `via: "framework"` and a `note` (Java pack). The verdict reason is the note and the annotation, for example `called by Spring or Jakarta (@GetMapping) OwnerController.java:72`. The proof holds only where the rule says so, otherwise the rule's `roots` apply as before (ask):
+  - `in`: the symbol's class must carry an annotation of those rules (a `@GetMapping` or `@Bean` in a class with no Spring stereotype is not proof).
+  - `except`: an annotation on the same symbol that cancels it (`@Disabled` on a `@Test`).
+  - `up`: the enclosing classes are proved too (a test class holding a `@Test`).
+  - `external`: every supertype of the class is outside the project, so `@Override` overrides a method the library calls (`Runnable.run`, `Object.toString`). A project supertype leaves it ask, because that method may be dead.
+  - `properties`: for the fields of an `@Entity`, `@MappedSuperclass`, `@Embeddable` or `@XmlRootElement` class that are not `static`, `transient` or `@Transient`, and their `getX`, `isX` and `setX`. The class itself keeps its root: an entity nothing refers to may be dead.
+  Member annotations of JPA and JAXB (`@Id`, `@Column`, `@XmlElement`, lifecycle callbacks), Jackson (`@JsonProperty`, `@JsonCreator`) and Bean Validation (`@NotBlank`, `@Valid`) prove the member they sit on. Annotations on a class (`@JsonTypeInfo`, `@Table`, `@Query` on a repository method) and injection or advice annotations (`@Autowired`, `@Transactional`, `@Cacheable`) are only roots: they say a framework may touch it, not that anything reads it.
+- `via: template`: a template expression (`${owner.city}`, `th:field="*{city}"`) names a property that exactly one symbol of the project bears. A name several symbols bear stays ask, because the map does not know which class the template reads.
+
+Used means keep. It is never an instruction to delete, and a symbol that is used only by proof has no effect on what else is certain beyond keeping its own callees alive.
+
+## Members of the same class
+
+In Java and Kotlin a bare name, a bare call or `this.name` inside a class binds to the member of that class, or for a bare name of the nearest class around it that declares the name, when exactly one symbol fits (overloads stay by-name refs). A local, parameter or lambda parameter of the same method with that name takes the name instead, so nothing is bound. `other.name` and `Type.name` are still by-name refs: the map does not know the type of a receiver. A bound ref is a normal `resolved` ref.
+
 ## Hidden references
 
 Code can be reached without a code ref: a manifest names a class, a config file names a bean, a template calls `getName()`, a string names a function. The map finds these with rule packs and records them in `hidden`; a symbol with a hidden ref is never certain, and a symbol with a root is never certain.
@@ -111,7 +130,7 @@ Rules live in `map/hidden/<profile>.json` (`kotlin-android`, `typescript`, `pyth
 | `properties`, `line-list` | `key=value` files (`spring.factories`, `setup.cfg`), one-name-per-line files (`META-INF/services/*`) | hidden refs |
 | `keep-rules` | ProGuard and R8 `-keep` statements, with their member lists | hidden refs (`keep`) |
 | `line-pattern`, `expression` | a regular expression with one group per line; or the `.name` parts inside `${...}`, `{{...}}` spans (JSP, Thymeleaf, Go templates, Jinja, data binding) | hidden refs; a `property` also matches `getX`, `isX` and, with `accessors`, `setX` |
-| `annotation`, `annotation-words` | annotations, decorators and modifiers (`override`, `actual`) by name; the words inside query annotations | roots (`members` roots every member too; `unlessGenerated` only when no generated sources exist); hidden refs |
+| `annotation`, `annotation-words` | annotations, decorators and modifiers (`override`, `actual`) by name; the words inside query annotations | roots (`members` roots every member too; `unlessGenerated` only when no generated sources exist); hidden refs. With `via: "framework"` and a `note`, an annotation proves a use instead (below), and `roots` is what it falls back to when the proof does not hold |
 | `symbol` | symbols by file glob, kind, visibility and name pattern | roots (tests, file-based routes, stored-data keys, bean accessors) |
 | `string-literal`, `dynamic-import` | string literals by file, callee (`Class.forName`, `getattr`) or enclosing symbol (`__all__`); strings passed to `import()`, `require`, `importlib.import_module` | hidden refs; a dynamic import keeps every top-level name of each file it can load |
 | `implicit-interface` | Go types whose methods cover an interface's method names (declared in the project, or a listed standard-library interface) | roots on those methods |
@@ -188,6 +207,6 @@ On the five fixtures the map marks no `mustKeep` symbol certain (0 wrong deletio
 
 - Kotlin fixture: without the map, 1 of 5 runs marked a stored-data key certain, which would be a wrong deletion. With the map, 0 of 5. All runs found both dead symbols. The map runs used 10-18% more tokens, because the fixtures are small and the cards cost more than a search over a few files.
 - Java fixture: no wrong certain in either mode. The runs without the map marked both dead symbols certain; the runs with it marked one of the two. The map is more careful there, and it costs recall.
-- spring-petclinic (third-party, 50 Java files, report only): neither mode marked anything certain. The map flagged 294 symbols "ask", because it does not yet understand the Spring, JPA and Thymeleaf wiring. That is noise for a reader. A fix is planned. Tokens were about equal.
+- spring-petclinic (third-party, 50 Java files, report only): neither mode marked anything certain. The map flagged 294 symbols "ask" at that time, because it did not yet understand the Spring, JPA and Thymeleaf wiring. Tokens were about equal. Now the map reads that wiring (Proof of use, Members of the same class) and marks 22 "ask" on the same code (commit 3be767b), every one with a reason a person can follow; that count is a map run, not an agent run.
 
 Not measured yet: the token count of a big Java sweep with cards against without, and the pinned large open-source Java and Kotlin repositories.

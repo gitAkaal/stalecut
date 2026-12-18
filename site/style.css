@@ -112,6 +112,8 @@ pre {
 }
 pre code { font-size: inherit; }
 .add { color: var(--green); }
+.del { color: var(--pencil); }
+.code i { color: var(--graphite); font-family: var(--serif); }
 .dup { background: var(--highlight); display: inline-block; min-width: 100%; }
 
 .note {
@@ -135,6 +137,10 @@ td { padding: 0.7rem 0.75rem 0.7rem 0; border-bottom: 1px solid var(--rule); ver
 .ledger td:last-child code { color: var(--pencil); }
 .results td:nth-child(2), .results th:nth-child(2),
 .results td:nth-child(3), .results th:nth-child(3) { white-space: nowrap; }
+
+.ways { padding-left: 1.4rem; margin: 0 0 1rem; }
+.ways li { margin-bottom: 0.8rem; padding-left: 0.3rem; }
+.ways li::marker { font-weight: 700; color: var(--pencil); }
 
 /* Steps: a real sequence, so numbers */
 .steps { padding-left: 1.4rem; margin: 0 0 2rem; }

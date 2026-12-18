@@ -17,7 +17,7 @@ const span = (v) => Array.isArray(v) && v.length === 2 && line(v[0]) && line(v[1
 const symbol = shape({ id: str, name: str, kind: str, file: path, span, visibility: oneOf("public", "private"), roots: list(str), overrides: list(str), fingerprint: str });
 const ref = shape({ from: opt(str), name: str, kind: str, line });
 const extracted = shape({
-  symbols: list(symbol), refs: list(ref), bindings: list(shape({})), strings: list(shape({})), annotations: list(shape({})), contracts: list(shape({})),
+  symbols: list(symbol), refs: list(ref), bindings: list(shape({})), strings: list(shape({})), annotations: list(shape({})), contracts: list(shape({})), locals: list(str),
   defaultExport: opt(str), namespace: opt(str),
 });
 const STATUS = /^(parsed|errors|skipped:[a-z]+)$/;

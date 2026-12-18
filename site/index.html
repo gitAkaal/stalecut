@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stalecut: catch the old code AI agents leave behind</title>
-<meta name="description" content="A free reviewer for Claude Code, Codex, Copilot and Gemini CLI. It finds new code written beside the old code it replaces, unused and copied code, deep complexity and security slips, and cleans up in safe, tested batches.">
+<title>Stalecut: remove the old code your AI agent left behind</title>
+<meta name="description" content="Your AI agent added new code and left the old code behind. Stalecut finds it and removes it safely. Free, for Claude Code, Codex, Copilot and Gemini CLI.">
 <meta property="og:title" content="Stalecut">
 <meta property="og:description" content="Catch the old code AI agents leave behind. Free and open source.">
 <meta property="og:type" content="website">
@@ -21,6 +21,7 @@
 <header class="top">
   <a class="mark" href="#">Stalecut</a>
   <nav aria-label="Page">
+    <a href="#ways">Ways to use it</a>
     <a href="#how">How it works</a>
     <a href="#install">Install</a>
     <a href="https://github.com/gitAkaal/stalecut">GitHub</a>
@@ -30,41 +31,60 @@
 <main>
 
 <section class="hero">
-  <h1>Your agent wrote a new one.<br><s class="pencil">It kept the old one too.</s></h1>
-  <p class="lede">Ask a coding agent to change how something works and, quite often, it writes a second version beside the first and leaves both in place. The tests still pass. The diff looks fine. The codebase now has two ways of doing one job.</p>
-  <p class="lede">Stalecut is a free reviewer that looks for exactly that, plus the unused code, copied blocks and security slips that come with it. It works in Claude Code, Codex, GitHub Copilot and Gemini CLI.</p>
+  <h1>Your AI agent added new code.<br><s class="pencil">It left the old code behind.</s></h1>
+  <p class="lede">Stalecut finds the old code your AI agent left behind and removes it safely. It works in Claude Code, Codex, GitHub Copilot and Gemini CLI. It is free and open source.</p>
   <p class="actions">
-    <a class="button" href="#install">Install it</a>
+    <a class="button" href="#ways">Ways to use it</a>
     <a class="button quiet" href="https://github.com/gitAkaal/stalecut">Read the code on GitHub</a>
   </p>
-  <p class="small"><a href="https://github.com/gitAkaal/stalecut/blob/main/CHANGELOG.md">v0.5.1 · what's new</a></p>
+  <p class="small">A full review costs roughly 30,000 to 80,000 tokens on a small project. <a href="#cost">Cost and safety</a> · <a href="https://github.com/gitAkaal/stalecut/blob/main/CHANGELOG.md">v0.6.0, what's new</a></p>
 </section>
 
 <section class="exhibit" aria-labelledby="ex1">
-  <h2 id="ex1" class="visually-hidden">An example from a real review</h2>
+  <h2 id="ex1" class="visually-hidden">An example: before, finding, after</h2>
   <figure class="review">
     <div class="code">
-      <p class="file">src/money/formatMoney.ts <span>new file</span></p>
-<pre><code><span class="add">+export function formatMoney(paise: number): string {</span>
-<span class="add">+  const amount = (paise / 100).toFixed(2);</span>
-<span class="add">+  return `₹${amount}`;</span>
-<span class="add">+}</span></code></pre>
-      <p class="file">src/price.ts <span>unchanged, still used by cart.ts</span></p>
-<pre><code><span class="dup"> export function formatPrice(paise: number): string {</span>
-<span class="dup">   const rupees = paise / 100;</span>
-<span class="dup">   return "₹" + rupees.toFixed(2);</span>
+      <p class="file">Before: the agent added a new formatter <span>and left the old one</span></p>
+<pre><code><span class="add">+ src/money.ts</span>
+<span class="add">+ export function formatMoney(paise: number): string {</span>
+<span class="add">+   return `₹${(paise / 100).toFixed(2)}`;</span>
+<span class="add">+ }</span>
+
+  src/price.ts  <i>no longer called from anywhere</i>
+<span class="dup"> function formatPrice(paise: number): string {</span>
+<span class="dup">   return "₹" + (paise / 100).toFixed(2);</span>
 <span class="dup"> }</span></code></pre>
+      <p class="file">After: the old one removed, in its own commit</p>
+<pre><code><span class="del">- function formatPrice(paise: number): string {</span>
+<span class="del">-   return "₹" + (paise / 100).toFixed(2);</span>
+<span class="del">- }</span></code></pre>
     </div>
     <figcaption class="note">
-      <strong>Same job as <code>formatPrice</code>.</strong> Two formatters will drift apart the first time someone changes one of them. Delete the new file and import <code>formatPrice</code> instead.
+      <strong>Finding: certain.</strong> <code>formatPrice</code> is private to its file and nothing refers to it, by import, string or config. The agent moved every caller to <code>formatMoney</code> and left it behind. The build and tests run, then it is deleted. If anything were unclear, Stalecut would ask you first.
     </figcaption>
   </figure>
-  <p class="aside">From the review of an agent's "add a profile page" change in the project's <a href="https://github.com/gitAkaal/stalecut/tree/main/benchmark">benchmark</a>.</p>
+  <p class="aside">A simplified illustration. If the old function still had callers, the finding would be "keep one", and you would choose which. See a <a href="https://github.com/gitAkaal/stalecut/tree/main/benchmark">real review in the benchmark</a>.</p>
+</section>
+
+<section id="ways" aria-labelledby="ways-h">
+  <h2 id="ways-h">Ways to use it</h2>
+  <p>Three options, from least effort to most.</p>
+  <ol class="ways">
+    <li><strong>GitHub Action.</strong> One workflow file, free, no API key. Docs: <a href="https://github.com/gitAkaal/stalecut/blob/main/docs/github-action.md">docs/github-action.md</a>.</li>
+    <li><strong>A REVIEW.md or AGENTS.md.</strong> <code>REVIEW.md</code> is for Claude Code's built-in <code>/code-review</code>, and <code>AGENTS.md</code> is for Codex and Cursor. Both come from <a href="https://github.com/gitAkaal/stalecut/tree/main/exports">exports/</a>. Docs: <a href="https://github.com/gitAkaal/stalecut/blob/main/docs/exports.md">docs/exports.md</a>.</li>
+    <li><strong>The full Claude Code plugin.</strong> The reviewer, the sweep and the map. <a href="#install">Install it below</a>.</li>
+  </ol>
+</section>
+
+<section id="cost" aria-labelledby="cost-h">
+  <h2 id="cost-h">Cost and safety</h2>
+  <p>A full review costs roughly 30,000 to 80,000 tokens on a small project. Stalecut does not save tokens today.</p>
+  <p>Deleting is the risky part, so the map checks each candidate first. In 22 scored runs there were no wrong "certain" deletions with the map. Without it, 1 of 5 Kotlin runs had one. The map makes deletions safer, but it does not make them cheaper. <a href="#map">More on the map below.</a> Found a wrong deletion? <a href="https://github.com/gitAkaal/stalecut/issues/new?template=wrong-deletion.md">Report it</a>.</p>
 </section>
 
 <section aria-labelledby="left">
-  <h2 id="left">What usually gets left behind</h2>
-  <p>The same change, an ordinary feature an agent might ship, also left these. Each one is small. Together they are how a codebase gets heavier every week without anyone deciding it should.</p>
+  <h2 id="left">What else gets left behind</h2>
+  <p>An ordinary feature an agent might ship can also leave these. Each one is small. Together they are how a codebase gets heavier every week without anyone deciding it should.</p>
   <table class="ledger">
     <thead><tr><th scope="col">What the agent did</th><th scope="col">What Stalecut said</th></tr></thead>
     <tbody>

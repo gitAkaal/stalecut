@@ -7,7 +7,7 @@ const DECL_PARENTS = new Set([
   "spread_parameter", "enum_constant", "catch_formal_parameter", "annotation_type_element_declaration", "resource",
 ]);
 const INHERIT = new Set(["superclass", "super_interfaces", "extends_interfaces"]);
-const KEPT_WORDS = ["static", "final"];
+const KEPT_WORDS = ["static", "final", "transient"];
 const GETTER_ON = ["Data", "Getter", "Value"];
 const SETTER_ON = ["Data", "Setter"];
 
@@ -74,6 +74,7 @@ function lombok(out) {
 /** Adapter for Java. Packages are namespaces; Lombok accessors are synthesized in `finish`. */
 export default {
   identTypes: new Set(["identifier", "type_identifier"]),
+  selfScope: true,
   access: (node) => (node.type === "method_invocation"
     ? { member: node.childForFieldName("name"), object: node.childForFieldName("object") }
     : fieldAccessOf(node)),

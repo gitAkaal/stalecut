@@ -3879,8 +3879,8 @@ var require_resolve_props = __commonJS({
             hasSpace = false;
         }
       }
-      const last2 = tokens[tokens.length - 1];
-      const end = last2 ? last2.offset + last2.source.length : offset;
+      const last3 = tokens[tokens.length - 1];
+      const end = last3 ? last3.offset + last3.source.length : offset;
       if (reqSpace && next && next.type !== "space" && next.type !== "newline" && next.type !== "comma" && (next.type !== "scalar" || next.source !== "")) {
         onError(next.offset, "MISSING_CHAR", "Tags and anchors must be separated from the next token by white space");
       }
@@ -4728,9 +4728,9 @@ var require_resolve_flow_scalar = __commonJS({
         }
         pos = line2.lastIndex;
       }
-      const last2 = /[ \t]*(.*)/sy;
-      last2.lastIndex = pos;
-      match = last2.exec(source);
+      const last3 = /[ \t]*(.*)/sy;
+      last3.lastIndex = pos;
+      match = last3.exec(source);
       return res + sep2 + (match?.[1] ?? "");
     }
     function doubleQuotedValue(source, onError) {
@@ -6637,12 +6637,12 @@ var require_parser = __commonJS({
               yield* this.pop(token);
           }
           if ((top.type === "document" || top.type === "block-map" || top.type === "block-seq") && (token.type === "block-map" || token.type === "block-seq")) {
-            const last2 = token.items[token.items.length - 1];
-            if (last2 && !last2.sep && !last2.value && last2.start.length > 0 && findNonEmptyIndex(last2.start) === -1 && (token.indent === 0 || last2.start.every((st) => st.type !== "comment" || st.indent < token.indent))) {
+            const last3 = token.items[token.items.length - 1];
+            if (last3 && !last3.sep && !last3.value && last3.start.length > 0 && findNonEmptyIndex(last3.start) === -1 && (token.indent === 0 || last3.start.every((st) => st.type !== "comment" || st.indent < token.indent))) {
               if (top.type === "document")
-                top.end = last2.start;
+                top.end = last3.start;
               else
-                top.items.push({ start: last2.start });
+                top.items.push({ start: last3.start });
               token.items.splice(-1, 1);
             }
           }
@@ -6766,8 +6766,8 @@ var require_parser = __commonJS({
             this.onKeyLine = false;
             if (it.value) {
               const end = "end" in it.value ? it.value.end : void 0;
-              const last2 = Array.isArray(end) ? end[end.length - 1] : void 0;
-              if (last2?.type === "comment")
+              const last3 = Array.isArray(end) ? end[end.length - 1] : void 0;
+              if (last3?.type === "comment")
                 end?.push(this.sourceToken);
               else
                 map.items.push({ start: [this.sourceToken] });
@@ -6959,8 +6959,8 @@ var require_parser = __commonJS({
           case "newline":
             if (it.value) {
               const end = "end" in it.value ? it.value.end : void 0;
-              const last2 = Array.isArray(end) ? end[end.length - 1] : void 0;
-              if (last2?.type === "comment")
+              const last3 = Array.isArray(end) ? end[end.length - 1] : void 0;
+              if (last3?.type === "comment")
                 end?.push(this.sourceToken);
               else
                 seq.items.push({ start: [this.sourceToken] });
@@ -7570,12 +7570,38 @@ function viewOf(world, keys) {
     defaultExport: (path2) => (record(`D:${path2}`), world.byFile.get(path2).extracted.defaultExport)
   };
 }
+var SELF_KINDS = /* @__PURE__ */ new Set(["use", "call"]);
+var TYPE_KINDS = /* @__PURE__ */ new Set(["class", "interface", "enum"]);
+var qualifiedOf = (s) => s.id.slice(s.id.indexOf("#") + 1).replace(/~\d+$/, "");
+var parentOf = (q) => q.includes(".") ? q.slice(0, q.lastIndexOf(".")) : "";
+function memberLookup({ symbols, locals }) {
+  const byId = new Map(symbols.map((s) => [s.id, s]));
+  const byQualified = /* @__PURE__ */ new Map();
+  for (const s of symbols) byQualified.set(qualifiedOf(s), [...byQualified.get(qualifiedOf(s)) ?? [], s]);
+  const shadowed = new Set(locals);
+  const named = /* @__PURE__ */ new Map();
+  for (const s of symbols) named.set(s.name, (named.get(s.name) ?? 0) + 1);
+  return (raw) => {
+    const from = byId.get(raw.from);
+    const viaThis = raw.qualifier === "this";
+    const bare = !raw.member || raw.bare;
+    const none = { own: [], alone: true };
+    if (!from || !SELF_KINDS.has(raw.kind) || !(bare || viaThis) || bare && shadowed.has(`${raw.from}\0${raw.name}`)) return none;
+    let owner = TYPE_KINDS.has(from.kind) ? qualifiedOf(from) : parentOf(qualifiedOf(from));
+    for (; owner; owner = viaThis ? "" : parentOf(owner)) {
+      const found = byQualified.get(`${owner}.${raw.name}`);
+      if (found) return { own: found, alone: found.length === named.get(raw.name) };
+    }
+    return none;
+  };
+}
+function pickRef(raw, candidates) {
+  const unique = candidates.length === 1;
+  return [{ from: raw.from, name: raw.name, kind: raw.kind, line: raw.line, to: unique ? candidates[0].id : null, resolution: unique ? "resolved" : "name", target: unique ? candidates[0] : null }];
+}
 function mentions(raw, bound, scope, view) {
   const base = { from: raw.from, name: raw.name, kind: raw.kind, line: raw.line };
-  const pick = (candidates) => {
-    const unique = candidates.length === 1;
-    return [{ ...base, to: unique ? candidates[0].id : null, resolution: unique ? "resolved" : "name", target: unique ? candidates[0] : null }];
-  };
+  const pick = (candidates) => pickRef(raw, candidates);
   if (bound && !bound.name) {
     if (raw.member) return pick(view.topIn(bound.files, raw.name));
     return raw.qualifies ? [] : bound.files.flatMap(view.topLevel).map((s) => ({ ...base, name: s.name, to: null, resolution: "name" }));
@@ -7614,8 +7640,11 @@ function resolveFile(file, world) {
     if (target.name) add2({ name: target.name, kind: "import", line: binding.line, to: target.symbol?.id ?? null, resolution: target.symbol ? "resolved" : "name", target: target.symbol });
   }
   const scope = file.lang.adapter.scopeFiles(file.path, view.index);
+  const memberOf = file.lang.adapter.selfScope ? memberLookup(file.extracted) : () => ({ own: [], alone: true });
   for (const raw of file.extracted.refs) {
-    mentions(raw, bindings.get(raw.member ? raw.qualifier : raw.name), scope, view).forEach(add2);
+    const { own, alone } = memberOf(raw);
+    if (own.length) pickRef(raw, own).forEach(add2);
+    if (!own.length || !alone) mentions(raw, bindings.get(raw.member ? raw.qualifier : raw.name), scope, view).forEach(add2);
   }
   return { refs: refs2, keys, deps };
 }
@@ -7757,7 +7786,7 @@ var fieldAccess = (type, member, object) => (node) => node.type === type ? { mem
 var fieldCallee = (fields) => (node) => fields[node.type] ? node.childForFieldName(fields[node.type]) : null;
 function accessOf(node, access) {
   const parts2 = node.parent && access(node.parent);
-  if (parts2?.member?.id === node.id) return { member: true, qualifier: parts2.object?.type === "identifier" ? parts2.object.text : null };
+  if (parts2?.member?.id === node.id) return { member: true, qualifier: parts2.object?.type === "identifier" || parts2.object?.text === "this" ? parts2.object.text : null, ...parts2.object ? {} : { bare: true } };
   return parts2?.object?.id === node.id ? { qualifies: true } : {};
 }
 function isCallee(node, { access, callee }) {
@@ -7804,7 +7833,7 @@ function declare(decl, { node, scope, line: line2, ctx, out: out2, notRefs }) {
   return decl.scope ? { level: "class", prefix: qualified, from: symbol2.id } : { level: "inner", prefix: scope.prefix, from: symbol2.id };
 }
 function extract(tree2, adapter, ctx) {
-  const out2 = { symbols: [], refs: [], bindings: [], defaultExport: null, strings: [], annotations: [], contracts: [], namespace: adapter.namespace?.(tree2.rootNode) ?? null };
+  const out2 = { symbols: [], refs: [], bindings: [], defaultExport: null, strings: [], annotations: [], contracts: [], locals: [], namespace: adapter.namespace?.(tree2.rootNode) ?? null };
   const notRefs = /* @__PURE__ */ new Set();
   const stack = [{ node: tree2.rootNode, field: null, scope: { level: "top", prefix: "", from: null } }];
   while (stack.length) {
@@ -7818,7 +7847,10 @@ function extract(tree2, adapter, ctx) {
     out2.defaultExport = adapter.exportDefault?.(node) ?? out2.defaultExport;
     let inner = scope;
     for (const decl of adapter.declare(node, scope.level, ctx.path)) inner = declare(decl, { node, scope, line: line2, ctx, out: out2, notRefs });
-    if (adapter.identTypes.has(node.type) && !notRefs.has(node.id) && !adapter.isDeclName(node.parent?.type, field, node)) {
+    const isName2 = adapter.identTypes.has(node.type) && !notRefs.has(node.id);
+    const declares = isName2 && adapter.isDeclName(node.parent?.type, field, node);
+    if (declares && adapter.selfScope) out2.locals.push(`${scope.from}\0${node.text}`);
+    if (isName2 && !declares) {
       const kind = adapter.special(node) ?? (isCallee(node, adapter) ? "call" : "use");
       out2.refs.push({ name: node.text, kind, line: line2, from: scope.from, ...accessOf(node, adapter.access) });
     }
@@ -7839,7 +7871,7 @@ function extract(tree2, adapter, ctx) {
 
 // src/langs/go.mjs
 var DECL_PARENTS = /^(function_declaration|method_declaration|type_spec|type_alias|var_spec|const_spec|parameter_declaration|variadic_parameter_declaration|field_declaration|method_elem|type_parameter_declaration)$/;
-var TYPE_KINDS = { struct_type: "class", interface_type: "interface" };
+var TYPE_KINDS2 = { struct_type: "class", interface_type: "interface" };
 function declaration(kind, name2, outer, path2, extra = {}) {
   const text2 = name2.text;
   const roots = [];
@@ -7860,7 +7892,7 @@ function topDecl(node, path2) {
     case "type_alias": {
       const type = node.childForFieldName("type");
       const contract = type?.type === "interface_type" ? { contract: type.descendantsOfType("method_elem").map((m) => m.childForFieldName("name").text) } : {};
-      return [declaration(TYPE_KINDS[type?.type] ?? "type", name2, node.parent.namedChildCount === 1 ? node.parent : node, path2, contract)];
+      return [declaration(TYPE_KINDS2[type?.type] ?? "type", name2, node.parent.namedChildCount === 1 ? node.parent : node, path2, contract)];
     }
     case "var_spec":
     case "const_spec": {
@@ -7878,8 +7910,8 @@ function importBindings(node) {
     const alias = spec.childForFieldName("name")?.text;
     if (alias === "_" || alias === ".") return [];
     const segments = path2.split("/");
-    const last2 = /^v\d+$/.test(segments.at(-1)) ? segments.at(-2) : segments.at(-1);
-    return [{ local: alias ?? last2, name: "*", spec: path2 }];
+    const last3 = /^v\d+$/.test(segments.at(-1)) ? segments.at(-2) : segments.at(-1);
+    return [{ local: alias ?? last3, name: "*", spec: path2 }];
   });
 }
 var go_default = {
@@ -7903,8 +7935,8 @@ var go_default = {
 function importBindings2(spec, { alias = null, wildcard = false } = {}) {
   const parts2 = spec.split(".");
   const classes = parts2.flatMap((part, i2) => /^[A-Z]/.test(part) && (wildcard || i2 < parts2.length - 1) ? [{ local: null, name: part, spec: parts2.slice(0, i2 + 1).join(".") }] : []);
-  const last2 = parts2.at(-1);
-  return wildcard ? classes : [...classes, { local: alias ?? last2, name: last2, spec }];
+  const last3 = parts2.at(-1);
+  return wildcard ? classes : [...classes, { local: alias ?? last3, name: last3, spec }];
 }
 var targets = (spec, _from, { namespaces }) => namespaces.get(spec.slice(0, spec.lastIndexOf("."))) ?? [];
 var scopeFiles = (file, { namespaces, nsOf }) => namespaces.get(nsOf.get(file)) ?? [file];
@@ -7926,7 +7958,7 @@ var DECL_PARENTS2 = /* @__PURE__ */ new Set([
   "resource"
 ]);
 var INHERIT = /* @__PURE__ */ new Set(["superclass", "super_interfaces", "extends_interfaces"]);
-var KEPT_WORDS = ["static", "final"];
+var KEPT_WORDS = ["static", "final", "transient"];
 var GETTER_ON = ["Data", "Getter", "Value"];
 var SETTER_ON = ["Data", "Setter"];
 var fieldAccessOf = fieldAccess("field_access", "field", "object");
@@ -7984,6 +8016,7 @@ function lombok(out2) {
 }
 var java_default = {
   identTypes: /* @__PURE__ */ new Set(["identifier", "type_identifier"]),
+  selfScope: true,
   access: (node) => node.type === "method_invocation" ? { member: node.childForFieldName("name"), object: node.childForFieldName("object") } : fieldAccessOf(node),
   callee: fieldCallee({ method_invocation: "name", object_creation_expression: "type" }),
   declare: declare2,
@@ -8082,6 +8115,7 @@ function stringText(node) {
 }
 var kotlin_default = {
   identTypes: /* @__PURE__ */ new Set(["identifier"]),
+  selfScope: true,
   access: (node) => {
     const [object, member] = node.type === "navigation_expression" ? node.namedChildren : [];
     return member?.type === "identifier" ? { member, object } : null;
@@ -8318,6 +8352,7 @@ var FAMILIES = [...new Set(Object.values(FAMILY))];
 var SECURITY = /auth|crypt|passw|secret|token|credential|permission|session|login|csrf|sanitiz|jwt|signature|keystore|certificate|cipher|hmac/i;
 var STRING_VIA = /* @__PURE__ */ new Set(["string", "config", "i18n"]);
 var SHOWN = 3;
+var PROOF = { framework: (h) => h.note, template: () => "read as a property by a template" };
 var familiesOf = (codes) => {
   const found = LANGS.filter((l) => codes?.includes(l.code)).map((l) => FAMILY[l.name]);
   return found.length ? new Set(found) : null;
@@ -8384,12 +8419,15 @@ function intrinsic(s, file, ctx) {
   if (refused.length) ask.push(`a config file the parser refused may name it: ${refused.map(place).join(", ")}`);
   if (SECURITY.test(`${s.name} ${s.file}`)) ask.push("security code");
   for (const f of ctx.security.get(s.id) ?? []) ask.push(`security finding: ${f.tool} ${f.rule} ${f.file}:${f.line}`);
+  const used = [];
   for (const h of hiddenOf(s, ctx)) {
     const reason = `${h.via} ${place(h)}`;
-    if (h.match === "pattern") ask.push(`computed name matches: ${reason}`);
+    const proof = h.match === "exact" && h.to === s.id ? PROOF[h.via]?.(h) : null;
+    if (proof) used.push(`${proof} ${place(h)}`);
+    else if (h.match === "pattern") ask.push(`computed name matches: ${reason}`);
     else (STRING_VIA.has(h.via) ? likely : ask).push(`named by ${reason}`);
   }
-  return { ask, likely };
+  return { ask, likely, used };
 }
 var fromLive = (g, live, k) => g.from[k] >= 0 ? live[g.from[k]] === 1 : g.pair[k] < 0 || !g.mentioned[g.pair[k]];
 function liveSet(g, own) {
@@ -8401,7 +8439,7 @@ function liveSet(g, own) {
     live[i2] = 1;
     stack[top++] = i2;
   };
-  own.forEach((o, i2) => o.ask.length + o.likely.length && mark(i2));
+  own.forEach((o, i2) => o.ask.length + o.likely.length + o.used.length && mark(i2));
   const reached = new Uint8Array(g.names);
   const reach = (k) => {
     if (g.to[k] >= 0) return mark(g.to[k]);
@@ -8433,6 +8471,7 @@ function verdictOf(s, i2, view) {
   const to = g.refsTo(i2);
   const resolved = to.find((k) => g.resolution[k] === RESOLVED && fromLive(g, live, k));
   if (resolved !== void 0) return verdict("used", [`resolved ref ${refPlace(resolved)}`]);
+  if (own.used.length) return verdict("used", own.used);
   const same = named(g.keyOfSymbol[i2]);
   const mine = tally(to, (k) => fromLive(g, live, k));
   const liveCount = mine.total + same.live.total;
@@ -8596,6 +8635,7 @@ var extracted = shape({
   strings: list(shape({})),
   annotations: list(shape({})),
   contracts: list(shape({})),
+  locals: list(str),
   defaultExport: opt(str),
   namespace: opt(str)
 });
@@ -9396,7 +9436,7 @@ var EntityDecoder = class {
     const original = str2;
     const chunks = [];
     const len = str2.length;
-    let last2 = 0;
+    let last3 = 0;
     let i2 = 0;
     const limitExpansions = this._maxTotalExpansions > 0;
     const limitLength = this._maxExpandedLength > 0;
@@ -9444,10 +9484,10 @@ var EntityDecoder = class {
         i2++;
         continue;
       }
-      if (i2 > last2) chunks.push(str2.slice(last2, i2));
+      if (i2 > last3) chunks.push(str2.slice(last3, i2));
       chunks.push(replacement);
-      last2 = j + 1;
-      i2 = last2;
+      last3 = j + 1;
+      i2 = last3;
       if (checkLimits && this._tierCounts(tier)) {
         if (limitExpansions) {
           this._totalExpansions++;
@@ -9470,7 +9510,7 @@ var EntityDecoder = class {
         }
       }
     }
-    if (last2 < len) chunks.push(str2.slice(last2));
+    if (last3 < len) chunks.push(str2.slice(last3));
     const result = chunks.length === 0 ? str2 : chunks.join("");
     return this._postCheck(result, original);
   }
@@ -13880,7 +13920,7 @@ import { join as join3 } from "node:path";
 // package.json
 var package_default = {
   name: "stalecut-map",
-  version: "0.5.1",
+  version: "0.6.0",
   private: true,
   type: "module",
   description: "Reference map for Stalecut: symbols and references, queried instead of grepping.",
@@ -14184,32 +14224,17 @@ var java_default2 = {
   profile: "java",
   langs: ["java", "kt"],
   rules: [
-    {
-      id: "spring-component",
-      extractor: "annotation",
-      roots: "Spring or Jakarta component",
-      names: ["Component", "Service", "Repository", "Controller", "RestController", "Configuration", "ControllerAdvice", "RestControllerAdvice", "SpringBootApplication", "EnableAutoConfiguration", "ConfigurationProperties", "WebFilter", "WebServlet", "WebListener", "Stateless", "Stateful", "MessageDriven", "Path", "Provider", "FeignClient"]
-    },
-    {
-      id: "spring-handler",
-      extractor: "annotation",
-      roots: "framework handler or injection point",
-      names: ["Bean", "RequestMapping", "GetMapping", "PostMapping", "PutMapping", "DeleteMapping", "PatchMapping", "ExceptionHandler", "ModelAttribute", "InitBinder", "Scheduled", "EventListener", "TransactionalEventListener", "KafkaListener", "RabbitListener", "JmsListener", "PostConstruct", "PreDestroy", "Autowired", "Inject", "Resource", "Value", "Qualifier", "GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS", "Produces", "Consumes", "Async", "Cacheable", "CacheEvict", "Transactional", "PreAuthorize", "PostAuthorize", "Secured", "RolesAllowed"]
-    },
-    { id: "jpa-entity", extractor: "annotation", roots: "JPA entity", members: true, names: ["Entity", "Embeddable", "MappedSuperclass", "XmlRootElement", "XmlType", "Document"] },
-    {
-      id: "jpa-mapping",
-      extractor: "annotation",
-      roots: "JPA or JAXB mapping",
-      names: ["Id", "EmbeddedId", "Column", "Embedded", "ManyToOne", "OneToMany", "ManyToMany", "OneToOne", "JoinColumn", "JoinTable", "Convert", "Version", "Enumerated", "Table", "XmlElement", "XmlAttribute", "XmlAccessorType", "Query", "NamedQuery", "NamedQueries", "NamedNativeQuery", "Modifying", "PrePersist", "PostPersist", "PreUpdate", "PostUpdate", "PreRemove", "PostLoad"]
-    },
+    { id: "spring-entry", extractor: "annotation", via: "framework", note: "Spring or Jakarta entry point", roots: "Spring or Jakarta component", names: ["Controller", "RestController", "Configuration", "ControllerAdvice", "RestControllerAdvice", "SpringBootApplication", "WebFilter", "WebServlet", "WebListener", "Path", "Provider"] },
+    { id: "spring-component", extractor: "annotation", roots: "Spring or Jakarta component", names: ["Component", "Service", "Repository", "EnableAutoConfiguration", "ConfigurationProperties", "Stateless", "Stateful", "MessageDriven", "FeignClient"] },
+    { id: "spring-handler", extractor: "annotation", via: "framework", note: "called by Spring or Jakarta", in: ["spring-entry", "spring-component"], roots: "framework handler or injection point", names: ["Bean", "RequestMapping", "GetMapping", "PostMapping", "PutMapping", "DeleteMapping", "PatchMapping", "ExceptionHandler", "ModelAttribute", "InitBinder", "Scheduled", "EventListener", "TransactionalEventListener", "KafkaListener", "RabbitListener", "JmsListener", "PostConstruct", "PreDestroy", "GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"] },
+    { id: "spring-injection", extractor: "annotation", roots: "framework handler or injection point", names: ["Autowired", "Inject", "Resource", "Value", "Qualifier", "Produces", "Consumes", "Async", "Cacheable", "CacheEvict", "Transactional", "PreAuthorize", "PostAuthorize", "Secured", "RolesAllowed"] },
+    { id: "jpa-entity", extractor: "annotation", via: "framework", note: "persisted field or accessor of a JPA or JAXB class", properties: true, roots: "JPA entity", names: ["Entity", "Embeddable", "MappedSuperclass", "XmlRootElement", "XmlType", "Document"] },
+    { id: "jpa-mapping", extractor: "annotation", via: "framework", note: "mapped by a JPA or JAXB annotation", roots: "JPA or JAXB mapping", names: ["Id", "EmbeddedId", "Column", "Embedded", "ManyToOne", "OneToMany", "ManyToMany", "OneToOne", "JoinColumn", "JoinTable", "Convert", "Version", "Enumerated", "XmlElement", "XmlAttribute", "PrePersist", "PostPersist", "PreUpdate", "PostUpdate", "PreRemove", "PostLoad"] },
+    { id: "jpa-class-mapping", extractor: "annotation", roots: "JPA or JAXB mapping", names: ["Table", "XmlAccessorType", "Query", "NamedQuery", "NamedQueries", "NamedNativeQuery", "Modifying"] },
+    { id: "bean-validation", extractor: "annotation", via: "framework", note: "checked by Bean Validation", names: ["NotNull", "NotBlank", "NotEmpty", "Size", "Min", "Max", "Pattern", "Email", "Positive", "PositiveOrZero", "Negative", "NegativeOrZero", "Past", "PastOrPresent", "Future", "FutureOrPresent", "Digits", "DecimalMin", "DecimalMax", "AssertTrue", "AssertFalse", "Valid"] },
     { id: "jpql-names", extractor: "annotation-words", via: "config", names: ["Query", "NamedQuery", "NamedNativeQuery", "SqlResultSetMapping", "Formula", "Where"] },
-    {
-      id: "jackson",
-      extractor: "annotation",
-      roots: "serialization",
-      names: ["JsonProperty", "JsonCreator", "JsonGetter", "JsonSetter", "JsonAnyGetter", "JsonAnySetter", "JsonValue", "JsonDeserialize", "JsonSerialize", "JsonSubTypes", "JsonTypeInfo", "JsonIgnoreProperties", "JsonTypeName", "JsonUnwrapped", "JsonView", "JsonFormat", "JsonAlias", "JsonManagedReference", "JsonBackReference", "JsonIdentityInfo"]
-    },
+    { id: "jackson-member", extractor: "annotation", via: "framework", note: "read or written by Jackson", roots: "serialization", names: ["JsonProperty", "JsonCreator", "JsonGetter", "JsonSetter", "JsonAnyGetter", "JsonAnySetter", "JsonValue", "JsonAlias", "JsonUnwrapped", "JsonManagedReference", "JsonBackReference"] },
+    { id: "jackson", extractor: "annotation", roots: "serialization", names: ["JsonDeserialize", "JsonSerialize", "JsonSubTypes", "JsonTypeInfo", "JsonIgnoreProperties", "JsonTypeName", "JsonView", "JsonFormat", "JsonIdentityInfo"] },
     { id: "mapper", extractor: "annotation", roots: "MyBatis or MapStruct mapper", members: true, names: ["Mapper", "MapperScan"] },
     {
       id: "generated-code",
@@ -14218,14 +14243,9 @@ var java_default2 = {
       unlessGenerated: true,
       names: ["AutoValue", "Module", "Provides", "Binds", "Component", "Subcomponent", "Generated", "AutoService", "AutoFactory", "Immutable", "Value.Immutable"]
     },
-    { id: "override", extractor: "annotation", roots: "override", names: ["Override", "override"] },
+    { id: "override", extractor: "annotation", via: "framework", note: "overrides a method of a type outside the project", external: true, roots: "override", names: ["Override", "override"] },
     { id: "contract-modifier", extractor: "annotation", roots: "called by syntax, not by name", names: ["operator", "infix", "external"] },
-    {
-      id: "test-annotation",
-      extractor: "annotation",
-      roots: "test entry",
-      names: ["Test", "ParameterizedTest", "RepeatedTest", "TestFactory", "TestTemplate", "BeforeEach", "AfterEach", "BeforeAll", "AfterAll", "Before", "After", "BeforeClass", "AfterClass", "DataProvider", "Rule", "ClassRule", "ExtendWith", "RunWith", "SpringBootTest", "Nested"]
-    },
+    { id: "test-annotation", extractor: "annotation", via: "framework", note: "run by the test runner", up: true, except: ["Disabled", "Ignore"], roots: "test entry", names: ["Test", "ParameterizedTest", "RepeatedTest", "TestFactory", "TestTemplate", "BeforeEach", "AfterEach", "BeforeAll", "AfterAll", "Before", "After", "BeforeClass", "AfterClass", "DataProvider", "Rule", "ClassRule", "ExtendWith", "RunWith", "SpringBootTest", "Nested"] },
     { id: "suppressed-unused", extractor: "annotation", roots: "suppressed as unused on purpose", names: ["SuppressWarnings", "Suppress"], argsInclude: "unused" },
     { id: "serialization-hooks", extractor: "symbol", roots: "serialization hook", name: "^(readObject|writeObject|readResolve|writeReplace|readObjectNoData|serialVersionUID)$" },
     { id: "bean-property", extractor: "symbol", kinds: ["method"], roots: "bean property accessor", name: "^(get|set|is)[A-Z]" },
@@ -14351,7 +14371,7 @@ var typescript_default2 = {
 // src/hidden/rules.mjs
 var TEXT = /* @__PURE__ */ new Set(["xml-attr", "xml-element", "xml-text", "tree", "properties", "line-list", "keep-rules", "line-pattern", "expression"]);
 var SOURCE = /* @__PURE__ */ new Set(["annotation", "annotation-words", "symbol", "string-literal", "dynamic-import", "implicit-interface"]);
-var VIA = /* @__PURE__ */ new Set(["manifest", "route", "di", "keep", "i18n", "config", "reflection", "services", "template", "serialization", "string"]);
+var VIA = /* @__PURE__ */ new Set(["manifest", "route", "di", "keep", "i18n", "config", "reflection", "services", "template", "serialization", "string", "framework"]);
 var KINDS3 = /* @__PURE__ */ new Set(["fqn", "name", "path", "property", "bean"]);
 var escape = (text2) => text2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function globToRegExp(glob) {
@@ -14381,6 +14401,7 @@ function compile(rule, pack) {
   const where = `${pack.profile}/${rule.id ?? "?"}`;
   if (!rule.id || !TEXT.has(rule.extractor) && !SOURCE.has(rule.extractor)) throw new Error(`${where}: unknown extractor ${rule.extractor}`);
   if (rule.via && !VIA.has(rule.via)) throw new Error(`${where}: unknown via ${rule.via}`);
+  if (rule.via === "framework" && (rule.extractor !== "annotation" || !rule.note)) throw new Error(`${where}: a framework rule is an annotation rule with a note`);
   if (rule.target && !KINDS3.has(rule.target)) throw new Error(`${where}: unknown target ${rule.target}`);
   if (TEXT.has(rule.extractor) && !rule.files) throw new Error(`${where}: a text rule needs files`);
   if (rule.extractor === "string-literal" && !(rule.files || rule.callees || rule.inSymbol)) throw new Error(`${where}: a string-literal rule needs files, callees or inSymbol`);
@@ -14397,6 +14418,10 @@ function compile(rule, pack) {
 }
 function loadRules(packs = [kotlin_android_default, typescript_default2, python_default2, go_default2, java_default2]) {
   const rules = packs.flatMap((pack) => pack.rules.map((rule) => compile(rule, pack)));
+  for (const rule of rules) {
+    const missing = (rule.in ?? []).find((id) => !rules.some((r) => r.id === id && r.profile === rule.profile));
+    if (missing) throw new Error(`${rule.profile}/${rule.id}: unknown rule ${missing} in "in"`);
+  }
   const text2 = rules.filter((r) => TEXT.has(r.extractor));
   return { rules, text: text2, source: rules.filter((r) => SOURCE.has(r.extractor)), wants: (path2) => text2.some((r) => r.matches(path2)) };
 }
@@ -14432,14 +14457,14 @@ function makeBinderWorld(parsed) {
   });
   const fqns = lazy(() => {
     const list3 = [];
-    const last2 = /* @__PURE__ */ new Map();
+    const last3 = /* @__PURE__ */ new Map();
     for (const symbol2 of symbols()) {
       for (const fqn of fqnsOf(symbol2, byFile.get(symbol2.file).extracted.namespace)) {
         list3.push([fqn, symbol2.id]);
-        add(last2, fqn.slice(fqn.lastIndexOf(".") + 1), [fqn, symbol2.id]);
+        add(last3, fqn.slice(fqn.lastIndexOf(".") + 1), [fqn, symbol2.id]);
       }
     }
-    return { list: list3, last: last2 };
+    return { list: list3, last: last3 };
   });
   const stems = lazy(() => {
     const whole = /* @__PURE__ */ new Map();
@@ -14471,10 +14496,10 @@ function fqnHits(world, record, raw) {
     const test = dottedRegExp(value);
     return hitsFor(world, list3.filter(([name2]) => test.test(name2)).slice(0, MAX_PATTERN_HITS).map(([, id]) => id), "pattern");
   }
-  const last2 = value.slice(value.lastIndexOf(".") + 1);
-  record(`N:${last2}`);
-  const exact = value.includes(".") ? (byLast.get(last2) ?? []).filter(([name2]) => name2 === value || name2.endsWith(`.${value}`)).map(([, id]) => id) : [];
-  return exact.length ? hitsFor(world, exact, "exact") : nameHit(world, record, last2);
+  const last3 = value.slice(value.lastIndexOf(".") + 1);
+  record(`N:${last3}`);
+  const exact = value.includes(".") ? (byLast.get(last3) ?? []).filter(([name2]) => name2 === value || name2.endsWith(`.${value}`)).map(([, id]) => id) : [];
+  return exact.length ? hitsFor(world, exact, "exact") : nameHit(world, record, last3);
 }
 function filesFor(world, record, raw, from) {
   const value = stemOf(raw.replace(/^(classpath\*?:|file:)/, "")).replace(/\/index$/, "");
@@ -14531,17 +14556,53 @@ var codeOf = (symbol2) => symbol2.id.slice(0, symbol2.id.indexOf(":"));
 var addRoot = (symbol2, reason) => {
   if (!symbol2.roots.includes(reason)) symbol2.roots.push(reason);
 };
-function annotationRoots({ path: path2, lang, extracted: extracted2 }, rules, world, record) {
+var last2 = (dotted2) => dotted2.slice(dotted2.lastIndexOf(".") + 1);
+var qualifiedOf2 = (s) => s.id.slice(s.id.indexOf("#") + 1).replace(/~\d+$/, "");
+var parentOf2 = (q) => q.includes(".") ? q.slice(0, q.lastIndexOf(".")) : "";
+var ACCESSOR = /^(?:get|set|is)([A-Z]\w*)$/;
+var decap = (word) => word[0].toLowerCase() + word.slice(1);
+function factsOf({ symbols, annotations, refs: refs2 }) {
+  const byQualified = new Map(symbols.map((s) => [qualifiedOf2(s), s]));
+  const marks = /* @__PURE__ */ new Map();
+  for (const a of annotations) (marks.get(a.symbol) ?? marks.set(a.symbol, /* @__PURE__ */ new Set()).get(a.symbol)).add(last2(a.name));
+  return {
+    symbols,
+    ownerOf: (s) => byQualified.get(parentOf2(qualifiedOf2(s))),
+    supers: (s) => refs2.filter((r) => r.kind === "inherit" && r.from === s.id).map((r) => r.name),
+    has: (s, names) => names.some((n) => marks.get(s.id)?.has(n))
+  };
+}
+function properties2(owner, facts) {
+  const members = facts.symbols.filter((s) => facts.ownerOf(s) === owner);
+  const fields = members.filter((s) => s.kind === "field" && !facts.has(s, ["static", "transient", "Transient"]));
+  const names = new Set(fields.map((f) => f.name));
+  const accessors = members.filter((s) => s.kind === "method" && !facts.has(s, ["static"]) && names.has(decap(ACCESSOR.exec(s.name)?.[1] ?? "-")));
+  return [...fields, ...accessors];
+}
+function holds(rule, symbol2, facts, { rules, binder }) {
+  for (let s = symbol2; rule.except && s; s = facts.ownerOf(s)) if (facts.has(s, rule.except)) return false;
+  const owner = facts.ownerOf(symbol2);
+  const managers = rules.filter((r) => rule.in?.includes(r.id)).flatMap((r) => r.names);
+  if (rule.in && !(owner && facts.has(owner, managers))) return false;
+  return !rule.external || !owner || facts.supers(owner).every((name2) => binder.bind({ value: name2, kind: "name" }, symbol2.file).length === 0);
+}
+function annotationRoots({ path: path2, lang, extracted: extracted2 }, { rules, world, record, emit, binder }) {
   const candidates = rules.filter((r) => r.extractor === "annotation" && r.langs.includes(lang.code));
   if (candidates.some((r) => r.unlessGenerated)) record("GEN");
   const mine = candidates.filter((r) => !(r.unlessGenerated && world.generated) && r.matches(path2));
   const byId = new Map(extracted2.symbols.map((s) => [s.id, s]));
+  const facts = factsOf(extracted2);
   for (const note2 of extracted2.annotations) {
-    const last2 = note2.name.slice(note2.name.lastIndexOf(".") + 1);
-    for (const rule of mine.filter((r) => (r.names.includes(note2.name) || r.names.includes(last2)) && (!r.argsInclude || note2.args.includes(r.argsInclude)))) {
+    for (const rule of mine.filter((r) => (r.names.includes(note2.name) || r.names.includes(last2(note2.name))) && (!r.argsInclude || note2.args.includes(r.argsInclude)))) {
       const target = byId.get(note2.symbol);
-      addRoot(target, rule.roots);
-      if (rule.members) extracted2.symbols.filter((x) => x.id.startsWith(`${target.id}.`)).forEach((x) => addRoot(x, rule.roots));
+      const prove = (s) => emit([{ to: s.id, name: s.name, match: "exact", note: `${rule.note} (@${last2(note2.name)})` }], rule.via, note2.line);
+      if (rule.properties) properties2(target, facts).forEach(prove);
+      if (rule.via && !rule.properties && holds(rule, target, facts, { rules, binder })) {
+        for (let s = target; s; s = rule.up ? facts.ownerOf(s) : null) prove(s);
+      } else if (rule.roots) {
+        addRoot(target, rule.roots);
+        if (rule.members) extracted2.symbols.filter((x) => x.id.startsWith(`${target.id}.`)).forEach((x) => addRoot(x, rule.roots));
+      }
     }
   }
 }
@@ -14622,7 +14683,7 @@ function hiddenFor(path2, world, root) {
       const key = `${line2}:${via}:${hit.to}:${hit.name}:${hit.langs ?? ""}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      hidden.push({ to: hit.to, name: hit.name, via, file: path2, line: line2, match: hit.match, ...hit.langs && { langs: hit.langs } });
+      hidden.push({ to: hit.to, name: hit.name, via, file: path2, line: line2, match: hit.match, ...hit.langs && { langs: hit.langs }, ...hit.note && { note: hit.note } });
     }
   };
   const mine = rules.text.filter((r) => r.matches(path2));
@@ -14633,7 +14694,7 @@ function hiddenFor(path2, world, root) {
     else for (const m of mentions2) emit(binder.bind(m, path2), rule.via, m.line);
   }
   if (file) {
-    annotationRoots(file, rules.source, world, record);
+    annotationRoots(file, { rules: rules.source, world, record, emit, binder });
     queryWords(file, rules.source, binder, emit);
     symbolRoots(rules.source, file.extracted.symbols);
     const strings = rules.source.filter((r) => (r.extractor === "string-literal" || r.extractor === "dynamic-import") && r.langs.includes(file.lang.code) && r.matches(path2));
@@ -18255,9 +18316,9 @@ function parseIsPredicate(steps, index, operator, assertedProperties, refutedPro
       `Arguments to \`#${operator}\` predicate must be strings.".`
     );
   }
-  const properties2 = operator === "is?" ? assertedProperties : refutedProperties;
-  if (!properties2[index]) properties2[index] = {};
-  properties2[index][steps[1].value] = steps[2]?.value ?? null;
+  const properties3 = operator === "is?" ? assertedProperties : refutedProperties;
+  if (!properties3[index]) properties3[index] = {};
+  properties3[index][steps[1].value] = steps[2]?.value ?? null;
 }
 __name(parseIsPredicate, "parseIsPredicate");
 function parseSetDirective(steps, index, setProperties) {
@@ -19503,7 +19564,7 @@ function shardTexts(root, map, gen, prev) {
   for (const [rel, text2] of refTexts(root, map, gen, prev)) texts.set(rel, text2);
   return texts;
 }
-async function holds(root, rel, bytes) {
+async function holds2(root, rel, bytes) {
   try {
     return (await readFile(regularFile(root, rel).full)).equals(bytes);
   } catch {
@@ -19512,7 +19573,7 @@ async function holds(root, rel, bytes) {
 }
 async function put(root, rel, data, skip) {
   const bytes = typeof data === "string" ? Buffer.from(data) : data;
-  if (skip && await holds(root, rel, bytes)) return;
+  if (skip && await holds2(root, rel, bytes)) return;
   const temp = join10(root, `${rel}.tmp`);
   await rm(temp, { force: true });
   await writeFile(temp, bytes, { flag: "wx" });

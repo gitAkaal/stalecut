@@ -8,13 +8,51 @@ Website: https://gitakaal.github.io/stalecut/
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-d97757)](#quick-start)
 
-Ask a coding agent to change how something works and, quite often, it writes a second version next to the first one and leaves the old one where it was. Stalecut is a reviewer for [Claude Code](https://claude.com/claude-code) that catches that, along with the usual companions: unused code, copy-pasted blocks, functions that grew too deep, and the security slips that show up in generated code.
+**Your AI agent added new code and left the old code behind. Stalecut finds it and removes it safely.**
 
-It's a set of plain-text rules, one read-only subagent and one command. No server, no account, MIT licensed.
+It works in [Claude Code](https://claude.com/claude-code), and as a standard [Agent Skill](https://agentskills.io) in Codex, GitHub Copilot and Gemini CLI. No server, no account, MIT licensed.
+
+An example, simplified. You ask an agent for a new money format. It adds `formatMoney`, moves every caller over, and leaves `formatPrice` in the file:
+
+```ts
+// src/money.ts   (new)
+export function formatMoney(paise: number): string {
+  return `₹${(paise / 100).toFixed(2)}`;
+}
+
+// src/price.ts   (old, no longer called from anywhere)
+function formatPrice(paise: number): string {
+  return "₹" + (paise / 100).toFixed(2);
+}
+```
+
+Stalecut's finding: `formatPrice` is private to its file and nothing refers to it, by import, string or config, so it is marked **certain**. The build and tests run, then it is deleted in its own commit:
+
+```diff
+- function formatPrice(paise: number): string {
+-   return "₹" + (paise / 100).toFixed(2);
+- }
+```
+
+If the old function still had callers, or something could reach it by reflection or a config file, the finding would be "keep one" or "ask", and nothing is deleted without your yes. Besides leftover code it also catches unused code, copy-pasted blocks, deep nesting and common security slips in generated code.
+
+**Cost and safety.** A full review costs roughly 30,000 to 80,000 tokens on a small project. Stalecut does not save tokens today. The [reference map](#reference-map-needs-node-2222-2413-253-or-newer) makes deletions safer, not cheaper: in 22 scored runs there were no wrong "certain" deletions with the map, and 1 of 5 Kotlin runs without it had one. Found a wrong deletion? [Report it](https://github.com/gitAkaal/stalecut/issues/new?template=wrong-deletion.md).
+
+## Ways to use it
+
+From least effort to most:
+
+1. **GitHub Action.** One workflow file, free, no API key. See [docs/github-action.md](docs/github-action.md).
+2. **A `REVIEW.md` or `AGENTS.md`.** `REVIEW.md` is for Claude Code's built-in `/code-review`, and `AGENTS.md` is for Codex and Cursor. Both come from [exports/](exports/). See [docs/exports.md](docs/exports.md).
+3. **The full Claude Code plugin.** The reviewer, the sweep and the map. See [Quick start](#quick-start).
 
 ![Stalecut reviewing an agent's change: it flags a second money formatter, a copied user fetch, an unused translation key, an unused dependency, a copied address block, deep nesting, SQL injection and a key in client code, and checks that a string-routed page is not dead](site/demo.svg)
 
 <sub>A replay of a real run on the [benchmark](benchmark/), output shortened.</sub>
+
+## What it is
+
+A set of plain-text rules, one read-only subagent and one command. It looks for new code written beside the old code it replaces, plus unused code, copy-pasted blocks, functions that grew too deep and security slips. The rules, profiles and map are described further down.
 
 ## Quick start
 

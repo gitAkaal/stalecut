@@ -1,0 +1,24 @@
+name: stalecut
+
+# Stalecut reviews its own pull requests with its own action.
+# `uses: ./` runs the action code from the pull request's own checkout, so that code must never see a write
+# token: this job has contents: read only and writes the report to the job summary (comment: false).
+# Users of the action run it from a pinned release instead and may allow comments.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  stalecut:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./
+        with:
+          comment: "false"

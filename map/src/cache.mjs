@@ -23,7 +23,7 @@ const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 let build;
 /** Identifies this program: the hash of its own file plus the grammar versions. */
-const buildId = () => (build ??= sha256(sha256(readFileSync(fileURLToPath(import.meta.url))) + JSON.stringify(pkg.dependencies)));
+export const buildId = () => (build ??= sha256(sha256(readFileSync(fileURLToPath(import.meta.url))) + JSON.stringify(pkg.dependencies)));
 
 const keyOf = (path, sha, ino) => sha256(`${buildId()}\0${path}\0${sha}\0${ino}`);
 const entryPath = (key) => join(CACHE, key.slice(0, 2), `${key}.gz`);

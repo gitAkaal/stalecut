@@ -3,7 +3,8 @@ import { StringDecoder } from "node:string_decoder";
 import { join } from "node:path";
 import { isSettled, readIndex } from "./cache.mjs";
 import { hashFile, readInput, regularFile, writeStore } from "./inputs.mjs";
-import { validSeal } from "./validate.mjs";
+import { checkSeal, writeSeal } from "./seal.mjs";
+import { dropState, writeState } from "./state.mjs";
 
 /**
  * The map on disk: one file `.stalecut/map.json`, or, above SHARD_RECORDS symbols and refs (or with `--shard`), a folder
@@ -19,7 +20,7 @@ const SPLIT = ["symbols", "verdicts", "refs", "hidden"];
 const LINES_PER_WRITE = 2000;
 const CHUNK_BYTES = 8 * 1024 * 1024;
 
-const paths = { single: join(".stalecut", "map.json"), dir: join(".stalecut", "map"), seal: join(".stalecut", "seal.json") };
+const paths = { single: join(".stalecut", "map.json"), dir: join(".stalecut", "map") };
 
 function writeLines(root, rel, records) {
   const fd = openSync(join(root, rel), "wx");
@@ -67,38 +68,18 @@ function grouped(records, keyOf) {
 }
 
 
-// The seal is what makes a map this checkout's own: the inode and changed time of each file of it, taken right after the write.
-// A copy of the folder, an archive or a repository does not carry them (they are hard to guess, not secret), and an edit in place changes the changed time.
-function writeSeal(root, rels) {
-  const stamp = (rel) => {
-    const { ino, ctimeMs } = lstatSync(join(root, rel));
-    return [rel, [ino, ctimeMs]];
-  };
-  writeStore(root, paths.seal, JSON.stringify(Object.fromEntries(rels.map(stamp))));
-}
-
-function checkSeal(root, rels) {
-  let seal = null;
-  try {
-    seal = JSON.parse(readInput(root, paths.seal).text);
-  } catch {
-    // no seal, or not readable: the map is refused below
-  }
-  for (const rel of rels) {
-    const { ino, ctimeMs } = lstatSync(join(root, rel));
-    const known = validSeal(seal) && Object.hasOwn(seal, rel) ? seal[rel] : null;
-    if (known?.[0] !== ino || known[1] !== ctimeMs) throw new Error(`${rel} was not written by a build in this checkout, or was edited since. Run build again (build --fresh for a branch that is not yours).`);
-  }
-}
-
-/** Writes the map, as shards when asked or when it has more than SHARD_RECORDS symbols and refs, and removes the other layout. Returns where it wrote. */
-export function saveMap(root, map, shard) {
+/**
+ * Writes the map, as shards when asked or when it has more than SHARD_RECORDS symbols and refs, and removes the other layout.
+ * With `gen` (the generation it came from) it writes the state too; the seal comes last and covers both. Returns where it wrote.
+ */
+export function saveMap(root, map, shard, gen) {
   const sharded = shard || map.symbols.length + map.refs.length > SHARD_RECORDS;
   rmSync(join(root, paths.single), { force: true });
   rmSync(join(root, paths.dir), { recursive: true, force: true });
+  const kept = gen ? writeState(root, gen, sharded) : (dropState(root), []);
   if (!sharded) {
     writeStore(root, paths.single, JSON.stringify(map));
-    writeSeal(root, layout(false));
+    writeSeal(root, [...layout(false), ...kept]);
     return ".stalecut/map.json";
   }
   mkdirSync(join(root, paths.dir), { recursive: true });
@@ -109,7 +90,7 @@ export function saveMap(root, map, shard) {
   const nameOf = new Map(map.symbols.map((s) => [s.id, s.name]));
   const keys = { symbols: (s) => s.file, verdicts: (v) => fileOf.get(v.symbol), refs: (r) => nameOf.get(r.to) ?? r.name, hidden: (h) => h.name };
   for (const list of SPLIT) grouped(map[list], keys[list]).forEach((records, bucket) => writeLines(root, listFile(list, bucket), records));
-  writeSeal(root, layout(true));
+  writeSeal(root, [...layout(true), ...kept]);
   return ".stalecut/map/";
 }
 

@@ -9,6 +9,7 @@ import { ensureStore, insideRoot } from "./inputs.mjs";
 import { analyseModules, mermaid } from "./module-graph.mjs";
 import { serveJobs } from "./pool.mjs";
 import { cardQueue, unused } from "./queue.mjs";
+import { dropState } from "./state.mjs";
 import { decide, readDecisions, settled, writeDecisions } from "./sweep.mjs";
 import { loadForCard, loadMap, saveMap } from "./store.mjs";
 
@@ -23,9 +24,12 @@ const USAGE = `Usage: stalecut-map <command> [--root DIR] [--text]
   cards [--budget TOKENS] [--dir FOLDER] [--resume] [--keep ID] [--delete ID] [--skip ID]   the sweep queue as cards under a token budget (default ${DEFAULT_BUDGET}); the ids are remembered in .stalecut/sweep-state.json, and --resume leaves decided items out`;
 
 async function build(root, values, only = null) {
-  if (values.fresh) rmSync(join(root, ".stalecut", "cache"), { recursive: true, force: true });
-  const map = await buildMap(root, { graphify: values.graphify, reports: values.reports, only });
-  const out = saveMap(root, map, values.shard);
+  if (values.fresh) {
+    rmSync(join(root, ".stalecut", "cache"), { recursive: true, force: true });
+    dropState(root);
+  }
+  const { map, gen } = await buildMap(root, { graphify: values.graphify, reports: values.reports, only });
+  const out = saveMap(root, map, values.shard, gen);
   const count = (test) => map.files.filter((f) => test(f.status)).length;
   const levels = Object.fromEntries(["certain", "likely", "ask", "used"].map((l) => [l, map.verdicts.filter((v) => v.level === l).length]));
   const result = { files: map.files.length, symbols: map.symbols.length, refs: map.refs.length, errors: count((s) => s === "errors"), skipped: count((s) => s.startsWith("skipped")), verdicts: levels, out };

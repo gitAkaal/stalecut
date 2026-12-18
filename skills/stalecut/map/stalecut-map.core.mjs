@@ -1182,8 +1182,8 @@ var require_stringifyString = __commonJS({
             case "u":
               {
                 str2 += json.slice(start2, i2);
-                const code = json.substr(i2 + 2, 4);
-                switch (code) {
+                const code2 = json.substr(i2 + 2, 4);
+                switch (code2) {
                   case "0000":
                     str2 += "\\0";
                     break;
@@ -1209,8 +1209,8 @@ var require_stringifyString = __commonJS({
                     str2 += "\\P";
                     break;
                   default:
-                    if (code.substr(0, 2) === "00")
-                      str2 += "\\x" + code.substr(2);
+                    if (code2.substr(0, 2) === "00")
+                      str2 += "\\x" + code2.substr(2);
                     else
                       str2 += json.substr(i2, 6);
                 }
@@ -3709,22 +3709,22 @@ var require_errors = __commonJS({
   "node_modules/yaml/dist/errors.js"(exports2) {
     "use strict";
     var YAMLError = class extends Error {
-      constructor(name2, pos, code, message) {
+      constructor(name2, pos, code2, message) {
         super();
         this.name = name2;
-        this.code = code;
+        this.code = code2;
         this.message = message;
         this.pos = pos;
       }
     };
     var YAMLParseError = class extends YAMLError {
-      constructor(pos, code, message) {
-        super("YAMLParseError", pos, code, message);
+      constructor(pos, code2, message) {
+        super("YAMLParseError", pos, code2, message);
       }
     };
     var YAMLWarning = class extends YAMLError {
-      constructor(pos, code, message) {
-        super("YAMLWarning", pos, code, message);
+      constructor(pos, code2, message) {
+        super("YAMLWarning", pos, code2, message);
       }
     };
     var prettifyError = (src, lc) => (error) => {
@@ -4633,7 +4633,7 @@ var require_resolve_flow_scalar = __commonJS({
       const { offset, type, source, end } = scalar;
       let _type;
       let value;
-      const _onError = (rel, code, msg) => onError(offset + rel, code, msg);
+      const _onError = (rel, code2, msg) => onError(offset + rel, code2, msg);
       switch (type) {
         case "scalar":
           _type = Scalar.Scalar.PLAIN;
@@ -4831,9 +4831,9 @@ var require_resolve_flow_scalar = __commonJS({
     function parseCharCode(source, offset, length, onError) {
       const cc = source.substr(offset, length);
       const ok = cc.length === length && /^[0-9a-fA-F]+$/.test(cc);
-      const code = ok ? parseInt(cc, 16) : NaN;
+      const code2 = ok ? parseInt(cc, 16) : NaN;
       try {
-        return String.fromCodePoint(code);
+        return String.fromCodePoint(code2);
       } catch {
         const raw = source.substr(offset - 2, length + 2);
         onError(offset - 2, "BAD_DQ_ESCAPE", `Invalid escape sequence ${raw}`);
@@ -5155,12 +5155,12 @@ var require_composer = __commonJS({
         this.prelude = [];
         this.errors = [];
         this.warnings = [];
-        this.onError = (source, code, message, warning) => {
+        this.onError = (source, code2, message, warning) => {
           const pos = getErrorPos(source);
           if (warning)
-            this.warnings.push(new errors.YAMLWarning(pos, code, message));
+            this.warnings.push(new errors.YAMLWarning(pos, code2, message));
           else
-            this.errors.push(new errors.YAMLParseError(pos, code, message));
+            this.errors.push(new errors.YAMLParseError(pos, code2, message));
         };
         this.directives = new directives.Directives({ version: options.version || "1.2" });
         this.options = options;
@@ -5322,12 +5322,12 @@ var require_cst_scalar = __commonJS({
     var stringifyString = require_stringifyString();
     function resolveAsScalar(token, strict = true, onError) {
       if (token) {
-        const _onError = (pos, code, message) => {
+        const _onError = (pos, code2, message) => {
           const offset = typeof pos === "number" ? pos : Array.isArray(pos) ? pos[0] : pos.offset;
           if (onError)
-            onError(offset, code, message);
+            onError(offset, code2, message);
           else
-            throw new errors.YAMLParseError([offset, offset + 1], code, message);
+            throw new errors.YAMLParseError([offset, offset + 1], code2, message);
         };
         switch (token.type) {
           case "scalar":
@@ -7366,8 +7366,8 @@ var require_dist = __commonJS({
 });
 
 // src/cli.mjs
-import { readFileSync as readFileSync5, realpathSync as realpathSync2, rmSync as rmSync4 } from "node:fs";
-import { join as join9, resolve as resolve3 } from "node:path";
+import { readFileSync as readFileSync5, realpathSync as realpathSync2, rmSync as rmSync5 } from "node:fs";
+import { join as join11, resolve as resolve3 } from "node:path";
 import { parseArgs } from "node:util";
 import { isMainThread } from "node:worker_threads";
 
@@ -7449,7 +7449,7 @@ function ensureStore(root) {
   const dir = join(root, STORE);
   const found = lstatOrNull(dir);
   if (found && !found.isDirectory()) throw new Error(`${STORE} is a link or not a directory. Remove it and run again.`);
-  for (const sub of ["cache", "map"]) refuseLink(root, `${STORE}/${sub}`);
+  for (const sub of ["cache", "map", "state"]) refuseLink(root, `${STORE}/${sub}`);
   if (lstatOrNull(join(dir, "cache"))) {
     for (const { name: name2 } of readdirSync(join(dir, "cache"), { withFileTypes: true })) refuseLink(root, `${STORE}/cache/${name2}`);
   }
@@ -8322,10 +8322,10 @@ function validateAmpersand(xmlData, i2) {
   }
   return i2;
 }
-function getErrorObject(code, message, lineNumber) {
+function getErrorObject(code2, message, lineNumber) {
   return {
     err: {
-      code,
+      code: code2,
       msg: message,
       line: lineNumber.line || lineNumber,
       col: lineNumber.col
@@ -11811,11 +11811,11 @@ function tagExpWithClosingIndex(xmlData, i2, closingChar = ">") {
   let result = "";
   let segmentStart = i2;
   for (let index = i2; index < len; index++) {
-    const code = xmlData.charCodeAt(index);
-    if (code === 34 || code === 39) {
+    const code2 = xmlData.charCodeAt(index);
+    if (code2 === 34 || code2 === 39) {
       index = xmlData.indexOf(xmlData[index], index + 1);
       if (index === -1) return;
-    } else if (code === closeCode0) {
+    } else if (code2 === closeCode0) {
       if (closeCode1 !== -1) {
         if (xmlData.charCodeAt(index + 1) === closeCode1) {
           result += xmlData.substring(segmentStart, index);
@@ -11825,7 +11825,7 @@ function tagExpWithClosingIndex(xmlData, i2, closingChar = ">") {
         result += xmlData.substring(segmentStart, index);
         return { data: result, index };
       }
-    } else if (code === 9) {
+    } else if (code2 === 9) {
       result += xmlData.substring(segmentStart, index) + " ";
       segmentStart = index + 1;
     }
@@ -13215,11 +13215,84 @@ function writeIndex(root, files) {
 }
 var isSettled = (index, ctimeMs) => ctimeMs < index.at - RACY_MS;
 
+// src/generation.mjs
+var KINDS = ["use", "call", "import", "inherit", "type", "annotation"];
+var RESOLUTIONS = ["name", "resolved", "inferred", "ambiguous"];
+var SOURCES = ["parser", "graphify"];
+var code = (list3, value) => {
+  const found = list3.indexOf(value);
+  if (found < 0) throw new Error(`unknown ref value ${value}`);
+  return found;
+};
+var allocate = (count) => ({ count, from: new Int32Array(count), to: new Int32Array(count), file: new Int32Array(count), name: new Int32Array(count), line: new Int32Array(count), kind: new Uint8Array(count), resolution: new Uint8Array(count), source: new Uint8Array(count) });
+function assemble(rows, prev, extra = []) {
+  const symbols = [];
+  for (const row of rows) {
+    row.symStart = symbols.length;
+    for (const symbol2 of row.symbols) symbols.push(symbol2);
+  }
+  const sources = rows.filter((r) => r.lang);
+  sources.forEach((row, i2) => row.file = i2);
+  const names = prev ? [...prev.names] : [];
+  const nameNo = new Map(names.map((name2, i2) => [name2, i2]));
+  let symbolNo = null;
+  const numberOf = (id) => (symbolNo ??= new Map(symbols.map((s, i2) => [s.id, i2]))).get(id);
+  const fileNo = new Map(sources.map((row) => [row.path, row.file]));
+  const reused = rows.filter((row) => row.reuse !== void 0);
+  const refs2 = allocate(reused.reduce((n, row) => n + prev.rows[row.reuse].refEnd - prev.rows[row.reuse].refStart, extra.length + rows.reduce((n, row) => n + (row.refs?.length ?? 0), 0)));
+  const put = (k2, ref2, file) => {
+    refs2.from[k2] = ref2.from ? numberOf(ref2.from) : -1;
+    refs2.to[k2] = ref2.to ? numberOf(ref2.to) : -1;
+    refs2.file[k2] = file;
+    if (!nameNo.has(ref2.name)) nameNo.set(ref2.name, names.push(ref2.name) - 1);
+    refs2.name[k2] = nameNo.get(ref2.name);
+    refs2.line[k2] = ref2.line;
+    refs2.kind[k2] = code(KINDS, ref2.kind);
+    refs2.resolution[k2] = code(RESOLUTIONS, ref2.resolution);
+    refs2.source[k2] = code(SOURCES, ref2.source);
+  };
+  const moved = new Map(reused.map((row) => [row.reuse, row.symStart - prev.rows[row.reuse].symStart]));
+  const rowOf = reused.length ? rowsOf(prev.rows, prev.symbols.length) : null;
+  const renumber = (old) => {
+    const shift = moved.get(rowOf[old]);
+    const now = shift === void 0 ? numberOf(prev.symbols[old].id) : old + shift;
+    if (now === void 0) throw new Error("the state does not match the project");
+    return now;
+  };
+  let k = 0;
+  for (const row of rows) {
+    row.refStart = k;
+    if (row.reuse === void 0) {
+      for (const ref2 of row.refs ?? []) put(k++, ref2, row.file);
+    } else {
+      const old = prev.rows[row.reuse];
+      const n = old.refEnd - old.refStart;
+      for (const column of ["name", "line", "kind", "resolution", "source"]) refs2[column].set(prev.refs[column].subarray(old.refStart, old.refEnd), k);
+      refs2.file.fill(row.file, k, k + n);
+      for (let j = 0; j < n; j++) {
+        const from = prev.refs.from[old.refStart + j];
+        const to = prev.refs.to[old.refStart + j];
+        refs2.from[k + j] = from < 0 ? -1 : from + row.symStart - old.symStart;
+        refs2.to[k + j] = to < 0 ? -1 : renumber(to);
+      }
+      k += n;
+    }
+    row.refEnd = k;
+  }
+  for (const ref2 of extra) put(k++, ref2, fileNo.get(ref2.file));
+  return { rows, sources, symbols, refs: refs2, names };
+}
+function rowsOf(rows, count) {
+  const of = new Int32Array(count);
+  rows.forEach((row, i2) => of.fill(i2, row.symStart, row.symStart + row.symbols.length));
+  return of;
+}
+
 // src/graphify.mjs
 import { statSync } from "node:fs";
 import { resolve as resolve2 } from "node:path";
 var SUPPORTED_MAJOR = "1";
-var KINDS = {
+var KINDS2 = {
   calls: "call",
   indirect_call: "call",
   imports: "import",
@@ -13267,7 +13340,7 @@ function symbolFinder(root, symbols, graphTime) {
   };
 }
 function edgeRef(edge, nodes) {
-  const kind = KINDS[String(edge.relation).toLowerCase()];
+  const kind = KINDS2[String(edge.relation).toLowerCase()];
   const from = nodes.get(edge.source);
   const to = nodes.get(edge.target);
   if (!kind || !from?.file || !to?.symbol || from.symbol === to.symbol) return null;
@@ -14133,7 +14206,7 @@ var typescript_default2 = {
 var TEXT = /* @__PURE__ */ new Set(["xml-attr", "xml-element", "xml-text", "tree", "properties", "line-list", "keep-rules", "line-pattern", "expression"]);
 var SOURCE = /* @__PURE__ */ new Set(["annotation", "annotation-words", "symbol", "string-literal", "dynamic-import", "implicit-interface"]);
 var VIA = /* @__PURE__ */ new Set(["manifest", "route", "di", "keep", "i18n", "config", "reflection", "services", "template", "serialization", "string"]);
-var KINDS2 = /* @__PURE__ */ new Set(["fqn", "name", "path", "property", "bean"]);
+var KINDS3 = /* @__PURE__ */ new Set(["fqn", "name", "path", "property", "bean"]);
 var escape = (text2) => text2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function globToRegExp(glob) {
   let source = "";
@@ -14162,7 +14235,7 @@ function compile(rule, pack) {
   const where = `${pack.profile}/${rule.id ?? "?"}`;
   if (!rule.id || !TEXT.has(rule.extractor) && !SOURCE.has(rule.extractor)) throw new Error(`${where}: unknown extractor ${rule.extractor}`);
   if (rule.via && !VIA.has(rule.via)) throw new Error(`${where}: unknown via ${rule.via}`);
-  if (rule.target && !KINDS2.has(rule.target)) throw new Error(`${where}: unknown target ${rule.target}`);
+  if (rule.target && !KINDS3.has(rule.target)) throw new Error(`${where}: unknown target ${rule.target}`);
   if (TEXT.has(rule.extractor) && !rule.files) throw new Error(`${where}: a text rule needs files`);
   if (rule.extractor === "string-literal" && !(rule.files || rule.callees || rule.inSymbol)) throw new Error(`${where}: a string-literal rule needs files, callees or inSymbol`);
   const globs = (rule.files ?? []).map(globToRegExp);
@@ -14193,8 +14266,8 @@ function dottedRegExp(pattern) {
   return new RegExp(`^${parts2.join("")}$`);
 }
 function fqnsOf(symbol2, namespace) {
-  const [code, rest] = [symbol2.id.slice(0, symbol2.id.indexOf(":")), symbol2.id.split("#")[1].replace(/~\d+$/, "")];
-  const base = code === "kt" || code === "java" ? namespace : stemOf(symbol2.file).replace(/\/__init__$/, "").split("/").join(".");
+  const [code2, rest] = [symbol2.id.slice(0, symbol2.id.indexOf(":")), symbol2.id.split("#")[1].replace(/~\d+$/, "")];
+  const base = code2 === "kt" || code2 === "java" ? namespace : stemOf(symbol2.file).replace(/\/__init__$/, "").split("/").join(".");
   const dotted2 = [base, rest].filter(Boolean).join(".");
   return rest.includes(".") ? [dotted2, [base, rest.replaceAll(".", "$")].filter(Boolean).join(".")] : [dotted2];
 }
@@ -14425,7 +14498,7 @@ function hiddenFor(path2, world, root) {
 // src/modules.mjs
 import { posix as posix8 } from "node:path";
 var BUILDS_FOR = { typescript: ["npm"], tsx: ["npm"], javascript: ["npm"], python: ["python"], go: ["go"], kotlin: ["gradle", "maven"], java: ["gradle", "maven"] };
-var SOURCES = ["build-file", "imports", "jdeps"];
+var SOURCES2 = ["build-file", "imports", "jdeps"];
 var dirOf2 = (path2) => posix8.dirname(path2);
 var within = (dir, path2) => dir === "." || path2.startsWith(`${dir}/`);
 function readModule(root, entry) {
@@ -14454,11 +14527,11 @@ function moduleRecords(found, edges) {
   const best = /* @__PURE__ */ new Map();
   for (const [from, to, source] of edges) {
     const key = `${from}\0${to}`;
-    best.set(key, Math.min(best.get(key) ?? Infinity, SOURCES.indexOf(source)));
+    best.set(key, Math.min(best.get(key) ?? Infinity, SOURCES2.indexOf(source)));
   }
   return found.map(({ id, path: path2, build: build3 }) => {
     const mine = [...best].filter(([key]) => key.startsWith(`${id}\0`)).map(([key, rank]) => [key.slice(id.length + 1), rank]);
-    const source = SOURCES[Math.max(0, ...mine.map(([, rank]) => rank))];
+    const source = SOURCES2[Math.max(0, ...mine.map(([, rank]) => rank))];
     return { id, path: path2, build: build3, deps: mine.map(([to]) => to).sort(), source };
   }).sort((a, b) => a.id < b.id ? -1 : 1);
 }
@@ -14473,10 +14546,6 @@ function buildModules({ root, entries, files, fileDeps }) {
   const edges = [...declaredEdges(found), ...importEdges(fileDeps, moduleOf)];
   return moduleRecords(found, edges);
 }
-
-// src/pool.mjs
-import { availableParallelism } from "node:os";
-import { Worker, parentPort } from "node:worker_threads";
 
 // src/job.mjs
 import { lstatSync as lstatSync2 } from "node:fs";
@@ -14509,6 +14578,10 @@ async function parseEntry(lang, path2, source, parse2) {
   tree2.delete();
   return { status, extracted: extracted2 };
 }
+
+// src/pool.mjs
+import { availableParallelism } from "node:os";
+import { Worker, parentPort } from "node:worker_threads";
 
 // src/parser.mjs
 import { readFileSync as readFileSync4 } from "node:fs";
@@ -16588,8 +16661,8 @@ async function Module2(moduleArg = {}) {
     "e": 111
   };
   var generateTypePack = /* @__PURE__ */ __name((types) => uleb128EncodeWithLen(Array.from(types, (type) => {
-    var code = wasmTypeCodes[type];
-    return code;
+    var code2 = wasmTypeCodes[type];
+    return code2;
   })), "generateTypePack");
   var convertJsFunctionToWasm = /* @__PURE__ */ __name((func2, sig) => {
     var bytes = Uint8Array.of(
@@ -17248,13 +17321,13 @@ async function Module2(moduleArg = {}) {
   __name(_tree_sitter_query_progress_callback, "_tree_sitter_query_progress_callback");
   var runtimeKeepaliveCounter = 0;
   var keepRuntimeAlive = /* @__PURE__ */ __name(() => noExitRuntime || runtimeKeepaliveCounter > 0, "keepRuntimeAlive");
-  var _proc_exit = /* @__PURE__ */ __name((code) => {
-    EXITSTATUS = code;
+  var _proc_exit = /* @__PURE__ */ __name((code2) => {
+    EXITSTATUS = code2;
     if (!keepRuntimeAlive()) {
-      Module["onExit"]?.(code);
+      Module["onExit"]?.(code2);
       ABORT = true;
     }
-    quit_(code, new ExitStatus(code));
+    quit_(code2, new ExitStatus(code2));
   }, "_proc_exit");
   _proc_exit.sig = "vi";
   var exitJS = /* @__PURE__ */ __name((status, implicit) => {
@@ -18876,15 +18949,42 @@ async function parseFiles(root, entries, only) {
   const parsed = sources.filter(({ path: path2 }) => done.get(path2).extracted).map(({ path: path2, lang }) => ({ path: path2, lang, extracted: done.get(path2).extracted }));
   return { files, parsed };
 }
+function rowsOf2(entries, files, parsed, resolved, hidden, stats) {
+  const fileOf2 = new Map(files.map((f) => [f.path, f]));
+  const parsedAt = new Map(parsed.map((f, i2) => [f.path, i2]));
+  return entries.map((entry, i2) => {
+    const file = fileOf2.get(entry.path);
+    const at = parsedAt.get(entry.path);
+    const extracted2 = at === void 0 ? null : parsed[at].extracted;
+    const mine = at === void 0 ? { refs: [], keys: /* @__PURE__ */ new Set(), deps: /* @__PURE__ */ new Set() } : resolved[at];
+    return {
+      path: entry.path,
+      lang: entry.lang,
+      sha256: file?.sha256 ?? null,
+      status: file?.status ?? null,
+      stat: stats.get(entry.path) ?? null,
+      symbols: extracted2?.symbols ?? [],
+      namespace: extracted2?.namespace ?? null,
+      defaultExport: extracted2?.defaultExport ?? null,
+      contracts: extracted2?.contracts ?? [],
+      refs: mine.refs,
+      hidden: hidden[i2].hidden,
+      keys: [.../* @__PURE__ */ new Set([...mine.keys, ...hidden[i2].keys])],
+      deps: [...mine.deps]
+    };
+  });
+}
 async function buildMap(root, { graphify = null, reports = null, only = null } = {}) {
   const rules = loadRules();
   const entries = listFiles(root, (path2) => rules.wants(path2) || isBuildFile(path2));
+  const stats = new Map(entries.filter((e) => !e.lang).map((e) => [e.path, statOf(root, e.path)]));
   const { files, parsed } = await parseFiles(root, entries, only);
   const world = makeWorld(parsed);
   const resolved = parsed.map((f) => resolveFile(f, world));
   const parserRefs = resolved.flatMap((r) => r.refs);
   const hiddenWorld = makeHiddenWorld({ entries, parsed, rules });
-  const hidden = entries.flatMap((e) => hiddenFor(e.path, hiddenWorld, root).hidden);
+  const hiddenUnits = entries.map((e) => hiddenFor(e.path, hiddenWorld, root));
+  const hidden = hiddenUnits.flatMap((u) => u.hidden);
   const symbols = withImplicitRoots(parsed.flatMap((f) => f.extracted.symbols), implicitRoots(rules.source, parsed));
   const graph = graphify ? readGraphify(root, graphify, symbols, parserRefs) : null;
   const refs2 = [...parserRefs, ...graph?.refs ?? []];
@@ -18907,16 +19007,93 @@ async function buildMap(root, { graphify = null, reports = null, only = null } =
   };
   map.verdicts = computeVerdicts(map);
   attachEvidence(map.verdicts, evidence);
-  return map;
+  const external = graphify || reports;
+  const gen = external ? null : Object.assign(assemble(rowsOf2(entries, files, parsed, resolved, hiddenUnits, stats), null), { generated: hiddenWorld.generated });
+  return { map, gen };
+}
+
+// src/state.mjs
+import { mkdirSync as mkdirSync3, rmSync as rmSync3 } from "node:fs";
+import { join as join8 } from "node:path";
+import { deserialize, serialize } from "node:v8";
+
+// src/seal.mjs
+import { lstatSync as lstatSync3 } from "node:fs";
+import { join as join7 } from "node:path";
+var SEAL = join7(".stalecut", "seal.json");
+function writeSeal(root, rels) {
+  const stamp = (rel) => {
+    const { ino, ctimeMs } = lstatSync3(join7(root, rel));
+    return [rel, [ino, ctimeMs]];
+  };
+  writeStore(root, SEAL, JSON.stringify(Object.fromEntries(rels.map(stamp))));
+}
+function checkSeal(root, rels) {
+  let seal = null;
+  try {
+    seal = JSON.parse(readInput(root, SEAL).text);
+  } catch {
+  }
+  for (const rel of rels) {
+    const { ino, ctimeMs } = lstatSync3(join7(root, rel));
+    const known = validSeal(seal) && Object.hasOwn(seal, rel) ? seal[rel] : null;
+    if (known?.[0] !== ino || known[1] !== ctimeMs) throw new Error(`${rel} was not written by a build in this checkout, or was edited since. Run build again (build --fresh for a branch that is not yours).`);
+  }
+}
+
+// src/state.mjs
+var DIR = join8(".stalecut", "state");
+var PARTS = ["meta.v8", "refs.v8", "symbols.json", "hidden.json"];
+var SCHEMA = 1;
+var statePaths = () => PARTS.map((part) => join8(DIR, part));
+var keyOf2 = () => ({ build: buildId(), v8: process.versions.v8, schema: SCHEMA });
+function dropState(root) {
+  rmSync3(join8(root, DIR), { recursive: true, force: true });
+}
+var rowRecord = (row) => ({
+  path: row.path,
+  lang: row.lang?.name ?? null,
+  sha256: row.sha256,
+  status: row.status,
+  stat: row.stat,
+  namespace: row.namespace,
+  defaultExport: row.defaultExport,
+  contracts: row.contracts,
+  deps: row.deps,
+  keys: row.keys,
+  symStart: row.symStart,
+  symEnd: row.symStart + row.symbols.length,
+  refStart: row.refStart,
+  refEnd: row.refEnd
+});
+function writeState(root, gen, sharded) {
+  dropState(root);
+  let at = 0;
+  const hidden = gen.rows.flatMap((row) => {
+    row.hiddenStart = at;
+    at += row.hidden.length;
+    return row.hidden;
+  });
+  const { count, ...columns } = gen.refs;
+  const parts2 = [
+    serialize({ key: keyOf2(), sharded, generated: gen.generated, rows: gen.rows.map((row) => ({ ...rowRecord(row), hiddenStart: row.hiddenStart, hiddenEnd: row.hiddenStart + row.hidden.length })) }),
+    serialize({ count, names: gen.names, ...columns }),
+    Buffer.from(JSON.stringify(gen.symbols)),
+    Buffer.from(JSON.stringify(hidden))
+  ];
+  if (parts2.some((part) => part.length > MAX_INPUT_BYTES)) return [];
+  mkdirSync3(join8(root, DIR), { recursive: true });
+  parts2.forEach((part, i2) => writeStore(root, statePaths()[i2], part));
+  return statePaths();
 }
 
 // src/sweep.mjs
 import { existsSync } from "node:fs";
-import { join as join7 } from "node:path";
-var FILE2 = join7(".stalecut", "sweep-state.json");
+import { join as join9 } from "node:path";
+var FILE2 = join9(".stalecut", "sweep-state.json");
 var DECISIONS = ["keep", "delete", "skip"];
 function readDecisions(root) {
-  if (!existsSync(join7(root, FILE2))) return {};
+  if (!existsSync(join9(root, FILE2))) return {};
   const state = JSON.parse(readInput(root, FILE2).text);
   if (!validSweep(state)) throw new Error(`${FILE2} is not a schema 1 sweep state. Delete it to start the sweep again.`);
   return state.decisions;
@@ -18946,18 +19123,18 @@ function writeDecisions(root, decisions, map) {
 }
 
 // src/store.mjs
-import { closeSync as closeSync2, existsSync as existsSync2, lstatSync as lstatSync3, mkdirSync as mkdirSync3, openSync as openSync2, readSync as readSync2, rmSync as rmSync3, writeSync } from "node:fs";
+import { closeSync as closeSync2, existsSync as existsSync2, lstatSync as lstatSync4, mkdirSync as mkdirSync4, openSync as openSync2, readSync as readSync2, rmSync as rmSync4, writeSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
-import { join as join8 } from "node:path";
+import { join as join10 } from "node:path";
 var SHARD_RECORDS = 1e5;
 var BUCKETS = 64;
 var WHOLE = ["files", "modules", "findings"];
 var SPLIT = ["symbols", "verdicts", "refs", "hidden"];
 var LINES_PER_WRITE = 2e3;
 var CHUNK_BYTES = 8 * 1024 * 1024;
-var paths = { single: join8(".stalecut", "map.json"), dir: join8(".stalecut", "map"), seal: join8(".stalecut", "seal.json") };
+var paths = { single: join10(".stalecut", "map.json"), dir: join10(".stalecut", "map") };
 function writeLines(root, rel, records) {
-  const fd = openSync2(join8(root, rel), "wx");
+  const fd = openSync2(join10(root, rel), "wx");
   try {
     for (let i2 = 0; i2 < records.length; i2 += LINES_PER_WRITE) {
       writeSync(fd, `${records.slice(i2, i2 + LINES_PER_WRITE).map((r) => JSON.stringify(r)).join("\n")}
@@ -18988,51 +19165,33 @@ var bucketOf = (key) => {
   for (let i2 = 0; i2 < key.length; i2++) hash2 = hash2 * 31 + key.charCodeAt(i2) | 0;
   return (hash2 >>> 0) % BUCKETS;
 };
-var listFile = (list3, bucket) => join8(paths.dir, `${list3}${bucket === void 0 ? "" : `-${String(bucket).padStart(2, "0")}`}.jsonl`);
+var listFile = (list3, bucket) => join10(paths.dir, `${list3}${bucket === void 0 ? "" : `-${String(bucket).padStart(2, "0")}`}.jsonl`);
 var splitFiles = (list3) => Array.from({ length: BUCKETS }, (_, b) => listFile(list3, b));
-var layout = (sharded) => sharded ? [join8(paths.dir, "meta.json"), ...WHOLE.map((l) => listFile(l)), ...SPLIT.flatMap(splitFiles)] : [paths.single];
-function grouped(records, keyOf2) {
+var layout = (sharded) => sharded ? [join10(paths.dir, "meta.json"), ...WHOLE.map((l) => listFile(l)), ...SPLIT.flatMap(splitFiles)] : [paths.single];
+function grouped(records, keyOf3) {
   const groups = Array.from({ length: BUCKETS }, () => []);
-  for (const record of records) groups[bucketOf(keyOf2(record))].push(record);
+  for (const record of records) groups[bucketOf(keyOf3(record))].push(record);
   return groups;
 }
-function writeSeal(root, rels) {
-  const stamp = (rel) => {
-    const { ino, ctimeMs } = lstatSync3(join8(root, rel));
-    return [rel, [ino, ctimeMs]];
-  };
-  writeStore(root, paths.seal, JSON.stringify(Object.fromEntries(rels.map(stamp))));
-}
-function checkSeal(root, rels) {
-  let seal = null;
-  try {
-    seal = JSON.parse(readInput(root, paths.seal).text);
-  } catch {
-  }
-  for (const rel of rels) {
-    const { ino, ctimeMs } = lstatSync3(join8(root, rel));
-    const known = validSeal(seal) && Object.hasOwn(seal, rel) ? seal[rel] : null;
-    if (known?.[0] !== ino || known[1] !== ctimeMs) throw new Error(`${rel} was not written by a build in this checkout, or was edited since. Run build again (build --fresh for a branch that is not yours).`);
-  }
-}
-function saveMap(root, map, shard) {
+function saveMap(root, map, shard, gen) {
   const sharded = shard || map.symbols.length + map.refs.length > SHARD_RECORDS;
-  rmSync3(join8(root, paths.single), { force: true });
-  rmSync3(join8(root, paths.dir), { recursive: true, force: true });
+  rmSync4(join10(root, paths.single), { force: true });
+  rmSync4(join10(root, paths.dir), { recursive: true, force: true });
+  const kept = gen ? writeState(root, gen, sharded) : (dropState(root), []);
   if (!sharded) {
     writeStore(root, paths.single, JSON.stringify(map));
-    writeSeal(root, layout(false));
+    writeSeal(root, [...layout(false), ...kept]);
     return ".stalecut/map.json";
   }
-  mkdirSync3(join8(root, paths.dir), { recursive: true });
+  mkdirSync4(join10(root, paths.dir), { recursive: true });
   const meta = Object.fromEntries(Object.entries(map).filter(([key]) => ![...WHOLE, ...SPLIT].includes(key)));
-  writeStore(root, join8(paths.dir, "meta.json"), JSON.stringify(meta));
+  writeStore(root, join10(paths.dir, "meta.json"), JSON.stringify(meta));
   for (const list3 of WHOLE) writeLines(root, listFile(list3), map[list3]);
   const fileOf2 = new Map(map.symbols.map((s) => [s.id, s.file]));
   const nameOf2 = new Map(map.symbols.map((s) => [s.id, s.name]));
   const keys = { symbols: (s) => s.file, verdicts: (v) => fileOf2.get(v.symbol), refs: (r) => nameOf2.get(r.to) ?? r.name, hidden: (h) => h.name };
   for (const list3 of SPLIT) grouped(map[list3], keys[list3]).forEach((records, bucket) => writeLines(root, listFile(list3, bucket), records));
-  writeSeal(root, layout(true));
+  writeSeal(root, [...layout(true), ...kept]);
   return ".stalecut/map/";
 }
 function checkFiles(root, files) {
@@ -19040,7 +19199,7 @@ function checkFiles(root, files) {
   for (const { path: path2, sha256: sha2563 } of files) {
     try {
       const { full, size: size2 } = regularFile(root, path2);
-      const { ctimeMs, ino } = lstatSync3(full);
+      const { ctimeMs, ino } = lstatSync4(full);
       const known = Object.hasOwn(index.files, path2) ? index.files[path2] : null;
       const vouched = known?.[0] === ctimeMs && known[1] === size2 && known[2] === ino && known[3] === sha2563 && isSettled(index, ctimeMs);
       if (!vouched && hashFile(full) !== sha2563) throw new Error("it changed");
@@ -19049,21 +19208,21 @@ function checkFiles(root, files) {
     }
   }
 }
-var isSharded = (root) => existsSync2(join8(root, paths.dir, "meta.json"));
+var isSharded = (root) => existsSync2(join10(root, paths.dir, "meta.json"));
 function readLists(root, lists, wanted) {
   const relsOf = new Map(lists.map((list3) => [list3, SPLIT.includes(list3) ? wanted(list3) : [listFile(list3)]]));
   checkSeal(root, [...relsOf.values()].flat());
   return Object.fromEntries(lists.map((list3) => [list3, relsOf.get(list3).flatMap((rel) => [...readLines(root, rel)])]));
 }
 function readMeta(root, sharded) {
-  checkSeal(root, [sharded ? join8(paths.dir, "meta.json") : paths.single]);
-  const map = JSON.parse(readInput(root, sharded ? join8(paths.dir, "meta.json") : paths.single).text);
+  checkSeal(root, [sharded ? join10(paths.dir, "meta.json") : paths.single]);
+  const map = JSON.parse(readInput(root, sharded ? join10(paths.dir, "meta.json") : paths.single).text);
   if (map.schema !== 1) throw new Error(`The map has schema ${map.schema}; this tool reads schema 1. Run build again.`);
   return map;
 }
 function loadMap(root) {
   const sharded = isSharded(root);
-  if (!sharded && !existsSync2(join8(root, paths.single))) throw new Error("No .stalecut/map.json here. Run the build command first.");
+  if (!sharded && !existsSync2(join10(root, paths.single))) throw new Error("No .stalecut/map.json here. Run the build command first.");
   const map = readMeta(root, sharded);
   if (sharded) Object.assign(map, readLists(root, [...WHOLE, ...SPLIT], splitFiles));
   checkFiles(root, map.files);
@@ -19100,9 +19259,12 @@ var USAGE = `Usage: stalecut-map <command> [--root DIR] [--text]
   baseline write | check --baseline FILE   write .stalecut/baseline.json from the current findings; check compares with the file you name (a baseline hides findings, so none is read by default) and fails (exit 1) on a new or worse finding, or more findings of a rule in a module than the baseline
   cards [--budget TOKENS] [--dir FOLDER] [--resume] [--keep ID] [--delete ID] [--skip ID]   the sweep queue as cards under a token budget (default ${DEFAULT_BUDGET}); the ids are remembered in .stalecut/sweep-state.json, and --resume leaves decided items out`;
 async function build2(root, values, only = null) {
-  if (values.fresh) rmSync4(join9(root, ".stalecut", "cache"), { recursive: true, force: true });
-  const map = await buildMap(root, { graphify: values.graphify, reports: values.reports, only });
-  const out2 = saveMap(root, map, values.shard);
+  if (values.fresh) {
+    rmSync5(join11(root, ".stalecut", "cache"), { recursive: true, force: true });
+    dropState(root);
+  }
+  const { map, gen } = await buildMap(root, { graphify: values.graphify, reports: values.reports, only });
+  const out2 = saveMap(root, map, values.shard, gen);
   const count = (test) => map.files.filter((f) => test(f.status)).length;
   const levels = Object.fromEntries(["certain", "likely", "ask", "used"].map((l) => [l, map.verdicts.filter((v) => v.level === l).length]));
   const result = { files: map.files.length, symbols: map.symbols.length, refs: map.refs.length, errors: count((s) => s === "errors"), skipped: count((s) => s.startsWith("skipped")), verdicts: levels, out: out2 };

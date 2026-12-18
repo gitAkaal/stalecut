@@ -1,9 +1,11 @@
 import { isBuildFile } from "./build-files.mjs";
 import { isSettled, pruneEntries, readIndex, writeIndex } from "./cache.mjs";
+import { assemble } from "./generation.mjs";
 import { readGraphify } from "./graphify.mjs";
 import { hiddenFor, implicitRoots, makeHiddenWorld, withImplicitRoots } from "./hidden/engine.mjs";
 import { loadRules } from "./hidden/rules.mjs";
 import { buildModules } from "./modules.mjs";
+import { statOf } from "./job.mjs";
 import { runJobs } from "./pool.mjs";
 import { makeWorld, resolveFile } from "./resolve.mjs";
 import { attachEvidence, readReports } from "./reports/index.mjs";
@@ -35,8 +37,26 @@ async function parseFiles(root, entries, only) {
   return { files, parsed };
 }
 
+// One row of the generation (generation.mjs) per listed file, from what the per-file stages returned.
+function rowsOf(entries, files, parsed, resolved, hidden, stats) {
+  const fileOf = new Map(files.map((f) => [f.path, f]));
+  const parsedAt = new Map(parsed.map((f, i) => [f.path, i]));
+  return entries.map((entry, i) => {
+    const file = fileOf.get(entry.path);
+    const at = parsedAt.get(entry.path);
+    const extracted = at === undefined ? null : parsed[at].extracted;
+    const mine = at === undefined ? { refs: [], keys: new Set(), deps: new Set() } : resolved[at];
+    return {
+      path: entry.path, lang: entry.lang, sha256: file?.sha256 ?? null, status: file?.status ?? null, stat: stats.get(entry.path) ?? null,
+      symbols: extracted?.symbols ?? [], namespace: extracted?.namespace ?? null, defaultExport: extracted?.defaultExport ?? null, contracts: extracted?.contracts ?? [],
+      refs: mine.refs, hidden: hidden[i].hidden, keys: [...new Set([...mine.keys, ...hidden[i].keys])], deps: [...mine.deps],
+    };
+  });
+}
+
 /**
- * Parses every supported file under `root`, finds hidden references with the rule packs, and returns the reference map (schema 1).
+ * Parses every supported file under `root`, finds hidden references with the rule packs, and returns the reference map (schema 1)
+ * and the generation it came from (null when a Graphify graph or tool reports went in: they are not part of the state).
  * Files with syntax errors keep their symbols and refs; skipped files are listed with the reason.
  * Optional inputs, both read only and inside the root: `graphify` (a Graphify graph.json) and `reports` (a folder of tool reports).
  * `only` (a Set of paths) turns the build into an update: files outside it are taken from the cache without being read.
@@ -44,12 +64,14 @@ async function parseFiles(root, entries, only) {
 export async function buildMap(root, { graphify = null, reports = null, only = null } = {}) {
   const rules = loadRules();
   const entries = listFiles(root, (path) => rules.wants(path) || isBuildFile(path));
+  const stats = new Map(entries.filter((e) => !e.lang).map((e) => [e.path, statOf(root, e.path)]));
   const { files, parsed } = await parseFiles(root, entries, only);
   const world = makeWorld(parsed);
   const resolved = parsed.map((f) => resolveFile(f, world));
   const parserRefs = resolved.flatMap((r) => r.refs);
   const hiddenWorld = makeHiddenWorld({ entries, parsed, rules });
-  const hidden = entries.flatMap((e) => hiddenFor(e.path, hiddenWorld, root).hidden);
+  const hiddenUnits = entries.map((e) => hiddenFor(e.path, hiddenWorld, root));
+  const hidden = hiddenUnits.flatMap((u) => u.hidden);
   const symbols = withImplicitRoots(parsed.flatMap((f) => f.extracted.symbols), implicitRoots(rules.source, parsed));
   const graph = graphify ? readGraphify(root, graphify, symbols, parserRefs) : null;
   const refs = [...parserRefs, ...(graph?.refs ?? [])];
@@ -72,5 +94,7 @@ export async function buildMap(root, { graphify = null, reports = null, only = n
   };
   map.verdicts = computeVerdicts(map);
   attachEvidence(map.verdicts, evidence);
-  return map;
+  const external = graphify || reports;
+  const gen = external ? null : Object.assign(assemble(rowsOf(entries, files, parsed, resolved, hiddenUnits, stats), null), { generated: hiddenWorld.generated });
+  return { map, gen };
 }

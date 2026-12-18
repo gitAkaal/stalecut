@@ -6,7 +6,7 @@ import { LANGS } from "./langs.mjs";
 import { readSource } from "./scan.mjs";
 
 // Changed time, size and inode. An archive can preset the modified time but not the changed time or the inode.
-const statOf = (root, path) => {
+export const statOf = (root, path) => {
   const { ctimeMs, size, ino } = lstatSync(join(root, path));
   return [ctimeMs, size, ino];
 };

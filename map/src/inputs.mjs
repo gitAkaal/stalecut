@@ -94,14 +94,14 @@ export function refuseLink(root, rel) {
 
 /**
  * Makes sure `.stalecut/` is a real directory (never a link, so nothing is written or deleted through it), that its
- * `cache` and `map` folders and every `cache/<xx>` folder are not links either, and that it carries a `.gitignore`.
+ * `cache`, `map` and `state` folders and every `cache/<xx>` folder are not links either, and that it carries a `.gitignore`.
  * It runs before anything is created, written or deleted.
  */
 export function ensureStore(root) {
   const dir = join(root, STORE);
   const found = lstatOrNull(dir);
   if (found && !found.isDirectory()) throw new Error(`${STORE} is a link or not a directory. Remove it and run again.`);
-  for (const sub of ["cache", "map"]) refuseLink(root, `${STORE}/${sub}`);
+  for (const sub of ["cache", "map", "state"]) refuseLink(root, `${STORE}/${sub}`);
   if (lstatOrNull(join(dir, "cache"))) {
     for (const { name } of readdirSync(join(dir, "cache"), { withFileTypes: true })) refuseLink(root, `${STORE}/cache/${name}`);
   }

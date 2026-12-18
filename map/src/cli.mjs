@@ -28,8 +28,9 @@ async function build(root, values, only = null) {
     rmSync(join(root, ".stalecut", "cache"), { recursive: true, force: true });
     dropState(root);
   }
-  const { map, gen } = await buildMap(root, { graphify: values.graphify, reports: values.reports, only });
-  const out = saveMap(root, map, values.shard, gen);
+  const built = await buildMap(root, { graphify: values.graphify, reports: values.reports, only });
+  const { map } = built;
+  const out = saveMap(root, built, values.shard);
   const count = (test) => map.files.filter((f) => test(f.status)).length;
   const levels = Object.fromEntries(["certain", "likely", "ask", "used"].map((l) => [l, map.verdicts.filter((v) => v.level === l).length]));
   const result = { files: map.files.length, symbols: map.symbols.length, refs: map.refs.length, errors: count((s) => s === "errors"), skipped: count((s) => s.startsWith("skipped")), verdicts: levels, out };

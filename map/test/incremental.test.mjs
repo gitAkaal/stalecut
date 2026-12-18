@@ -13,8 +13,10 @@ test(`update equals a fresh build after ${ROUNDS} rounds of random edits (seed $
   const dirs = folders();
   sync(world, dirs);
   let edits = ["initial build"];
+  let sharded = r.chance(0.5);
   for (let round = 0; round <= ROUNDS; round++) {
-    const shard = r.chance(0.5) ? ["--shard"] : [];
+    if (r.chance(0.15)) sharded = !sharded; // mostly the same layout twice in a row, which is what an incremental save needs
+    const shard = sharded ? ["--shard"] : [];
     const changed = round === 0 ? [] : sync(world, dirs, edits.touch);
     const live = round === 0 ? runCore(["build", "--root", dirs.live, ...shard]) : runCore(["update", "--root", dirs.live, "--files", changed.join(",") || "nothing-changed.txt", ...shard]);
     const fresh = runCore(["build", "--fresh", "--root", dirs.fresh, ...shard]);

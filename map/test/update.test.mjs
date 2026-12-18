@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { firstDifference, stateDifference } from "./mutate.mjs";
+import { writeSeal } from "../src/seal.mjs";
 import { project, run } from "./helpers.mjs";
 
 // Each case builds a project, applies edits (text, or null to delete), updates with the edited files named, and compares with a fresh build of the same files.
@@ -16,9 +17,9 @@ function edit(root, changes) {
   }
 }
 
-function equalAfter(files, changes, { list = Object.keys(changes), before = () => {}, args = [] } = {}) {
+function equalAfter(files, changes, { list = Object.keys(changes), before = () => {}, args = [], first = [] } = {}) {
   const live = project(files);
-  assert.equal(run(["build", "--root", live]).status, 0);
+  assert.equal(run(["build", "--root", live, ...first]).status, 0);
   before(live);
   edit(live, changes);
   const done = run(["update", "--root", live, "--files", list.join(",") || "none.txt", ...args]);
@@ -102,4 +103,42 @@ test("an update without a usable state does the same as a build: no state, an ed
   writeFileSync(join(live, "graph.json"), JSON.stringify({ graph: { schema_version: 1 }, nodes: [], links: [] }));
   assert.equal(run(["update", "--root", live, "--files", "u/a.ts", "--graphify", "graph.json"]).status, 0);
   assert.ok(!existsSync(join(live, ".stalecut", "state")), "a run with a graph leaves no state behind");
+});
+
+// The inode and changed time of every file of the sharded map, to see which ones a save wrote again.
+const stamps = (root) => Object.fromEntries(readdirSync(join(root, ".stalecut", "map")).map((name) => {
+  const { ino, ctimeMs } = lstatSync(join(root, ".stalecut", "map", name));
+  return [name, `${ino}:${ctimeMs}`];
+}));
+const written = (before, after) => Object.keys(after).filter((name) => before[name] !== after[name]).sort();
+
+test("a sharded update writes only the files that differ: only the file list and meta for a comment, the refs buckets of the changed file for a new call", () => {
+  const files = { "u/a.ts": ts("export function a() { return b(); }\nexport function b() { return 1; }"), "u/d.ts": ts("import { a } from './a';\nexport const d = () => a();"), "u/e.ts": ts("export const e = 1;") };
+  const live = project(files);
+  assert.equal(run(["build", "--root", live, "--shard"]).status, 0);
+  let before = stamps(live);
+  edit(live, { "u/e.ts": ts("export const e = 1; // a comment") });
+  assert.equal(run(["update", "--root", live, "--files", "u/e.ts", "--shard"]).status, 0);
+  assert.deepEqual(written(before, stamps(live)), ["files.jsonl", "meta.json"]);
+  before = stamps(live);
+  edit(live, { "u/e.ts": ts("import { a } from './a';\nexport const e = () => a();") });
+  assert.equal(run(["update", "--root", live, "--files", "u/e.ts", "--shard"]).status, 0);
+  const changed = written(before, stamps(live));
+  assert.ok(changed.includes("meta.json") && changed.some((n) => n.startsWith("refs-")) && changed.every((n) => n === "meta.json" || /^(refs|symbols|verdicts|files|hidden)/.test(n)), changed.join());
+  assert.ok(changed.length < 30, "most of the 256 files were left alone");
+  equalAfter(files, { "u/e.ts": ts("import { a } from './a';\nexport const e = () => a();") }, { first: ["--shard"], args: ["--shard"] });
+});
+
+test("a sharded map that is not what the state says (a bucket edited and sealed again, a seal that is gone) is written whole, not spliced", () => {
+  const files = { "u/a.ts": ts("export function a() { return b(); }\nexport function b() { return 1; }"), "u/d.ts": ts("import { a } from './a';\nexport const d = () => a();") };
+  const change = { "u/d.ts": ts("import { a } from './a';\nexport const d = () => a() + a();") };
+  equalAfter(files, change, { first: ["--shard"], args: ["--shard"], before: (root) => rmSync(join(root, ".stalecut", "seal.json")) });
+  equalAfter(files, change, {
+    first: ["--shard"], args: ["--shard"],
+    before: (root) => {
+      const bucket = readdirSync(join(root, ".stalecut", "map")).find((n) => n.startsWith("refs-") && readFileSync(join(root, ".stalecut", "map", n), "utf8").includes('"name":"a"'));
+      writeFileSync(join(root, ".stalecut", "map", bucket), "");
+      writeSeal(root, Object.keys(JSON.parse(readFileSync(join(root, ".stalecut", "seal.json"), "utf8"))));
+    },
+  });
 });

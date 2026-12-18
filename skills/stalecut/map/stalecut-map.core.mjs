@@ -7366,7 +7366,7 @@ var require_dist = __commonJS({
 });
 
 // src/cli.mjs
-import { readFileSync as readFileSync5, realpathSync as realpathSync2, rmSync as rmSync5 } from "node:fs";
+import { readFileSync as readFileSync6, realpathSync as realpathSync2, rmSync as rmSync5 } from "node:fs";
 import { join as join11, resolve as resolve3 } from "node:path";
 import { parseArgs } from "node:util";
 import { isMainThread } from "node:worker_threads";
@@ -7646,7 +7646,7 @@ function assemble(rows, prev, extra = []) {
   const fileNo = new Map(sources.map((row) => [row.path, row.file]));
   const reused = rows.filter((row) => row.reuse !== void 0);
   const refs2 = allocate(reused.reduce((n, row) => n + prev.rows[row.reuse].refEnd - prev.rows[row.reuse].refStart, extra.length + rows.reduce((n, row) => n + (row.refs?.length ?? 0), 0)));
-  const put = (k2, ref2, file) => {
+  const put2 = (k2, ref2, file) => {
     refs2.from[k2] = ref2.from ? numberOf(ref2.from) : -1;
     refs2.to[k2] = ref2.to ? numberOf(ref2.to) : -1;
     refs2.file[k2] = file;
@@ -7669,7 +7669,7 @@ function assemble(rows, prev, extra = []) {
   for (const row of rows) {
     row.refStart = k;
     if (row.reuse === void 0) {
-      for (const ref2 of row.refs ?? []) put(k++, ref2, row.file);
+      for (const ref2 of row.refs ?? []) put2(k++, ref2, row.file);
     } else {
       const old = prev.rows[row.reuse];
       const n = old.refEnd - old.refStart;
@@ -7685,7 +7685,7 @@ function assemble(rows, prev, extra = []) {
     }
     row.refEnd = k;
   }
-  for (const ref2 of extra) put(k++, ref2, fileNo.get(ref2.file));
+  for (const ref2 of extra) put2(k++, ref2, fileNo.get(ref2.file));
   const symbolFile = new Int32Array(symbols.length);
   for (const row of sources) symbolFile.fill(row.file, row.symStart, row.symStart + row.symbols.length);
   return { rows, sources, symbols, symbolFile, refs: refs2, names };
@@ -19187,7 +19187,7 @@ async function buildMap(root, { graphify = null, reports = null, only = null } =
   };
   map.verdicts = computeVerdicts({ files, symbols, symbolFile: gen.symbolFile, refs: gen.refs, names: gen.names, hidden, findings: evidence.findings });
   attachEvidence(map.verdicts, evidence);
-  return { map, gen: graphify || reports ? null : gen };
+  return { map, gen, prev, stateful: !graphify && !reports };
 }
 
 // src/sweep.mjs
@@ -19226,27 +19226,15 @@ function writeDecisions(root, decisions, map) {
 }
 
 // src/store.mjs
-import { closeSync as closeSync2, existsSync as existsSync2, lstatSync as lstatSync4, mkdirSync as mkdirSync4, openSync as openSync2, readSync as readSync2, rmSync as rmSync4, writeSync } from "node:fs";
+import { closeSync as closeSync2, existsSync as existsSync2, lstatSync as lstatSync4, mkdirSync as mkdirSync4, openSync as openSync2, readFileSync as readFileSync5, readSync as readSync2, renameSync as renameSync2, rmSync as rmSync4 } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 import { join as join10 } from "node:path";
 var SHARD_RECORDS = 1e5;
 var BUCKETS = 64;
 var WHOLE = ["files", "modules", "findings"];
 var SPLIT = ["symbols", "verdicts", "refs", "hidden"];
-var LINES_PER_WRITE = 2e3;
 var CHUNK_BYTES = 8 * 1024 * 1024;
 var paths = { single: join10(".stalecut", "map.json"), dir: join10(".stalecut", "map") };
-function writeLines(root, rel, records) {
-  const fd = openSync2(join10(root, rel), "wx");
-  try {
-    for (let i2 = 0; i2 < records.length; i2 += LINES_PER_WRITE) {
-      writeSync(fd, `${records.slice(i2, i2 + LINES_PER_WRITE).map((r) => JSON.stringify(r)).join("\n")}
-`);
-    }
-  } finally {
-    closeSync2(fd);
-  }
-}
 function* readLines(root, rel) {
   const fd = openSync2(regularFile(root, rel).full, "r");
   const decoder = new StringDecoder("utf8");
@@ -19271,29 +19259,121 @@ var bucketOf = (key) => {
 var listFile = (list3, bucket) => join10(paths.dir, `${list3}${bucket === void 0 ? "" : `-${String(bucket).padStart(2, "0")}`}.jsonl`);
 var splitFiles = (list3) => Array.from({ length: BUCKETS }, (_, b) => listFile(list3, b));
 var layout = (sharded) => sharded ? [join10(paths.dir, "meta.json"), ...WHOLE.map((l) => listFile(l)), ...SPLIT.flatMap(splitFiles)] : [paths.single];
-function grouped(records, keyOf3) {
+var linesText = (lines2) => lines2.length ? `${lines2.join("\n")}
+` : "";
+function bucketTexts(records, keyOf3) {
   const groups = Array.from({ length: BUCKETS }, () => []);
-  for (const record of records) groups[bucketOf(keyOf3(record))].push(record);
-  return groups;
+  for (const record of records) groups[bucketOf(keyOf3(record))].push(JSON.stringify(record));
+  return groups.map(linesText);
 }
-function saveMap(root, map, shard, gen) {
+function refBuckets({ refs: refs2, symbols, names }) {
+  const ofSymbol = Uint8Array.from(symbols, (s) => bucketOf(s.name));
+  const ofName = Uint8Array.from(names, bucketOf);
+  return Uint8Array.from({ length: refs2.count }, (_, k) => refs2.to[k] < 0 ? ofName[refs2.name[k]] : ofSymbol[refs2.to[k]]);
+}
+function sameRefs(map, prev, at, row) {
+  const i2 = at.get(row.path);
+  const old = prev.gen.rows[i2];
+  if (!old || old.refEnd - old.refStart !== row.refEnd - row.refStart) return void 0;
+  for (let j = 0; j < old.refEnd - old.refStart; j++) if (JSON.stringify(refObject(prev.gen, old.refStart + j)) !== JSON.stringify(map.refs[row.refStart + j])) return void 0;
+  return i2;
+}
+function refTexts(root, map, gen, prev) {
+  const now = refBuckets(gen);
+  const dirty = new Uint8Array(BUCKETS).fill(prev ? 0 : 1);
+  const wasIn = new Int32Array(BUCKETS);
+  const oldLine = new Int32Array(prev?.gen.refs.count ?? 0);
+  const was = prev ? refBuckets(prev.gen) : null;
+  const at = new Map(prev?.gen.rows.map((row, i2) => [row.path, i2]));
+  const origin = prev ? gen.rows.map((row) => row.reuse ?? sameRefs(map, prev, at, row)) : [];
+  if (prev) {
+    const kept = new Set(origin);
+    prev.gen.rows.forEach((row, i2) => {
+      for (let k = row.refStart; !kept.has(i2) && k < row.refEnd; k++) dirty[was[k]] = 1;
+    });
+    gen.rows.forEach((row, i2) => {
+      for (let k = row.refStart; origin[i2] === void 0 && k < row.refEnd; k++) dirty[now[k]] = 1;
+    });
+    for (let k = 0; k < was.length; k++) oldLine[k] = wasIn[was[k]]++;
+  }
+  const old = Array.from(dirty, (on, b) => {
+    if (!prev || !on) return null;
+    const lines3 = readFileSync5(regularFile(root, listFile("refs", b)).full, "utf8").split("\n");
+    if (lines3.length !== wasIn[b] + 1) throw new StateMismatch("the saved map does not match the state");
+    return lines3;
+  });
+  const lines2 = Array.from({ length: BUCKETS }, () => []);
+  gen.rows.forEach((row, i2) => {
+    for (let k = row.refStart; k < row.refEnd; k++) {
+      const b = now[k];
+      if (!dirty[b]) continue;
+      if (origin[i2] === void 0) {
+        lines2[b].push(JSON.stringify(map.refs[k]));
+        continue;
+      }
+      const j = prev.gen.rows[origin[i2]].refStart + k - row.refStart;
+      if (was[j] !== b) throw new StateMismatch("the saved map does not match the state");
+      lines2[b].push(old[b][oldLine[j]]);
+    }
+  });
+  for (let k = gen.rows.at(-1)?.refEnd ?? 0; k < now.length; k++) lines2[now[k]].push(JSON.stringify(map.refs[k]));
+  return new Map(lines2.flatMap((l, b) => dirty[b] ? [[listFile("refs", b), linesText(l)]] : []));
+}
+function shardTexts(root, map, gen, prev) {
+  const meta = Object.fromEntries(Object.entries(map).filter(([key]) => ![...WHOLE, ...SPLIT].includes(key)));
+  const fileOf2 = new Map(map.symbols.map((s) => [s.id, s.file]));
+  const keys = { symbols: (s) => s.file, verdicts: (v) => fileOf2.get(v.symbol), hidden: (h) => h.name };
+  const texts = /* @__PURE__ */ new Map([[join10(paths.dir, "meta.json"), JSON.stringify(meta)]]);
+  for (const list3 of WHOLE) texts.set(listFile(list3), linesText(map[list3].map((r) => JSON.stringify(r))));
+  for (const list3 of Object.keys(keys)) bucketTexts(map[list3], keys[list3]).forEach((text2, b) => texts.set(listFile(list3, b), text2));
+  for (const [rel, text2] of refTexts(root, map, gen, prev)) texts.set(rel, text2);
+  return texts;
+}
+function holds(root, rel, bytes) {
+  try {
+    return readFileSync5(regularFile(root, rel).full).equals(bytes);
+  } catch {
+    return false;
+  }
+}
+function put(root, rel, text2, skip) {
+  const bytes = Buffer.from(text2);
+  if (skip && holds(root, rel, bytes)) return;
+  writeStore(root, `${rel}.tmp`, bytes);
+  renameSync2(join10(root, `${rel}.tmp`), join10(root, rel));
+}
+function intact(root) {
+  try {
+    checkSeal(root, layout(true));
+    return true;
+  } catch {
+    return false;
+  }
+}
+function saveMap(root, { map, gen, prev, stateful }, shard) {
   const sharded = shard || map.symbols.length + map.refs.length > SHARD_RECORDS;
+  let base = sharded && prev?.sharded && intact(root) ? prev : null;
+  let texts = null;
+  if (sharded) {
+    try {
+      texts = shardTexts(root, map, gen, base);
+    } catch (error) {
+      if (!base || !(error instanceof StateMismatch)) throw error;
+      base = null;
+      texts = shardTexts(root, map, gen, null);
+    }
+  }
+  refuseLink(root, paths.dir);
   rmSync4(join10(root, paths.single), { force: true });
-  rmSync4(join10(root, paths.dir), { recursive: true, force: true });
-  const kept = gen ? writeState(root, gen, sharded) : (dropState(root), []);
+  if (!base) rmSync4(join10(root, paths.dir), { recursive: true, force: true });
+  const kept = stateful ? writeState(root, gen, sharded) : (dropState(root), []);
   if (!sharded) {
     writeStore(root, paths.single, JSON.stringify(map));
     writeSeal(root, [...layout(false), ...kept]);
     return ".stalecut/map.json";
   }
   mkdirSync4(join10(root, paths.dir), { recursive: true });
-  const meta = Object.fromEntries(Object.entries(map).filter(([key]) => ![...WHOLE, ...SPLIT].includes(key)));
-  writeStore(root, join10(paths.dir, "meta.json"), JSON.stringify(meta));
-  for (const list3 of WHOLE) writeLines(root, listFile(list3), map[list3]);
-  const fileOf2 = new Map(map.symbols.map((s) => [s.id, s.file]));
-  const nameOf2 = new Map(map.symbols.map((s) => [s.id, s.name]));
-  const keys = { symbols: (s) => s.file, verdicts: (v) => fileOf2.get(v.symbol), refs: (r) => nameOf2.get(r.to) ?? r.name, hidden: (h) => h.name };
-  for (const list3 of SPLIT) grouped(map[list3], keys[list3]).forEach((records, bucket) => writeLines(root, listFile(list3, bucket), records));
+  for (const [rel, text2] of texts) put(root, rel, text2, base !== null);
   writeSeal(root, [...layout(true), ...kept]);
   return ".stalecut/map/";
 }
@@ -19366,8 +19446,9 @@ async function build2(root, values, only = null) {
     rmSync5(join11(root, ".stalecut", "cache"), { recursive: true, force: true });
     dropState(root);
   }
-  const { map, gen } = await buildMap(root, { graphify: values.graphify, reports: values.reports, only });
-  const out2 = saveMap(root, map, values.shard, gen);
+  const built = await buildMap(root, { graphify: values.graphify, reports: values.reports, only });
+  const { map } = built;
+  const out2 = saveMap(root, built, values.shard);
   const count = (test) => map.files.filter((f) => test(f.status)).length;
   const levels = Object.fromEntries(["certain", "likely", "ask", "used"].map((l) => [l, map.verdicts.filter((v) => v.level === l).length]));
   const result = { files: map.files.length, symbols: map.symbols.length, refs: map.refs.length, errors: count((s) => s === "errors"), skipped: count((s) => s.startsWith("skipped")), verdicts: levels, out: out2 };
@@ -19377,7 +19458,7 @@ Verdicts: ${Object.entries(levels).map(([l, n]) => `${n} ${l}`).join(", ")}`;
 }
 function changedFiles(root, values) {
   if (!values.files && !values.stdin) throw new Error(USAGE);
-  const list3 = values.stdin ? readFileSync5(0, "utf8").split(/\r?\n/) : values.files.split(",");
+  const list3 = values.stdin ? readFileSync6(0, "utf8").split(/\r?\n/) : values.files.split(",");
   return new Set(list3.map((p) => p.trim()).filter(Boolean).map((p) => insideRoot(root, p)));
 }
 function refs(root, query) {

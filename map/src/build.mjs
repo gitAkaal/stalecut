@@ -81,7 +81,8 @@ function rowsOf({ entries, prev, redo, parsedAt, world, hiddenWorld, results, st
 
 /**
  * Parses the files under `root`, finds hidden references with the rule packs, and returns the reference map (schema 1)
- * and the generation it came from (null when a Graphify graph or tool reports went in: they are not part of the state).
+ * with the generation it came from, the state it started from (null without one) and whether the generation is to be kept as the
+ * next state (not when a Graphify graph or tool reports went in: they are not part of it).
  * Files with syntax errors keep their symbols and refs; skipped files are listed with the reason.
  * Optional inputs, both read only and inside the root: `graphify` (a Graphify graph.json) and `reports` (a folder of tool reports).
  * `only` (a Set of paths) turns the build into an update: with the state of the last run (readState), only the named, new
@@ -147,5 +148,5 @@ export async function buildMap(root, { graphify = null, reports = null, only = n
   };
   map.verdicts = computeVerdicts({ files, symbols, symbolFile: gen.symbolFile, refs: gen.refs, names: gen.names, hidden, findings: evidence.findings });
   attachEvidence(map.verdicts, evidence);
-  return { map, gen: graphify || reports ? null : gen };
+  return { map, gen, prev, stateful: !graphify && !reports };
 }

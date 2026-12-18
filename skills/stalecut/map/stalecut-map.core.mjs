@@ -19226,7 +19226,8 @@ function writeDecisions(root, decisions, map) {
 }
 
 // src/store.mjs
-import { closeSync as closeSync2, existsSync as existsSync2, lstatSync as lstatSync4, mkdirSync as mkdirSync4, openSync as openSync2, readFileSync as readFileSync5, readSync as readSync2, renameSync as renameSync2, rmSync as rmSync4 } from "node:fs";
+import { closeSync as closeSync2, existsSync as existsSync2, lstatSync as lstatSync4, mkdirSync as mkdirSync4, openSync as openSync2, readFileSync as readFileSync5, readSync as readSync2, rmSync as rmSync4 } from "node:fs";
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { StringDecoder } from "node:string_decoder";
 import { join as join10 } from "node:path";
 var SHARD_RECORDS = 1e5;
@@ -19298,26 +19299,47 @@ function refTexts(root, map, gen, prev) {
   }
   const old = Array.from(dirty, (on, b) => {
     if (!prev || !on) return null;
-    const lines3 = readFileSync5(regularFile(root, listFile("refs", b)).full, "utf8").split("\n");
-    if (lines3.length !== wasIn[b] + 1) throw new StateMismatch("the saved map does not match the state");
-    return lines3;
+    const bytes = readFileSync5(regularFile(root, listFile("refs", b)).full);
+    const starts = [0];
+    for (let end = bytes.indexOf(10); end >= 0; end = bytes.indexOf(10, end + 1)) starts.push(end + 1);
+    if (starts.length !== wasIn[b] + 1 || starts[wasIn[b]] !== bytes.length) throw new StateMismatch("the saved map does not match the state");
+    return { bytes, starts };
   });
-  const lines2 = Array.from({ length: BUCKETS }, () => []);
+  const parts2 = Array.from({ length: BUCKETS }, () => []);
+  const fresh = Array.from({ length: BUCKETS }, () => []);
+  const run2 = Array.from({ length: BUCKETS }, () => null);
+  const flushFresh = (b) => {
+    if (fresh[b].length) parts2[b].push(Buffer.from(linesText(fresh[b])));
+    fresh[b] = [];
+  };
+  const flushRun = (b) => {
+    if (run2[b]) parts2[b].push(old[b].bytes.subarray(old[b].starts[run2[b][0]], old[b].starts[run2[b][1]]));
+    run2[b] = null;
+  };
+  const addNew = (b, k) => {
+    flushRun(b);
+    fresh[b].push(JSON.stringify(map.refs[k]));
+  };
   gen.rows.forEach((row, i2) => {
     for (let k = row.refStart; k < row.refEnd; k++) {
       const b = now[k];
       if (!dirty[b]) continue;
       if (origin[i2] === void 0) {
-        lines2[b].push(JSON.stringify(map.refs[k]));
+        addNew(b, k);
         continue;
       }
       const j = prev.gen.rows[origin[i2]].refStart + k - row.refStart;
       if (was[j] !== b) throw new StateMismatch("the saved map does not match the state");
-      lines2[b].push(old[b][oldLine[j]]);
+      flushFresh(b);
+      if (run2[b]?.[1] === oldLine[j]) run2[b][1]++;
+      else {
+        flushRun(b);
+        run2[b] = [oldLine[j], oldLine[j] + 1];
+      }
     }
   });
-  for (let k = gen.rows.at(-1)?.refEnd ?? 0; k < now.length; k++) lines2[now[k]].push(JSON.stringify(map.refs[k]));
-  return new Map(lines2.flatMap((l, b) => dirty[b] ? [[listFile("refs", b), linesText(l)]] : []));
+  for (let k = gen.rows.at(-1)?.refEnd ?? 0; k < now.length; k++) addNew(now[k], k);
+  return new Map(Array.from(dirty, (on, b) => on ? [listFile("refs", b), (flushRun(b), flushFresh(b), Buffer.concat(parts2[b]))] : null).filter(Boolean));
 }
 function shardTexts(root, map, gen, prev) {
   const meta = Object.fromEntries(Object.entries(map).filter(([key]) => ![...WHOLE, ...SPLIT].includes(key)));
@@ -19329,18 +19351,20 @@ function shardTexts(root, map, gen, prev) {
   for (const [rel, text2] of refTexts(root, map, gen, prev)) texts.set(rel, text2);
   return texts;
 }
-function holds(root, rel, bytes) {
+async function holds(root, rel, bytes) {
   try {
-    return readFileSync5(regularFile(root, rel).full).equals(bytes);
+    return (await readFile(regularFile(root, rel).full)).equals(bytes);
   } catch {
     return false;
   }
 }
-function put(root, rel, text2, skip) {
-  const bytes = Buffer.from(text2);
-  if (skip && holds(root, rel, bytes)) return;
-  writeStore(root, `${rel}.tmp`, bytes);
-  renameSync2(join10(root, `${rel}.tmp`), join10(root, rel));
+async function put(root, rel, data, skip) {
+  const bytes = typeof data === "string" ? Buffer.from(data) : data;
+  if (skip && await holds(root, rel, bytes)) return;
+  const temp = join10(root, `${rel}.tmp`);
+  await rm(temp, { force: true });
+  await writeFile(temp, bytes, { flag: "wx" });
+  await rename(temp, join10(root, rel));
 }
 function intact(root) {
   try {
@@ -19350,7 +19374,7 @@ function intact(root) {
     return false;
   }
 }
-function saveMap(root, { map, gen, prev, stateful }, shard) {
+async function saveMap(root, { map, gen, prev, stateful }, shard) {
   const sharded = shard || map.symbols.length + map.refs.length > SHARD_RECORDS;
   let base = sharded && prev?.sharded && intact(root) ? prev : null;
   let texts = null;
@@ -19373,7 +19397,7 @@ function saveMap(root, { map, gen, prev, stateful }, shard) {
     return ".stalecut/map.json";
   }
   mkdirSync4(join10(root, paths.dir), { recursive: true });
-  for (const [rel, text2] of texts) put(root, rel, text2, base !== null);
+  await Promise.all([...texts].map(([rel, data]) => put(root, rel, data, base !== null)));
   writeSeal(root, [...layout(true), ...kept]);
   return ".stalecut/map/";
 }
@@ -19448,7 +19472,7 @@ async function build2(root, values, only = null) {
   }
   const built = await buildMap(root, { graphify: values.graphify, reports: values.reports, only });
   const { map } = built;
-  const out2 = saveMap(root, built, values.shard);
+  const out2 = await saveMap(root, built, values.shard);
   const count = (test) => map.files.filter((f) => test(f.status)).length;
   const levels = Object.fromEntries(["certain", "likely", "ask", "used"].map((l) => [l, map.verdicts.filter((v) => v.level === l).length]));
   const result = { files: map.files.length, symbols: map.symbols.length, refs: map.refs.length, errors: count((s) => s === "errors"), skipped: count((s) => s.startsWith("skipped")), verdicts: levels, out: out2 };

@@ -1,4 +1,5 @@
-import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, rmSync } from "node:fs";
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { StringDecoder } from "node:string_decoder";
 import { join } from "node:path";
 import { isSettled, readIndex } from "./cache.mjs";
@@ -74,9 +75,9 @@ function sameRefs(map, prev, at, row) {
 }
 
 /**
- * The text of the `refs` buckets that have to be written. Without `prev` (the state of the last save, whose map is on disk)
+ * The bytes of the `refs` buckets that have to be written. Without `prev` (the state of the last save, whose map is on disk)
  * that is every bucket. With it, a bucket is written only when a file that was done again with other refs, or is gone, has refs in it; its lines are then
- * the old bucket's lines of the files that were kept (their text is reused) and the new lines of the others, in file order:
+ * the old bucket's lines of the files that were kept (their bytes are copied) and the new lines of the others, in file order:
  * the text a full write gives. An old bucket that does not fit the state throws StateMismatch.
  */
 function refTexts(root, map, gen, prev) {
@@ -99,29 +100,51 @@ function refTexts(root, map, gen, prev) {
   }
   const old = Array.from(dirty, (on, b) => {
     if (!prev || !on) return null;
-    const lines = readFileSync(regularFile(root, listFile("refs", b)).full, "utf8").split("\n");
-    if (lines.length !== wasIn[b] + 1) throw new StateMismatch("the saved map does not match the state");
-    return lines;
+    const bytes = readFileSync(regularFile(root, listFile("refs", b)).full);
+    const starts = [0]; // where each line begins, and the end
+    for (let end = bytes.indexOf(10); end >= 0; end = bytes.indexOf(10, end + 1)) starts.push(end + 1);
+    if (starts.length !== wasIn[b] + 1 || starts[wasIn[b]] !== bytes.length) throw new StateMismatch("the saved map does not match the state");
+    return { bytes, starts };
   });
-  const lines = Array.from({ length: BUCKETS }, () => []);
+  // each dirty bucket as pieces: runs of old lines (bytes copied as they are) and new lines
+  const parts = Array.from({ length: BUCKETS }, () => []);
+  const fresh = Array.from({ length: BUCKETS }, () => []);
+  const run = Array.from({ length: BUCKETS }, () => null);
+  const flushFresh = (b) => {
+    if (fresh[b].length) parts[b].push(Buffer.from(linesText(fresh[b])));
+    fresh[b] = [];
+  };
+  const flushRun = (b) => {
+    if (run[b]) parts[b].push(old[b].bytes.subarray(old[b].starts[run[b][0]], old[b].starts[run[b][1]]));
+    run[b] = null;
+  };
+  const addNew = (b, k) => {
+    flushRun(b);
+    fresh[b].push(JSON.stringify(map.refs[k]));
+  };
   gen.rows.forEach((row, i) => {
     for (let k = row.refStart; k < row.refEnd; k++) {
       const b = now[k];
       if (!dirty[b]) continue;
       if (origin[i] === undefined) {
-        lines[b].push(JSON.stringify(map.refs[k]));
+        addNew(b, k);
         continue;
       }
       const j = prev.gen.rows[origin[i]].refStart + k - row.refStart;
       if (was[j] !== b) throw new StateMismatch("the saved map does not match the state");
-      lines[b].push(old[b][oldLine[j]]);
+      flushFresh(b);
+      if (run[b]?.[1] === oldLine[j]) run[b][1]++;
+      else {
+        flushRun(b);
+        run[b] = [oldLine[j], oldLine[j] + 1];
+      }
     }
   });
-  for (let k = gen.rows.at(-1)?.refEnd ?? 0; k < now.length; k++) lines[now[k]].push(JSON.stringify(map.refs[k])); // refs of a Graphify graph: no state, so no `prev`
-  return new Map(lines.flatMap((l, b) => (dirty[b] ? [[listFile("refs", b), linesText(l)]] : [])));
+  for (let k = gen.rows.at(-1)?.refEnd ?? 0; k < now.length; k++) addNew(now[k], k); // refs of a Graphify graph: no state, so no `prev`
+  return new Map(Array.from(dirty, (on, b) => (on ? [listFile("refs", b), (flushRun(b), flushFresh(b), Buffer.concat(parts[b]))] : null)).filter(Boolean));
 }
 
-// The new text of the files of a sharded map that may differ from the ones on disk.
+// The new content of the files of a sharded map that may differ from the ones on disk.
 function shardTexts(root, map, gen, prev) {
   const meta = Object.fromEntries(Object.entries(map).filter(([key]) => ![...WHOLE, ...SPLIT].includes(key)));
   const fileOf = new Map(map.symbols.map((s) => [s.id, s.file]));
@@ -134,20 +157,22 @@ function shardTexts(root, map, gen, prev) {
 }
 
 // Whether the file on disk already holds `bytes` (a link or a missing file does not).
-function holds(root, rel, bytes) {
+async function holds(root, rel, bytes) {
   try {
-    return readFileSync(regularFile(root, rel).full).equals(bytes);
+    return (await readFile(regularFile(root, rel).full)).equals(bytes);
   } catch {
     return false;
   }
 }
 
 // Writes a file next to its place and renames it over, so a reader never sees half a file; `skip` leaves a file that would not change.
-function put(root, rel, text, skip) {
-  const bytes = Buffer.from(text);
-  if (skip && holds(root, rel, bytes)) return;
-  writeStore(root, `${rel}.tmp`, bytes);
-  renameSync(join(root, `${rel}.tmp`), join(root, rel));
+async function put(root, rel, data, skip) {
+  const bytes = typeof data === "string" ? Buffer.from(data) : data;
+  if (skip && (await holds(root, rel, bytes))) return;
+  const temp = join(root, `${rel}.tmp`);
+  await rm(temp, { force: true });
+  await writeFile(temp, bytes, { flag: "wx" });
+  await rename(temp, join(root, rel));
 }
 
 // Whether the sharded map on disk is what the last save wrote: every file matches the seal (a crash between two writes leaves one that does not).
@@ -166,7 +191,7 @@ function intact(root) {
  * the state is written too (not when a Graphify graph or tool reports went in). The seal comes last and covers both. When the
  * map on disk is sharded the same way and intact, only the files that differ are written. Returns where it wrote.
  */
-export function saveMap(root, { map, gen, prev, stateful }, shard) {
+export async function saveMap(root, { map, gen, prev, stateful }, shard) {
   const sharded = shard || map.symbols.length + map.refs.length > SHARD_RECORDS;
   let base = sharded && prev?.sharded && intact(root) ? prev : null;
   let texts = null;
@@ -189,7 +214,7 @@ export function saveMap(root, { map, gen, prev, stateful }, shard) {
     return ".stalecut/map.json";
   }
   mkdirSync(join(root, paths.dir), { recursive: true });
-  for (const [rel, text] of texts) put(root, rel, text, base !== null);
+  await Promise.all([...texts].map(([rel, data]) => put(root, rel, data, base !== null)));
   writeSeal(root, [...layout(true), ...kept]);
   return ".stalecut/map/";
 }

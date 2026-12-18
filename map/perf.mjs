@@ -1,7 +1,7 @@
-// Measures the map on a generated Java project: cold build, warm build, a 20-file update and one `refs` card.
+// Measures the map on a generated Java project: cold build, warm build, three updates (a comment appended to 20 files, a line added at the top of 20 files, one widely used method renamed) and two `refs` cards.
 // Usage: node perf.mjs [--files 10000] [--keep]   (about 100 lines a file, so 10000 files is about 1M lines)
 import { spawnSync } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,7 +49,7 @@ function timed(args, ok = 0) {
   return { seconds: Number(process.hrtime.bigint() - start) / 1e9, stdout: done.stdout };
 }
 
-/** @returns {{files: number, floor: number, cold: number, warm: number, update: number, refs: number}} seconds for each step; `floor` is a command that does nothing (usage error, exit 2): the launcher and two Node starts every command pays */
+/** @returns {{files: number, floor: number, cold: number, warm: number, update: number, shift: number, rename: number, refs: number, refsUnused: number}} seconds for each step (`update` appends a comment to 20 files, `shift` adds a line at the top of 20 files so every line number in them moves, `rename` renames one method that other files call by name; `refs` is the card of a used class, which checks only the files it shows, `refsUnused` the card of a method that is not used, which checks every file of the map); `floor` is a command that does nothing (usage error, exit 2): the launcher and two Node starts every command pays */
 export function measure(root, files) {
   const paths = generate(root, files);
   const base = ["--root", root];
@@ -60,8 +60,16 @@ export function measure(root, files) {
   const changed = paths.filter((_, i) => i % step === 0).slice(0, UPDATE_FILES);
   for (const path of changed) appendFileSync(join(root, path), "// edited\n");
   const update = timed(["update", ...base, "--files", changed.join(",")]).seconds;
-  const refs = timed(["refs", `java:${paths[1]}#C1.m1`, ...base]).seconds;
-  return { files, floor, cold, warm, update, refs };
+  for (const path of changed) {
+    const file = join(root, path);
+    writeFileSync(file, readFileSync(file, "utf8").replace("\n", "\n// shifted\n"));
+  }
+  const shift = timed(["update", ...base, "--files", changed.join(",")]).seconds;
+  const refs = timed(["refs", `java:${paths[1]}#C1`, ...base]).seconds;
+  const refsUnused = timed(["refs", `java:${paths[1]}#C1.m1`, ...base]).seconds;
+  writeFileSync(join(root, paths[1]), readFileSync(join(root, paths[1]), "utf8").replace("int m1(", "int renamed("));
+  const rename = timed(["update", ...base, "--files", paths[1]]).seconds;
+  return { files, floor, cold, warm, update, shift, rename, refs, refsUnused };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

@@ -74,6 +74,8 @@ once a month: /stalecut sweep
 
 The writer and the reviewer are kept apart on purpose. An agent checking its own work tends to agree with itself.
 
+Found a wrong deletion? [Report it](https://github.com/gitAkaal/stalecut/issues/new?template=wrong-deletion.md).
+
 About the clean-up. Searching for callers misses code that's reached indirectly: reflection, serialization, manifests and config files, routes built from strings, DI, keep rules. So the sweep only deletes items it's certain about: private code that nothing refers to by any means, in a file that parsed cleanly (public or exported code is never certain; see `core.md` rule 6). Everything else waits for you to say yes. Each batch is a separate commit, a failing batch gets reverted, and nothing is merged or pushed for you. It's still only as safe as your tests. A project with no smoke run gets a weaker check.
 
 ## Install with the script

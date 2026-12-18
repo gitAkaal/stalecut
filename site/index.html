@@ -8,6 +8,11 @@
 <meta property="og:title" content="Stalecut">
 <meta property="og:description" content="Catch the old code AI agents leave behind. Free and open source.">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://gitakaal.github.io/stalecut/">
+<meta property="og:image" content="https://gitakaal.github.io/stalecut/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231B2634'/%3E%3Cpath d='M7 12h18M7 20h18' stroke='%23fff' stroke-width='2.5'/%3E%3Cpath d='M5 21.5 27 18' stroke='%23C7322B' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -32,6 +37,7 @@
     <a class="button" href="#install">Install it</a>
     <a class="button quiet" href="https://github.com/gitAkaal/stalecut">Read the code on GitHub</a>
   </p>
+  <p class="small"><a href="https://github.com/gitAkaal/stalecut/blob/main/CHANGELOG.md">v0.5.1 · what's new</a></p>
 </section>
 
 <section class="exhibit" aria-labelledby="ex1">
@@ -106,6 +112,7 @@
     <dd>Saved-data keys, entry points and security code. Never touched without you.</dd>
   </dl>
   <p>Your build and tests must pass before it starts. Code with no tests gets tests first. Deletions go in small batches, each one built and tested, and any batch that breaks something is reverted. It all lands on a separate branch, and nothing is merged or pushed for you.</p>
+  <p>Found a wrong deletion? <a href="https://github.com/gitAkaal/stalecut/issues/new?template=wrong-deletion.md">Report it</a>. That is the bug I most want to hear about.</p>
 </section>
 
 <section aria-labelledby="map">
@@ -143,7 +150,12 @@
   <p>Stalecut is a standard Agent Skill. Copy it into your project's <code>.agents/skills</code> folder with the install script, then ask your agent to "run stalecut". In Codex you can also type <code>$stalecut</code>.</p>
   <div class="cmd"><pre><code>git clone https://github.com/gitAkaal/stalecut
 ./stalecut/install.sh /path/to/your/project agents</code></pre><button type="button" class="copy">Copy</button></div>
-  <p class="small">Add <code>--no-map</code> to skip the map (<code>-NoMap</code> on Windows). On Windows: <code>powershell -ExecutionPolicy Bypass -File .\stalecut\install.ps1 -Target C:\path\to\project -Tool agents</code>. Rules for TypeScript, Python, Go and Kotlin/Android are included, and the right ones are picked for each change.</p>
+  <p class="small">Add <code>--no-map</code> to skip the map (<code>-NoMap</code> on Windows). On Windows: <code>powershell -ExecutionPolicy Bypass -File .\stalecut\install.ps1 -Target C:\path\to\project -Tool agents</code>. Rules for TypeScript, Python, Go, Java and Kotlin/Android are included, and the right ones are picked for each change.</p>
+</section>
+
+<section aria-labelledby="compare">
+  <h2 id="compare">How it compares</h2>
+  <p>SonarQube, knip, vulture and your linters find unused code and code smells, and they are good at it. Keep them. What they don't do is check whether an agent left the old version beside the new one, and they don't read each finding with a model to judge it. Stalecut does those two things and nothing else. Use it alongside them. It can read the reports of knip and vulture, but a report only backs up a finding. It never settles one.</p>
 </section>
 
 <section aria-labelledby="limits">

@@ -28,6 +28,7 @@ test("an import records the files it tested, a default import the default export
   const named = bind({ local: "helper", name: "helper", spec: "./lib" });
   assert.ok(named.keys.has("P:web/lib") && named.keys.has("P:web/lib.ts") && named.keys.has("N:helper"));
   assert.equal(named.refs[0].to, "ts:web/lib.ts#helper");
+  assert.deepEqual([...named.deps], ["web/lib.ts"], "the files the resolved refs point into");
   assert.ok(bind({ local: "d", name: "default", spec: "./lib" }).keys.has("D:web/lib.ts"));
   assert.ok(bind({ local: "ns", name: "*", spec: "./lib" }, [mention("ns", { kind: "use" })]).keys.has("A:web/lib.ts"));
 });

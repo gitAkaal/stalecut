@@ -35,9 +35,9 @@ const deepest = (found, file) => found
   .filter((m) => BUILDS_FOR[file.lang]?.includes(m.build) && within(m.path, file.path))
   .sort((a, b) => b.path.length - a.path.length)[0];
 
-function importEdges(files, symbols, refs, moduleOf) {
-  const fileOf = new Map(symbols.map((s) => [s.id, s.file]));
-  return refs.filter((r) => r.resolution === "resolved" && r.to).map((r) => [moduleOf.get(r.file), moduleOf.get(fileOf.get(r.to)), "imports"])
+// A file that resolves a ref into a file of another module depends on that module.
+function importEdges(fileDeps, moduleOf) {
+  return [...fileDeps].flatMap(([file, targets]) => [...targets].map((target) => [moduleOf.get(file), moduleOf.get(target), "imports"]))
     .filter(([from, to]) => from && to && from !== to);
 }
 
@@ -58,10 +58,10 @@ function moduleRecords(found, edges) {
 /**
  * Finds the modules (one per build file, nearest to the file wins) and their dependencies: declared in build
  * files, plus the ones the code imports across module borders. Sets `module` on every file record.
- * @param {{root: string, entries: {path: string}[], files: object[], symbols: object[], refs: object[]}} input
+ * @param {{root: string, entries: {path: string}[], files: object[], fileDeps: Map<string, Set<string>>}} input `fileDeps` says, per file, which files its resolved refs point into
  * @returns {object[]} module records (schema `modules`)
  */
-export function buildModules({ root, entries, files, symbols, refs }) {
+export function buildModules({ root, entries, files, fileDeps }) {
   const seen = new Set();
   const found = entries.filter((e) => Object.hasOwn(BUILD_FILES, posix.basename(e.path))).map((e) => readModule(root, e))
     .filter((m) => !seen.has(m.id) && seen.add(m.id));
@@ -70,6 +70,6 @@ export function buildModules({ root, entries, files, symbols, refs }) {
     file.module = deepest(found, file)?.id ?? null;
     moduleOf.set(file.path, file.module);
   }
-  const edges = [...declaredEdges(found), ...importEdges(files, symbols, refs, moduleOf)];
+  const edges = [...declaredEdges(found), ...importEdges(fileDeps, moduleOf)];
   return moduleRecords(found, edges);
 }

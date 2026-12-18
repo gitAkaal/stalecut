@@ -89,7 +89,7 @@ function mentions(raw, bound, scope, view) {
   const base = { from: raw.from, name: raw.name, kind: raw.kind, line: raw.line };
   const pick = (candidates) => {
     const unique = candidates.length === 1;
-    return [{ ...base, to: unique ? candidates[0].id : null, resolution: unique ? "resolved" : "name" }];
+    return [{ ...base, to: unique ? candidates[0].id : null, resolution: unique ? "resolved" : "name", target: unique ? candidates[0] : null }];
   };
   if (bound && !bound.name) {
     // namespace import: `ns.x` binds to x; a bare `ns` may reach any of its names; `ns` before a dot needs nothing
@@ -97,7 +97,7 @@ function mentions(raw, bound, scope, view) {
     return raw.qualifies ? [] : bound.files.flatMap(view.topLevel).map((s) => ({ ...base, name: s.name, to: null, resolution: "name" }));
   }
   if (bound && !raw.member) {
-    return [{ ...base, name: bound.name, to: bound.symbol?.id ?? null, resolution: bound.symbol ? "resolved" : "name" }];
+    return [{ ...base, name: bound.name, to: bound.symbol?.id ?? null, resolution: bound.symbol ? "resolved" : "name", target: bound.symbol }];
   }
   return pick(raw.member ? [] : view.topIn(scope, raw.name));
 }
@@ -117,27 +117,30 @@ function bindTarget(binding, file, view) {
 /**
  * Binds the refs of one file.
  * @param {{path: string, lang: object, extracted: object}} file
- * @returns {{refs: object[], keys: Set<string>}} the refs, and the keys of everything they were read from
+ * @returns {{refs: object[], keys: Set<string>, deps: Set<string>}} the refs, the keys of everything they were read from, and the files their resolved refs point into
  */
 export function resolveFile(file, world) {
   const keys = new Set();
+  const deps = new Set();
   const view = viewOf(world, keys);
   const refs = [];
   const bindings = new Map();
-  const add = (partial) => {
+  const add = ({ target, ...partial }) => {
     const ref = { from: null, to: null, kind: "use", file: file.path, resolution: "name", source: "parser", ...partial };
     const selfRef = ref.to !== null && ref.to === ref.from;
-    if (!selfRef && (ref.to || view.hasName(ref.name))) refs.push(ref);
+    if (selfRef || !(ref.to || view.hasName(ref.name))) return;
+    refs.push(ref);
+    if (target) deps.add(target.file);
   };
 
   for (const binding of file.extracted.bindings) {
     const target = bindTarget(binding, file, view);
     if (binding.local) bindings.set(binding.local, target);
-    if (target.name) add({ name: target.name, kind: "import", line: binding.line, to: target.symbol?.id ?? null, resolution: target.symbol ? "resolved" : "name" });
+    if (target.name) add({ name: target.name, kind: "import", line: binding.line, to: target.symbol?.id ?? null, resolution: target.symbol ? "resolved" : "name", target: target.symbol });
   }
   const scope = file.lang.adapter.scopeFiles(file.path, view.index);
   for (const raw of file.extracted.refs) {
     mentions(raw, bindings.get(raw.member ? raw.qualifier : raw.name), scope, view).forEach(add);
   }
-  return { refs, keys };
+  return { refs, keys, deps };
 }

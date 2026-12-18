@@ -46,13 +46,14 @@ export async function buildMap(root, { graphify = null, reports = null, only = n
   const entries = listFiles(root, (path) => rules.wants(path) || isBuildFile(path));
   const { files, parsed } = await parseFiles(root, entries, only);
   const world = makeWorld(parsed);
-  const parserRefs = parsed.flatMap((f) => resolveFile(f, world).refs);
+  const resolved = parsed.map((f) => resolveFile(f, world));
+  const parserRefs = resolved.flatMap((r) => r.refs);
   const hiddenWorld = makeHiddenWorld({ entries, parsed, rules });
   const hidden = entries.flatMap((e) => hiddenFor(e.path, hiddenWorld, root).hidden);
   const symbols = withImplicitRoots(parsed.flatMap((f) => f.extracted.symbols), implicitRoots(rules.source, parsed));
   const graph = graphify ? readGraphify(root, graphify, symbols, parserRefs) : null;
   const refs = [...parserRefs, ...(graph?.refs ?? [])];
-  const modules = buildModules({ root, entries, files, symbols, refs });
+  const modules = buildModules({ root, entries, files, fileDeps: new Map(parsed.map((f, i) => [f.path, resolved[i].deps])) });
   const evidence = reports ? readReports(root, reports, files, symbols) : NO_EVIDENCE;
   const used = new Set(parsed.map((f) => f.lang));
   const map = {

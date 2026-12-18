@@ -7571,14 +7571,14 @@ function mentions(raw, bound, scope, view) {
   const base = { from: raw.from, name: raw.name, kind: raw.kind, line: raw.line };
   const pick = (candidates) => {
     const unique = candidates.length === 1;
-    return [{ ...base, to: unique ? candidates[0].id : null, resolution: unique ? "resolved" : "name" }];
+    return [{ ...base, to: unique ? candidates[0].id : null, resolution: unique ? "resolved" : "name", target: unique ? candidates[0] : null }];
   };
   if (bound && !bound.name) {
     if (raw.member) return pick(view.topIn(bound.files, raw.name));
     return raw.qualifies ? [] : bound.files.flatMap(view.topLevel).map((s) => ({ ...base, name: s.name, to: null, resolution: "name" }));
   }
   if (bound && !raw.member) {
-    return [{ ...base, name: bound.name, to: bound.symbol?.id ?? null, resolution: bound.symbol ? "resolved" : "name" }];
+    return [{ ...base, name: bound.name, to: bound.symbol?.id ?? null, resolution: bound.symbol ? "resolved" : "name", target: bound.symbol }];
   }
   return pick(raw.member ? [] : view.topIn(scope, raw.name));
 }
@@ -7594,24 +7594,27 @@ function bindTarget(binding, file, view) {
 }
 function resolveFile(file, world) {
   const keys = /* @__PURE__ */ new Set();
+  const deps = /* @__PURE__ */ new Set();
   const view = viewOf(world, keys);
   const refs2 = [];
   const bindings = /* @__PURE__ */ new Map();
-  const add2 = (partial) => {
+  const add2 = ({ target, ...partial }) => {
     const ref2 = { from: null, to: null, kind: "use", file: file.path, resolution: "name", source: "parser", ...partial };
     const selfRef = ref2.to !== null && ref2.to === ref2.from;
-    if (!selfRef && (ref2.to || view.hasName(ref2.name))) refs2.push(ref2);
+    if (selfRef || !(ref2.to || view.hasName(ref2.name))) return;
+    refs2.push(ref2);
+    if (target) deps.add(target.file);
   };
   for (const binding of file.extracted.bindings) {
     const target = bindTarget(binding, file, view);
     if (binding.local) bindings.set(binding.local, target);
-    if (target.name) add2({ name: target.name, kind: "import", line: binding.line, to: target.symbol?.id ?? null, resolution: target.symbol ? "resolved" : "name" });
+    if (target.name) add2({ name: target.name, kind: "import", line: binding.line, to: target.symbol?.id ?? null, resolution: target.symbol ? "resolved" : "name", target: target.symbol });
   }
   const scope = file.lang.adapter.scopeFiles(file.path, view.index);
   for (const raw of file.extracted.refs) {
     mentions(raw, bindings.get(raw.member ? raw.qualifier : raw.name), scope, view).forEach(add2);
   }
-  return { refs: refs2, keys };
+  return { refs: refs2, keys, deps };
 }
 
 // src/verdict.mjs
@@ -14444,9 +14447,8 @@ function declaredEdges(found) {
   return found.flatMap((m) => m.deps.map((d) => d.path === void 0 ? byName.get(`${m.build}:${m.key(d.name)}`) : byDir.get(`${m.build}:${posix8.normalize(d.path)}`)).filter((to) => to && to !== m).map((to) => [m.id, to.id, "build-file"]));
 }
 var deepest = (found, file) => found.filter((m) => BUILDS_FOR[file.lang]?.includes(m.build) && within(m.path, file.path)).sort((a, b) => b.path.length - a.path.length)[0];
-function importEdges(files, symbols, refs2, moduleOf) {
-  const fileOf2 = new Map(symbols.map((s) => [s.id, s.file]));
-  return refs2.filter((r) => r.resolution === "resolved" && r.to).map((r) => [moduleOf.get(r.file), moduleOf.get(fileOf2.get(r.to)), "imports"]).filter(([from, to]) => from && to && from !== to);
+function importEdges(fileDeps, moduleOf) {
+  return [...fileDeps].flatMap(([file, targets2]) => [...targets2].map((target) => [moduleOf.get(file), moduleOf.get(target), "imports"])).filter(([from, to]) => from && to && from !== to);
 }
 function moduleRecords(found, edges) {
   const best = /* @__PURE__ */ new Map();
@@ -14460,7 +14462,7 @@ function moduleRecords(found, edges) {
     return { id, path: path2, build: build3, deps: mine.map(([to]) => to).sort(), source };
   }).sort((a, b) => a.id < b.id ? -1 : 1);
 }
-function buildModules({ root, entries, files, symbols, refs: refs2 }) {
+function buildModules({ root, entries, files, fileDeps }) {
   const seen = /* @__PURE__ */ new Set();
   const found = entries.filter((e) => Object.hasOwn(BUILD_FILES, posix8.basename(e.path))).map((e) => readModule(root, e)).filter((m) => !seen.has(m.id) && seen.add(m.id));
   const moduleOf = /* @__PURE__ */ new Map();
@@ -14468,7 +14470,7 @@ function buildModules({ root, entries, files, symbols, refs: refs2 }) {
     file.module = deepest(found, file)?.id ?? null;
     moduleOf.set(file.path, file.module);
   }
-  const edges = [...declaredEdges(found), ...importEdges(files, symbols, refs2, moduleOf)];
+  const edges = [...declaredEdges(found), ...importEdges(fileDeps, moduleOf)];
   return moduleRecords(found, edges);
 }
 
@@ -18879,13 +18881,14 @@ async function buildMap(root, { graphify = null, reports = null, only = null } =
   const entries = listFiles(root, (path2) => rules.wants(path2) || isBuildFile(path2));
   const { files, parsed } = await parseFiles(root, entries, only);
   const world = makeWorld(parsed);
-  const parserRefs = parsed.flatMap((f) => resolveFile(f, world).refs);
+  const resolved = parsed.map((f) => resolveFile(f, world));
+  const parserRefs = resolved.flatMap((r) => r.refs);
   const hiddenWorld = makeHiddenWorld({ entries, parsed, rules });
   const hidden = entries.flatMap((e) => hiddenFor(e.path, hiddenWorld, root).hidden);
   const symbols = withImplicitRoots(parsed.flatMap((f) => f.extracted.symbols), implicitRoots(rules.source, parsed));
   const graph = graphify ? readGraphify(root, graphify, symbols, parserRefs) : null;
   const refs2 = [...parserRefs, ...graph?.refs ?? []];
-  const modules = buildModules({ root, entries, files, symbols, refs: refs2 });
+  const modules = buildModules({ root, entries, files, fileDeps: new Map(parsed.map((f, i2) => [f.path, resolved[i2].deps])) });
   const evidence = reports ? readReports(root, reports, files, symbols) : NO_EVIDENCE;
   const used = new Set(parsed.map((f) => f.lang));
   const map = {

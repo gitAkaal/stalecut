@@ -37,7 +37,7 @@ const rowShape = shape({
 /** The meta part of the state (state.mjs). */
 export const validMeta = shape({ key: shape({ build: str, schema: int }), sharded: (v) => typeof v === "boolean", generated: (v) => typeof v === "boolean", count: int, names: list(str), rows: list(rowShape) });
 export const validSymbols = list(symbol);
-export const validHidden = list(shape({ to: opt(str), name: str, via: str, file: path, line: int, match: str }));
+export const validHidden = list(shape({ to: opt(str), name: str, via: str, file: path, line: int, match: str, langs: (v) => v === undefined || list(str)(v) }));
 
 const num = (v) => typeof v === "number";
 const stat = (e) => Array.isArray(e) && e.length === 4 && num(e[0]) && int(e[1]) && num(e[2]) && hash(e[3]);

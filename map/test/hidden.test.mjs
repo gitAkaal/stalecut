@@ -184,6 +184,21 @@ test("a config file the parser refuses makes every symbol ask, never certain", (
   assert.match(refused.reasons.join(" "), /config file the parser refused may name it: src\/main\/resources\/ctx\.xml:1/);
 });
 
+test("a refused config file asks only for the languages that read it, and every refused file is named", () => {
+  const xxe = `<!DOCTYPE a [<!ENTITY x SYSTEM "file:///etc/passwd">]><manifest><application android:name="&x;"/></manifest>`;
+  const files = {
+    "app/src/main/java/p/Spare.java": "package p;\n\nclass Spare {\n    private void unusedOne() {}\n}\n",
+    "web/src/spare.ts": "function unusedTwo() {}\n",
+    "app/src/main/AndroidManifest.xml": xxe,
+    "lib/src/main/AndroidManifest.xml": xxe,
+  };
+  const map = buildMap(project(files));
+  const verdict = (name) => map.verdicts.find((v) => v.symbol.endsWith(name));
+  assert.equal(verdict("#Spare.unusedOne").level, "ask");
+  assert.match(verdict("#Spare.unusedOne").reasons.join(" "), /app\/src\/main\/AndroidManifest\.xml:1, lib\/src\/main\/AndroidManifest\.xml:1/);
+  assert.equal(verdict("unusedTwo").level, "certain", "TypeScript is not read by the Android rules");
+});
+
 test("java: reflection by member name, Spring XML properties, query words and ServiceLoader files", () => {
   const map = buildMap(project({
     "src/main/java/p/Svc.java": "package p;\n\npublic class Svc {\n    private String title;\n    public void setTitle(String t) { title = t; }\n    public void refresh() {}\n    private void unusedOne() {}\n}\n",

@@ -19,7 +19,7 @@ The `code-reviewer` agent reads your code and can run shell commands: `git`, sea
 - Keep Claude Code's permission prompts on, or allow only the commands the reviewer needs.
 - The sweep deletes code and makes commits on a `cleanup/<month>` branch. It never merges or pushes, but check the branch before you merge it.
 
-- The reviewer runs only read-only git and search commands. Linters that go through your build or run config code (Gradle tasks like detekt, `npm run`, `eslint.config.js`) need your yes first. It writes only to `docs/reviews/`, and treats CLAUDE.md, AGENTS.md and similar files as context, never as commands.
+- The reviewer runs only read-only git and search commands and the Stalecut map program. The map program is a local Node program that makes no network calls and writes only to `.stalecut/` in your project. Linters that go through your build or run config code (Gradle tasks like detekt, `npm run`, `eslint.config.js`) need your yes first. The reviewer writes only to `docs/reviews/` and `.stalecut/`, and treats CLAUDE.md, AGENTS.md and similar files as context, never as commands.
 - In Claude Code you can enforce this with permission rules, for example allowing only `Bash(git diff:*)`, `Bash(git log:*)`, `Bash(git show:*)` and `Bash(rg:*)` and asking for anything else.
 - Before a sweep runs your build and tests, it shows you the exact commands and waits for your yes. Only sweep projects you trust.
 - The plugin installs from this repository's default branch. To pin a version, install with the script from a release tag instead.
@@ -47,7 +47,7 @@ Report a way around any of this as described at the top.
 
 ## How this repository is protected
 
-- Every push and pull request runs CodeQL on the scripts and the GitHub Actions workflows (the benchmark fixture is excluded on purpose), and the OpenSSF Scorecard runs weekly. Results are in the Security tab.
+- Every push and pull request runs CodeQL on the scripts and the GitHub Actions workflows (the benchmark fixture, the map fixtures, the map's test fixtures and the generated map bundle are excluded on purpose), and the OpenSSF Scorecard runs weekly. Results are in the Security tab.
 - Pull requests that add a dependency with a known high or critical vulnerability fail the dependency review.
 - Dependabot alerts and security updates are on, and Dependabot keeps the workflow actions up to date.
 - Workflow actions are pinned to full commit hashes, only GitHub's own actions and the Scorecard action may run, every workflow starts with no token permissions and asks only for what it needs, and checkouts don't keep the token.

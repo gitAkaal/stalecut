@@ -16,7 +16,10 @@ const span = (v) => Array.isArray(v) && v.length === 2 && line(v[0]) && line(v[1
 
 const symbol = shape({ id: str, name: str, kind: str, file: path, span, visibility: oneOf("public", "private"), roots: list(str), overrides: list(str), fingerprint: str });
 const ref = shape({ from: opt(str), name: str, kind: str, line });
-const extracted = shape({ symbols: list(symbol), refs: list(ref), bindings: list(shape({})), strings: list(shape({})), annotations: list(shape({})), contracts: list(shape({})), defaultExport: opt(str), namespace: opt(str) });
+const extracted = shape({
+  symbols: list(symbol), refs: list(ref), bindings: list(shape({})), strings: list(shape({})), annotations: list(shape({})), contracts: list(shape({})),
+  defaultExport: opt(str), namespace: opt(str),
+});
 const STATUS = /^(parsed|errors|skipped:[a-z]+)$/;
 
 /** A parse-cache entry for the file `file`: its status, and what was extracted (null when skipped). */
@@ -36,8 +39,11 @@ export const validMeta = shape({ key: shape({ build: str, schema: int }), sharde
 export const validSymbols = list(symbol);
 export const validHidden = list(shape({ to: opt(str), name: str, via: str, file: path, line: int, match: str }));
 
+const num = (v) => typeof v === "number";
+const stat = (e) => Array.isArray(e) && e.length === 4 && num(e[0]) && int(e[1]) && num(e[2]) && hash(e[3]);
+
 /** The stat index: `{ at, files: { path: [ctimeMs, size, ino, sha256] } }`. */
-export const validIndex = shape({ at: (v) => typeof v === "number", files: (files) => files !== null && typeof files === "object" && Object.values(files).every((e) => Array.isArray(e) && e.length === 4 && typeof e[0] === "number" && int(e[1]) && typeof e[2] === "number" && hash(e[3])) });
+export const validIndex = shape({ at: num, files: (files) => files !== null && typeof files === "object" && Object.values(files).every(stat) });
 
 /** The seal of the map: `{ "<map file>": [ino, ctimeMs] }`. */
 export const validSeal = (v) => v !== null && typeof v === "object" && !Array.isArray(v) && Object.values(v).every((e) => Array.isArray(e) && e.length === 2 && e.every((n) => typeof n === "number"));
@@ -45,5 +51,7 @@ export const validSeal = (v) => v !== null && typeof v === "object" && !Array.is
 /** A baseline file: `{ schema: 1, items: [{ fingerprint, key, rule, module, symbol, size }] }`. */
 export const validBaseline = shape({ schema: (v) => v === 1, items: list(shape({ fingerprint: str, key: str, rule: str, module: str, symbol: opt(str), size: int })) });
 
+const decision = shape({ decision: oneOf("keep", "delete", "skip"), sha256: hash });
+
 /** The sweep state: `{ schema: 1, decisions: { symbolId: { decision, sha256 } } }`. */
-export const validSweep = shape({ schema: (v) => v === 1, decisions: (d) => d !== null && typeof d === "object" && !Array.isArray(d) && Object.values(d).every(shape({ decision: oneOf("keep", "delete", "skip"), sha256: hash })) });
+export const validSweep = shape({ schema: (v) => v === 1, decisions: (d) => d !== null && typeof d === "object" && !Array.isArray(d) && Object.values(d).every(decision) });

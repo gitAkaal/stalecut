@@ -15,13 +15,21 @@ import { loadForCard, loadMap, saveMap } from "./store.mjs";
 
 const DEFAULT_BUDGET = 40000;
 const USAGE = `Usage: stalecut-map <command> [--root DIR] [--text]
-  build [--graphify FILE] [--reports DIR] [--shard] [--fresh]   parse the project and write .stalecut/map.json (shards in .stalecut/map/ with --shard or above 100000 symbols and refs); --graphify and --reports are read only when named; --fresh drops the parse cache first (use it on a branch that is not yours)
-  update --files a,b | --stdin   rebuild after a change: only the listed files, new files, changed config files and the files that depend on what changed are done again; the rest comes from .stalecut/state, and a sharded map is rewritten only where it differs. The result equals a build
+  build [--graphify FILE] [--reports DIR] [--shard] [--fresh]
+      parse the project and write .stalecut/map.json (shards in .stalecut/map/ with --shard or above 100000 symbols and refs);
+      --graphify and --reports are read only when named; --fresh drops the parse cache first (use it on a branch that is not yours)
+  update --files a,b | --stdin
+      rebuild after a change: only the listed files, new files, changed config files and the files that depend on what changed
+      are done again; the rest comes from .stalecut/state, and a sharded map is rewritten only where it differs. The result equals a build
   refs <symbol-id|file:line>   print one card: the symbol, its body, its refs and its verdict
   unused [--files a,b] [--module ID] [--dir FOLDER]   symbols that are not used, with verdict and reasons
   modules [--mermaid]          the module graph, its cycles and leaf modules; --mermaid draws it as a flowchart
-  baseline write | check --baseline FILE   write .stalecut/baseline.json from the current findings; check compares with the file you name (a baseline hides findings, so none is read by default) and fails (exit 1) on a new or worse finding, or more findings of a rule in a module than the baseline
-  cards [--budget TOKENS] [--dir FOLDER] [--resume] [--keep ID] [--delete ID] [--skip ID]   the sweep queue as cards under a token budget (default ${DEFAULT_BUDGET}); the ids are remembered in .stalecut/sweep-state.json, and --resume leaves decided items out`;
+  baseline write | check --baseline FILE
+      write .stalecut/baseline.json from the current findings; check compares with the file you name (a baseline hides findings,
+      so none is read by default) and fails (exit 1) on a new or worse finding, or more findings of a rule in a module than the baseline
+  cards [--budget TOKENS] [--dir FOLDER] [--resume] [--keep ID] [--delete ID] [--skip ID]
+      the sweep queue as cards under a token budget (default ${DEFAULT_BUDGET}); the ids are remembered in
+      .stalecut/sweep-state.json, and --resume leaves decided items out`;
 
 async function build(root, values, only = null) {
   if (values.fresh) {
@@ -34,7 +42,10 @@ async function build(root, values, only = null) {
   const count = (test) => map.files.filter((f) => test(f.status)).length;
   const levels = Object.fromEntries(["certain", "likely", "ask", "used"].map((l) => [l, map.verdicts.filter((v) => v.level === l).length]));
   const result = { files: map.files.length, symbols: map.symbols.length, refs: map.refs.length, errors: count((s) => s === "errors"), skipped: count((s) => s.startsWith("skipped")), verdicts: levels, out };
-  const text = `Map ${only ? "updated" : "built"}: ${result.files} files, ${result.symbols} symbols, ${result.refs} refs (${result.errors} with syntax errors, ${result.skipped} skipped) -> ${result.out}\nVerdicts: ${Object.entries(levels).map(([l, n]) => `${n} ${l}`).join(", ")}`;
+  const stats = `${result.files} files, ${result.symbols} symbols, ${result.refs} refs`;
+  const flaws = `${result.errors} with syntax errors, ${result.skipped} skipped`;
+  const verdicts = Object.entries(levels).map(([l, n]) => `${n} ${l}`).join(", ");
+  const text = `Map ${only ? "updated" : "built"}: ${stats} (${flaws}) -> ${result.out}\nVerdicts: ${verdicts}`;
   return { result, text };
 }
 
@@ -83,7 +94,16 @@ function baseline(root, action, file) {
   const result = checkBaseline(root, map, file);
   const line = (item) => `  ${item.rule}  ${item.symbol ?? item.key}`;
   const trend = Object.entries(result.counts).map(([module, rules]) => `  ${module}: ${Object.entries(rules).map(([rule, [was, now]]) => `${rule} ${was} -> ${now}`).join(", ")}`);
-  const text = [result.ok ? "Baseline check passed." : "Baseline check FAILED.", ...result.new.length ? ["new:", ...result.new.map(line)] : [], ...result.worse.length ? ["worse:", ...result.worse.map((w) => `${line(w)}  (${w.was} -> ${w.size} lines)`)] : [], ...result.over.length ? ["over the baseline:", ...result.over.map((o) => `  ${o.module}  ${o.rule}  ${o.baseline} -> ${o.now}`)] : [], "findings per module (baseline -> now):", ...trend].join("\n");
+  const worse = result.worse.map((w) => `${line(w)}  (${w.was} -> ${w.size} lines)`);
+  const over = result.over.map((o) => `  ${o.module}  ${o.rule}  ${o.baseline} -> ${o.now}`);
+  const text = [
+    result.ok ? "Baseline check passed." : "Baseline check FAILED.",
+    ...(result.new.length ? ["new:", ...result.new.map(line)] : []),
+    ...(worse.length ? ["worse:", ...worse] : []),
+    ...(over.length ? ["over the baseline:", ...over] : []),
+    "findings per module (baseline -> now):",
+    ...trend,
+  ].join("\n");
   return { result, text, status: result.ok ? 0 : 1 };
 }
 
@@ -99,11 +119,29 @@ function cards(root, values) {
 }
 
 /** Runs one command. Exit codes: 0 ok, 2 usage or fatal error. */
-export async function main(argv) {
+async function main(argv) {
   try {
     const { values, positionals } = parseArgs({
       args: argv, allowPositionals: true,
-      options: { root: { type: "string", default: "." }, text: { type: "boolean" }, files: { type: "string" }, module: { type: "string" }, budget: { type: "string" }, graphify: { type: "string" }, reports: { type: "string" }, mermaid: { type: "boolean" }, shard: { type: "boolean" }, fresh: { type: "boolean" }, baseline: { type: "string" }, stdin: { type: "boolean" }, dir: { type: "string" }, resume: { type: "boolean" }, keep: { type: "string", multiple: true }, delete: { type: "string", multiple: true }, skip: { type: "string", multiple: true } },
+      options: {
+        root: { type: "string", default: "." },
+        text: { type: "boolean" },
+        files: { type: "string" },
+        module: { type: "string" },
+        budget: { type: "string" },
+        graphify: { type: "string" },
+        reports: { type: "string" },
+        mermaid: { type: "boolean" },
+        shard: { type: "boolean" },
+        fresh: { type: "boolean" },
+        baseline: { type: "string" },
+        stdin: { type: "boolean" },
+        dir: { type: "string" },
+        resume: { type: "boolean" },
+        keep: { type: "string", multiple: true },
+        delete: { type: "string", multiple: true },
+        skip: { type: "string", multiple: true },
+      },
     });
     const [command, query] = positionals;
     const root = realpathSync(resolve(values.root));

@@ -73,8 +73,8 @@ function makeGraph({ files, symbols, symbolFile, refs, names }) {
 
 // What the verdicts need besides the graph: hidden references by symbol and by name, security findings, skipped files.
 function makeContext({ files, hidden, findings }) {
-  const ctx = { hiddenTo: new Map(), hiddenName: new Map(), security: new Map() };
-  for (const h of hidden) push(h.to ? ctx.hiddenTo : ctx.hiddenName, h.to ?? h.name, h);
+  const ctx = { hiddenTo: new Map(), hiddenName: new Map(), security: new Map(), unreadable: hidden.find((h) => h.match === "unreadable") };
+  for (const h of hidden.filter((x) => x !== ctx.unreadable)) push(h.to ? ctx.hiddenTo : ctx.hiddenName, h.to ?? h.name, h);
   for (const f of findings.filter((x) => x.kind === "security" && x.symbol)) push(ctx.security, f.symbol, f);
   ctx.skipped = files.filter((f) => f.status.startsWith("skipped")).map((f) => ({ family: FAMILY[f.lang], module: f.module }));
   return ctx;
@@ -88,6 +88,7 @@ function intrinsic(s, file, ctx) {
   const likely = s.visibility === "public" ? ["public API: code outside the project may use it"] : [];
   if (file.status === "errors") ask.push("file has syntax errors");
   if (ctx.skipped.some((k) => k.family === FAMILY[file.lang] && (k.module === file.module || k.module === null || file.module === null))) ask.push("a skipped file of this language and module may reference it");
+  if (ctx.unreadable) ask.push(`a config file the parser refused may name it: ${place(ctx.unreadable)}`);
   if (SECURITY.test(`${s.name} ${s.file}`)) ask.push("security code");
   for (const f of ctx.security.get(s.id) ?? []) ask.push(`security finding: ${f.tool} ${f.rule} ${f.file}:${f.line}`);
   for (const h of hiddenOf(s, ctx)) {

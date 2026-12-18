@@ -22,7 +22,6 @@ export function random(seed) {
 }
 
 const NAMES = ["m0", "m1", "m2", "m3", "m4"];
-const PKGS = ["p0", "p1", "p2"];
 const BIG = `// ${"x".repeat(1_000_100)}\n`;
 const lines = (count, text) => Array.from({ length: count }, () => text);
 

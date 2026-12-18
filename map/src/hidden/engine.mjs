@@ -148,7 +148,9 @@ export function hiddenFor(path, world, root) {
   const mine = rules.text.filter((r) => r.matches(path));
   const source = mine.length ? readSource(root, path) : {};
   for (const rule of source.text === undefined ? [] : mine) {
-    for (const m of extractText(rule, source.text, path)) emit(binder.bind(m, path), rule.via, m.line);
+    const mentions = extractText(rule, source.text, path);
+    if (mentions === null) emit([{ to: null, name: "", match: "unreadable" }], rule.via, 1);
+    else for (const m of mentions) emit(binder.bind(m, path), rule.via, m.line);
   }
   if (file) {
     annotationRoots(file, rules.source, world, record);

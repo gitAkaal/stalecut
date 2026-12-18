@@ -65,6 +65,55 @@ export function makeBinderWorld(parsed) {
   return { byFile, byId, byName, fqns, stems, order, topOf: (path) => (byFile.get(path)?.extracted.symbols ?? []).filter(isTopLevel) };
 }
 
+const hitsFor = (world, ids, match) => ids.map((to) => ({ to, name: world.byId().get(to).name, match }));
+
+function nameHit(world, record, name) {
+  record(`N:${name}`);
+  const ids = world.byName().get(name);
+  return ids ? [{ to: ids.length === 1 ? ids[0] : null, name, match: "exact" }] : [];
+}
+
+function topHits(world, record, paths, match) {
+  return hitsFor(world, paths.flatMap((p) => (record(`A:${p}`), world.topOf(p).map((s) => s.id))), match);
+}
+
+// A class or function by its dotted name (`a.b.Foo`, `.Foo` relative to the package, `pkg.mod:func`, `Outer$Inner`), else by simple name.
+function fqnHits(world, record, raw) {
+  const value = raw.replace(/^\./, "").replace(/\(.*$|[#]\w*$|::\w*$/, "").replace(/[:$]/g, ".");
+  const { list, last: byLast } = world.fqns();
+  if (/[*?]/.test(value)) {
+    record("*");
+    const test = dottedRegExp(value);
+    return hitsFor(world, list.filter(([name]) => test.test(name)).slice(0, MAX_PATTERN_HITS).map(([, id]) => id), "pattern");
+  }
+  const last = value.slice(value.lastIndexOf(".") + 1);
+  record(`N:${last}`);
+  const exact = value.includes(".") ? (byLast.get(last) ?? []).filter(([name]) => name === value || name.endsWith(`.${value}`)).map(([, id]) => id) : [];
+  return exact.length ? hitsFor(world, exact, "exact") : nameHit(world, record, last);
+}
+
+// Source files a path or glob names (relative to `from`, with or without the build-output folder and extension).
+function filesFor(world, record, raw, from) {
+  const value = stemOf(raw.replace(/^(classpath\*?:|file:)/, "")).replace(/\/index$/, "");
+  const relative = value.startsWith(".") ? posix.join(posix.dirname(from), value) : value.replace(/^\/+/, "");
+  const first = relative.split("/");
+  const wanted = [relative, OUTPUT_DIRS.has(first[0]) ? first.slice(1).join("/") : null].filter(Boolean);
+  const { whole, suffix } = world.stems();
+  if (/[*?]/.test(relative)) {
+    record("*");
+    const tests = wanted.map((w) => globToRegExp(`**/${w}`));
+    return { files: [...whole.entries()].filter(([stem]) => tests.some((t) => t.test(stem))).flatMap(([, paths]) => paths), match: "pattern" };
+  }
+  return { files: wanted.flatMap((w) => (record(`S:${w}`), suffix.get(w) ?? [])), match: "exact" };
+}
+
+// The symbols inside the hit symbols (`a.b.m` inside `a.b`), in project order: they sit in the hit's own file, so only those files are read.
+function membersOf(world, record, hits, members) {
+  const inside = (id) => hits.some((h) => h.to && id.startsWith(`${h.to}.`));
+  const files = [...new Set(hits.filter((h) => h.to).map((h) => (record(`M:${h.to}`), world.byId().get(h.to).file)))].sort((a, b) => world.order().get(a) - world.order().get(b));
+  return files.flatMap((file) => world.byFile.get(file).extracted.symbols).filter((s) => inside(s.id) && (members === true || members.includes(s.name)));
+}
+
 /**
  * Binds the values rules find (class names, member names, paths, template properties) to symbols.
  * A hit is { to, name, match }: `to` is the symbol when exactly one bears the name or fits the path, else null,
@@ -72,71 +121,27 @@ export function makeBinderWorld(parsed) {
  * passed to `record` as a dependency key (`N:name`, `A:path`, `S:stem`, `M:symbol`, `*`; see resolve.mjs).
  */
 export function makeBinder(world, record) {
-  const nameHit = (name) => {
-    record(`N:${name}`);
-    const ids = world.byName().get(name);
-    return ids ? [{ to: ids.length === 1 ? ids[0] : null, name, match: "exact" }] : [];
-  };
-  const hitsFor = (ids, match) => ids.map((to) => ({ to, name: world.byId().get(to).name, match }));
-  const topHits = (paths, match) => hitsFor(paths.flatMap((p) => (record(`A:${p}`), world.topOf(p).map((s) => s.id))), match);
-
-  // A class or function by its dotted name (`a.b.Foo`, `.Foo` relative to the package, `pkg.mod:func`, `Outer$Inner`), else by simple name.
-  const fqn = (raw) => {
-    const value = raw.replace(/^\./, "").replace(/\(.*$|[#]\w*$|::\w*$/, "").replace(/[:$]/g, ".");
-    const { list, last: byLast } = world.fqns();
-    if (/[*?]/.test(value)) {
-      record("*");
-      const test = dottedRegExp(value);
-      return hitsFor(list.filter(([name]) => test.test(name)).slice(0, MAX_PATTERN_HITS).map(([, id]) => id), "pattern");
-    }
-    const last = value.slice(value.lastIndexOf(".") + 1);
-    record(`N:${last}`);
-    const exact = value.includes(".") ? (byLast.get(last) ?? []).filter(([name]) => name === value || name.endsWith(`.${value}`)).map(([, id]) => id) : [];
-    return exact.length ? hitsFor(exact, "exact") : nameHit(last);
-  };
-
-  // Source files a path or glob names (relative to `from`, with or without the build-output folder and extension).
-  const filesFor = (raw, from) => {
-    const value = stemOf(raw.replace(/^(classpath\*?:|file:)/, "")).replace(/\/index$/, "");
-    const relative = value.startsWith(".") ? posix.join(posix.dirname(from), value) : value.replace(/^\/+/, "");
-    const first = relative.split("/");
-    const wanted = [relative, OUTPUT_DIRS.has(first[0]) ? first.slice(1).join("/") : null].filter(Boolean);
-    const { whole, suffix } = world.stems();
-    if (/[*?]/.test(relative)) {
-      record("*");
-      const tests = wanted.map((w) => globToRegExp(`**/${w}`));
-      return { files: [...whole.entries()].filter(([stem]) => tests.some((t) => t.test(stem))).flatMap(([, paths]) => paths), match: "pattern" };
-    }
-    return { files: wanted.flatMap((w) => (record(`S:${w}`), suffix.get(w) ?? [])), match: "exact" };
-  };
-
-  // The symbols inside the hit symbols (`a.b.m` inside `a.b`), in project order: they sit in the hit's own file, so only those files are read.
-  const membersOf = (hits, members) => {
-    const inside = (id) => hits.some((h) => h.to && id.startsWith(`${h.to}.`));
-    const files = [...new Set(hits.filter((h) => h.to).map((h) => (record(`M:${h.to}`), world.byId().get(h.to).file)))].sort((a, b) => world.order().get(a) - world.order().get(b));
-    return files.flatMap((file) => world.byFile.get(file).extracted.symbols).filter((s) => inside(s.id) && (members === true || members.includes(s.name)));
-  };
-
+  const names = (list) => list.flatMap((name) => nameHit(world, record, name));
   return {
-    topHits,
-    filesFor,
+    topHits: (paths, match) => topHits(world, record, paths, match),
+    filesFor: (raw, from) => filesFor(world, record, raw, from),
     /** Hits for one mention found in `from`. */
     bind({ value, kind, members, accessors }, from) {
-      if (kind === "name") return nameHit(value);
-      if (kind === "bean") return [...nameHit(value), ...nameHit(cap(value))];
-      if (kind === "property") return [value, `get${cap(value)}`, `is${cap(value)}`, ...(accessors ? [`set${cap(value)}`] : [])].flatMap(nameHit);
+      if (kind === "name") return nameHit(world, record, value);
+      if (kind === "bean") return names([value, cap(value)]);
+      if (kind === "property") return names([value, `get${cap(value)}`, `is${cap(value)}`, ...(accessors ? [`set${cap(value)}`] : [])]);
       if (kind === "path") {
-        const { files, match } = filesFor(value, from);
-        return topHits(files, match);
+        const { files, match } = filesFor(world, record, value, from);
+        return topHits(world, record, files, match);
       }
-      const hits = fqn(value);
-      return members ? [...hits, ...hitsFor(membersOf(hits, members).map((s) => s.id), "exact")] : hits;
+      const hits = fqnHits(world, record, value);
+      return members ? [...hits, ...hitsFor(world, membersOf(world, record, hits, members).map((s) => s.id), "exact")] : hits;
     },
     /** A name pattern such as `on*` (a computed name with a known start or end) against every symbol name. */
     glob(pattern) {
       record("*");
       const test = globToRegExp(pattern);
-      return hitsFor([...world.byName()].filter(([name]) => test.test(name)).flatMap(([, ids]) => ids).slice(0, MAX_PATTERN_HITS), "pattern");
+      return hitsFor(world, [...world.byName()].filter(([name]) => test.test(name)).flatMap(([, ids]) => ids).slice(0, MAX_PATTERN_HITS), "pattern");
     },
   };
 }

@@ -1,8 +1,9 @@
+import { MAX_LINE } from "../inputs.mjs";
+
 /**
  * Parsers for text reports: vulture, Error Prone (from the compiler log) and jdeps `.dot`. Items as in json-tools.mjs,
  * plus `{ type: "edge", from, to }` for jdeps. Lines are length-capped; patterns have no nested quantifiers.
  */
-const MAX_LINE = 2000;
 const VULTURE = /^(.+?):(\d+): unused (function|method|class|variable|attribute|property|import) '([^']+)' \((\d+)% confidence\)/;
 const ERROR_PRONE = /^(.+?\.(?:java|kt)):(\d+)(?::\d+)?: (?:warning|error): \[(UnusedMethod|UnusedVariable|UnusedClass)\] (.*)/;
 const DOT_EDGE = /"([^"]{1,300})"\s*->\s*"([^"]{1,300})"/;

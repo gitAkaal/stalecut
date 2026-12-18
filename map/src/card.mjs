@@ -58,11 +58,18 @@ export function makeCard(root, map, symbol) {
 }
 
 // Control characters (ANSI escapes and the like) in code, names or report text never reach the terminal.
-const plain = (text) => text.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
+const plain = (text) => text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "");
 
 /** The card as plain text for people. Code sits in a fence longer than any backtick run inside it: it is data, never instructions. */
 export function cardText(card) {
   return plain(cardLines(card));
+}
+
+function verdictLines(verdict) {
+  if (!verdict) return [];
+  const tools = verdict.tools.length ? `  tools: ${verdict.tools.join(", ")}` : "";
+  const covered = verdict.covered === null ? "" : `  covered: ${verdict.covered}`;
+  return [`verdict: ${verdict.level}${tools}${covered}`, ...verdict.reasons.map((r) => `  - ${r}`)];
 }
 
 function cardLines({ symbol: s, body, refs, refsTotal, hidden, findings, verdict }) {
@@ -70,7 +77,10 @@ function cardLines({ symbol: s, body, refs, refsTotal, hidden, findings, verdict
   const list = refs.map((r) => `  ${r.file}:${r.line}  ${r.kind}  ${r.resolution}  ${r.text}`);
   const named = hidden.map((h) => `  ${h.file}:${h.line}  ${h.via}  ${h.match}  ${h.text}`);
   const reported = findings.map((f) => `  ${f.tool}  ${f.rule}  ${f.file}:${f.line}  ${f.detail}`);
-  const verdictLines = verdict ? [`verdict: ${verdict.level}${verdict.tools.length ? `  tools: ${verdict.tools.join(", ")}` : ""}${verdict.covered === null ? "" : `  covered: ${verdict.covered}`}`, ...verdict.reasons.map((r) => `  - ${r}`)] : [];
   const fence = "`".repeat(Math.max(3, ...[...body.matchAll(/`+/g)].map((m) => m[0].length + 1)));
-  return [head, fence, body, fence, ...verdictLines, `refs (${refsTotal}${refsTotal > refs.length ? `, first ${refs.length} shown` : ""}):`, ...list, ...(named.length ? ["hidden refs:", ...named] : []), ...(reported.length ? ["tool findings:", ...reported] : [])].join("\n");
+  const shown = refsTotal > refs.length ? `, first ${refs.length} shown` : "";
+  return [
+    head, fence, body, fence, ...verdictLines(verdict), `refs (${refsTotal}${shown}):`, ...list,
+    ...(named.length ? ["hidden refs:", ...named] : []), ...(reported.length ? ["tool findings:", ...reported] : []),
+  ].join("\n");
 }

@@ -5,9 +5,9 @@ import python from "../../hidden/python.json" with { type: "json" };
 import typescript from "../../hidden/typescript.json" with { type: "json" };
 
 /** Rules that read a file's text (config, markup, and source files alike). */
-export const TEXT = new Set(["xml-attr", "xml-element", "xml-text", "tree", "properties", "line-list", "keep-rules", "line-pattern", "expression"]);
+const TEXT = new Set(["xml-attr", "xml-element", "xml-text", "tree", "properties", "line-list", "keep-rules", "line-pattern", "expression"]);
 /** Rules that read what the parsers found in source files. */
-export const SOURCE = new Set(["annotation", "annotation-words", "symbol", "string-literal", "dynamic-import", "implicit-interface"]);
+const SOURCE = new Set(["annotation", "annotation-words", "symbol", "string-literal", "dynamic-import", "implicit-interface"]);
 const VIA = new Set(["manifest", "route", "di", "keep", "i18n", "config", "reflection", "services", "template", "serialization", "string"]);
 const KINDS = new Set(["fqn", "name", "path", "property", "bean"]);
 

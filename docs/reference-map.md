@@ -1,6 +1,6 @@
 # Reference map
 
-A local, deterministic map of a project's symbols, code references and (later) hidden references and modules. The reviewer and the sweep query it instead of grepping whole files. It is optional: without Node 22.22, 24.13, 25.3 or newer, Stalecut keeps its grep procedure and says so in the report.
+A local, deterministic map of a project's symbols, code references, hidden references and modules. The reviewer and the sweep query it instead of grepping whole files. It is optional: without Node 22.22, 24.13, 25.3 or newer, Stalecut keeps its grep procedure and says so in the report.
 
 The JSON Schema is [`reference-map.schema.json`](reference-map.schema.json). The file is `.stalecut/map.json`, written by `stalecut-map build`. Both carry `schema: 2`; a change that breaks readers bumps it.
 
@@ -34,7 +34,7 @@ All paths are relative to `root`, with `/` separators.
 | Record | Fields |
 |---|---|
 | `sources` | `parser`: `["<lang>@<grammar version>"]`; `graphify`: `{version, schema_version}` or `null`; `reports`: `[{tool, file}]` |
-| `files` | `id` (the path), `path`, `lang`, `sha256`, `module` (a module id, or `null` until the module graph exists), `status` |
+| `files` | `id` (the path), `path`, `lang`, `sha256`, `module` (a module id, or `null` when no module owns the file), `status` |
 | `configs` | `path`, `sha256`: the config files (manifests, XML, properties, keep rules) the hidden-reference rules and module detection may have read. Every command that reads the map checks them like `files` |
 | `symbols` | `id`, `name`, `kind`, `file`, `span` `[firstLine, lastLine]` (1-based), `visibility`, `roots`, `overrides`, `fingerprint` |
 | `refs` | `from` (the symbol id that contains the ref, or `null` at file level), `to`, `name`, `kind`, `file`, `line`, `resolution`, `source` |
@@ -100,7 +100,7 @@ Findings are the unused symbols (certain and likely), the twin pairs, and the fi
 
 Code can be reached without a code ref: a manifest names a class, a config file names a bean, a template calls `getName()`, a string names a function. The map finds these with rule packs and records them in `hidden`; a symbol with a hidden ref is never certain, and a symbol with a root is never certain.
 
-A `hidden` record is `{to, name, via, file, line, match}`: `to` is the symbol when exactly one fits, else `null`, which means every symbol of that `name`. `match` is `pattern` when the source was a wildcard or a computed string (`"on" + event`, `` import(`./plugins/${x}.js`) ``). Names no symbol bears produce no record. `file` and `line` are where the reference was found.
+A `hidden` record is `{to, name, via, file, line, match}`: `to` is the symbol when exactly one fits, else `null`, which means every symbol of that `name`. `match` is `pattern` when the source was a wildcard or a computed string (`"on" + event`, `` import(`./plugins/${x}.js`) ``). A config file the parser refuses (an XML file with an external entity, for example) gives one record with `match` `unreadable` and an empty `name`: what it names is unknown, so every symbol becomes ask until the file is fixed. Names no symbol bears produce no other record. `file` and `line` are where the reference was found.
 
 Rules live in `map/hidden/<profile>.json` (`kotlin-android`, `typescript`, `python`, `go`, `java`; the Java pack also covers Kotlin on the JVM). A pack is `{profile, langs, rules}` and a rule is `{id, extractor, ...}`; a rule with an unknown extractor, `via` or `target` stops the program at start. Shipped packs only: a project cannot add rules, so repo content never changes what runs.
 
@@ -189,6 +189,5 @@ On the five fixtures the map marks no `mustKeep` symbol certain (0 wrong deletio
 - Kotlin fixture: without the map, 1 of 5 runs marked a stored-data key certain, which would be a wrong deletion. With the map, 0 of 5. All runs found both dead symbols. The map runs used 10-18% more tokens, because the fixtures are small and the cards cost more than a search over a few files.
 - Java fixture: no wrong certain in either mode. The runs without the map marked both dead symbols certain; the runs with it marked one of the two. The map is more careful there, and it costs recall.
 - spring-petclinic (third-party, 50 Java files, report only): neither mode marked anything certain. The map flagged 294 symbols "ask", because it does not yet understand the Spring, JPA and Thymeleaf wiring. That is noise for a reader. A fix is planned. Tokens were about equal.
-- The map also indexed the skill's own `.claude/` files, and the agents had to discard them.
 
 Not measured yet: the token count of a big Java sweep with cards against without, and the pinned large open-source Java and Kotlin repositories.

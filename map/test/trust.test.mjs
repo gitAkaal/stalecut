@@ -14,7 +14,6 @@ const OLD = new Date(Date.now() - 3_600_000);
 
 const entryFiles = (root) => readdirSync(join(root, ".stalecut", "cache"), { recursive: true }).filter((f) => f.endsWith(".gz")).map((f) => join(root, ".stalecut", "cache", f));
 const level = (map, name) => map.verdicts.find((v) => v.symbol.endsWith(`#${name}`)).level;
-const mapOf = (root) => JSON.parse(readFileSync(join(root, ".stalecut", "map.json"), "utf8"));
 
 // A project built in one folder and moved to another, the way a shipped .stalecut arrives.
 function shipped(files, tamper) {

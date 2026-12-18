@@ -112,7 +112,7 @@ test("tree, properties, list and expression extractors", () => {
 
 test("malicious config: XML entities stay unexpanded, alias bombs and deep nesting do not hang or throw", () => {
   const xxe = `<!DOCTYPE a [<!ENTITY x SYSTEM "file:///etc/passwd">]><beans><bean class="&x;"/></beans>`;
-  assert.deepEqual(values("spring-xml-class", xxe, "a.xml"), [], "an external entity makes the parser refuse the file");
+  assert.equal(extractText(rule("spring-xml-class"), xxe, "a.xml"), null, "an external entity makes the parser refuse the file");
   assert.deepEqual(values("spring-xml-class", `<!DOCTYPE a [<!ENTITY x "v">]><beans><bean class="&x;"/></beans>`, "a.xml"), ["&x;"], "an internal entity is left as written");
   const laughs = `<!DOCTYPE l [<!ENTITY a "aaaaaaaaaa">${"abcdefghij".split("").map((c, i) => `<!ENTITY ${c} "${`&${i ? "abcdefghij"[i - 1] : "a"};`.repeat(10)}">`).join("")}]><beans><bean class="&j;"/></beans>`;
   const started = Date.now();
@@ -172,6 +172,16 @@ test("go: in-project interfaces, template members, directives and reflection nam
   assert.ok(hit(map, "Orphan", "reflection").length);
   assert.ok(hit(map, "runtimeHook", "keep").length);
   assert.deepEqual(hit(map, "viaReflect"), []);
+});
+
+test("a config file the parser refuses makes every symbol ask, never certain", () => {
+  const spare = { "src/main/java/p/Spare.java": "package p;\n\nclass Spare {\n    private void unusedOne() {}\n}\n" };
+  const xxe = `<!DOCTYPE a [<!ENTITY x SYSTEM "file:///etc/passwd">]><beans><bean class="&x;"/></beans>`;
+  const verdict = (map) => map.verdicts.find((v) => v.symbol.endsWith("#Spare.unusedOne"));
+  assert.equal(verdict(buildMap(project(spare))).level, "certain", "without the config file it is certain");
+  const refused = verdict(buildMap(project({ ...spare, "src/main/resources/ctx.xml": xxe })));
+  assert.equal(refused.level, "ask");
+  assert.match(refused.reasons.join(" "), /config file the parser refused may name it: src\/main\/resources\/ctx\.xml:1/);
 });
 
 test("java: reflection by member name, Spring XML properties, query words and ServiceLoader files", () => {

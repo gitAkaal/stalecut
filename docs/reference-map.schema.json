@@ -6,7 +6,7 @@
   "additionalProperties": false,
   "required": ["schema", "tool", "root", "builtAt", "sources", "files", "configs", "symbols", "refs", "hidden", "modules", "findings", "verdicts"],
   "properties": {
-    "schema": { "const": 1 },
+    "schema": { "const": 2 },
     "tool": { "type": "string", "pattern": "^stalecut-map@" },
     "root": { "type": "string" },
     "builtAt": { "type": "string" },

@@ -118,12 +118,12 @@ function saveIndex(root, { sources, index, prev, results, configs, changed, dele
   else pruneEntries(root, sources.map(({ path }) => [path, results.get(path).sha256, results.get(path).stat[2]]));
 }
 
-// The map object (schema 1) of a generation, with its verdicts.
+// The map object (schema 2) of a generation, with its verdicts.
 function makeMap({ gen, symbols, files, modules, evidence, graph, parsedAll }) {
   const configs = gen.rows.filter((r) => !r.lang).map((r) => ({ path: r.path, sha256: r.sha256 }));
   const hidden = gen.rows.flatMap((r) => r.hidden);
   const map = {
-    schema: 1,
+    schema: 2,
     tool: `stalecut-map@${pkg.version}`,
     root: ".",
     builtAt: new Date().toISOString(),
@@ -143,7 +143,7 @@ function makeMap({ gen, symbols, files, modules, evidence, graph, parsedAll }) {
 }
 
 /**
- * Builds the reference map (schema 1) of `root` with the generation it came from, the state it started from (null
+ * Builds the reference map (schema 2) of `root` with the generation it came from, the state it started from (null
  * without one) and whether that generation is kept as the next state (not with a Graphify graph or reports).
  * `only` (a Set of paths) makes it an update: with a usable state only the named, new and deleted files, changed
  * config files and the files that read what those touched are done again; without one the unnamed files come from

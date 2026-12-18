@@ -279,7 +279,7 @@ function readLists(root, lists, wanted) {
 function readMeta(root, sharded) {
   checkSeal(root, [sharded ? join(paths.dir, "meta.json") : paths.single]);
   const map = JSON.parse(readInput(root, sharded ? join(paths.dir, "meta.json") : paths.single).text);
-  if (map.schema !== 1) throw new Error(`The map has schema ${map.schema}; this tool reads schema 1. Run build again.`);
+  if (map.schema !== 2) throw new Error(`The map has schema ${map.schema}; this tool reads schema 2. Run build again.`);
   return map;
 }
 

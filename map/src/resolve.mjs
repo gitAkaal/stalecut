@@ -43,9 +43,9 @@ export function makeIndex(files) {
   return { paths: new Set(files.map((f) => f.path)), dirs, namespaces, nsOf };
 }
 
-/** A symbol of a file's top level has no `.` in its qualified name. */
 /** The path without its extension. */
 export const stemOf = (path) => path.replace(/\.[A-Za-z0-9]+$/, "");
+/** A symbol of a file's top level has no `.` in its qualified name. */
 export const isTopLevel = (symbol) => !symbol.id.split("#")[1].includes(".");
 
 function groupTopLevel(symbols) {

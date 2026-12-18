@@ -7631,9 +7631,11 @@ var code = (list3, value) => {
 };
 var allocate = (count) => ({ count, from: new Int32Array(count), to: new Int32Array(count), file: new Int32Array(count), name: new Int32Array(count), line: new Int32Array(count), kind: new Uint8Array(count), resolution: new Uint8Array(count), source: new Uint8Array(count) });
 var COLUMNS = ["from", "to", "file", "name", "line", "kind", "resolution", "source"];
+var REF_BYTES = 5 * 4 + 3;
 var bytesOf = (column) => new Uint8Array(column.buffer, column.byteOffset, column.byteLength);
 var columnsBytes = (refs2) => Buffer.concat(COLUMNS.map((name2) => bytesOf(refs2[name2])));
 function columnsFrom(bytes, count) {
+  if (!Number.isSafeInteger(count) || count < 0 || count * REF_BYTES !== bytes.length) throw new Error("the ref columns have the wrong size");
   const refs2 = allocate(count);
   let at = 0;
   for (const name2 of COLUMNS) {
@@ -7641,7 +7643,6 @@ function columnsFrom(bytes, count) {
     column.set(bytes.subarray(at, at + column.length));
     at += column.length;
   }
-  if (at !== bytes.length) throw new Error("the ref columns have the wrong size");
   return refs2;
 }
 function refsInRange({ refs: refs2, symbols, sources, names }) {
@@ -19217,7 +19218,7 @@ function makeMap({ gen, symbols, files, modules, evidence, graph, parsedAll }) {
   const configs = gen.rows.filter((r) => !r.lang).map((r) => ({ path: r.path, sha256: r.sha256 }));
   const hidden = gen.rows.flatMap((r) => r.hidden);
   const map = {
-    schema: 1,
+    schema: 2,
     tool: `stalecut-map@${package_default.version}`,
     root: ".",
     builtAt: (/* @__PURE__ */ new Date()).toISOString(),
@@ -19526,7 +19527,7 @@ function readLists(root, lists, wanted) {
 function readMeta(root, sharded) {
   checkSeal(root, [sharded ? join10(paths.dir, "meta.json") : paths.single]);
   const map = JSON.parse(readInput(root, sharded ? join10(paths.dir, "meta.json") : paths.single).text);
-  if (map.schema !== 1) throw new Error(`The map has schema ${map.schema}; this tool reads schema 1. Run build again.`);
+  if (map.schema !== 2) throw new Error(`The map has schema ${map.schema}; this tool reads schema 2. Run build again.`);
   return map;
 }
 function loadMap(root) {

@@ -7,7 +7,7 @@ const schema = JSON.parse(readFileSync(new URL("../../docs/reference-map.schema.
 const validate = new Ajv({ strict: true }).compile(schema);
 
 const sample = () => ({
-  schema: 1,
+  schema: 2,
   tool: "stalecut-map@0.5.0",
   root: ".",
   builtAt: "2026-12-15T00:00:00.000Z",

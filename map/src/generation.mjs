@@ -22,6 +22,7 @@ const code = (list, value) => {
 const allocate = (count) => ({ count, from: new Int32Array(count), to: new Int32Array(count), file: new Int32Array(count), name: new Int32Array(count), line: new Int32Array(count), kind: new Uint8Array(count), resolution: new Uint8Array(count), source: new Uint8Array(count) });
 
 const COLUMNS = ["from", "to", "file", "name", "line", "kind", "resolution", "source"];
+const REF_BYTES = 5 * 4 + 3; // five Int32 columns, three Uint8
 const bytesOf = (column) => new Uint8Array(column.buffer, column.byteOffset, column.byteLength);
 
 /** The ref columns as one buffer, for the state. */
@@ -29,6 +30,7 @@ export const columnsBytes = (refs) => Buffer.concat(COLUMNS.map((name) => bytesO
 
 /** The inverse of `columnsBytes`; throws when `bytes` is not exactly the columns of `count` refs. */
 export function columnsFrom(bytes, count) {
+  if (!Number.isSafeInteger(count) || count < 0 || count * REF_BYTES !== bytes.length) throw new Error("the ref columns have the wrong size");
   const refs = allocate(count);
   let at = 0;
   for (const name of COLUMNS) {
@@ -36,7 +38,6 @@ export function columnsFrom(bytes, count) {
     column.set(bytes.subarray(at, at + column.length));
     at += column.length;
   }
-  if (at !== bytes.length) throw new Error("the ref columns have the wrong size");
   return refs;
 }
 

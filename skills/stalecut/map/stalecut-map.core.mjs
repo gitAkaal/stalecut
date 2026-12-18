@@ -7509,15 +7509,17 @@ function mermaid(modules) {
 
 // src/resolve.mjs
 import { posix } from "node:path";
-function resolveRefs(files) {
+function makeWorld(files) {
   const byFile = new Map(files.map((f) => [f.path, f]));
-  const world = {
+  const tops = /* @__PURE__ */ new Map();
+  let names = null;
+  return {
     byFile,
     index: makeIndex(files),
-    tops: new Map(files.map((f) => [f.path, groupTopLevel(f.extracted.symbols)])),
-    names: new Set(files.flatMap((f) => f.extracted.symbols.map((s) => s.name)))
+    indexed: /* @__PURE__ */ new WeakMap(),
+    topsOf: (path2) => tops.get(path2) ?? tops.set(path2, groupTopLevel(byFile.get(path2).extracted.symbols)).get(path2),
+    hasName: (name2) => (names ??= new Set(files.flatMap((f) => f.extracted.symbols.map((s) => s.name)))).has(name2)
   };
-  return files.flatMap((file) => resolveFile(file, world));
 }
 function makeIndex(files) {
   const dirs = /* @__PURE__ */ new Map();
@@ -7540,61 +7542,76 @@ function groupTopLevel(symbols) {
   }
   return byName;
 }
-var indexed = /* @__PURE__ */ new WeakMap();
-function topIn(world, paths2, name2) {
-  if (!indexed.has(paths2)) {
-    const byName = /* @__PURE__ */ new Map();
-    for (const path2 of paths2) {
-      for (const [key, symbols] of world.tops.get(path2) ?? []) byName.set(key, [...byName.get(key) ?? [], ...symbols]);
-    }
-    indexed.set(paths2, byName);
-  }
-  return indexed.get(paths2).get(name2) ?? [];
+function recordedIndex(index, record) {
+  const view = (map, key) => ({ get: (k) => (record(`${key}:${k}`), map.get(k)), has: (k) => (record(`${key}:${k}`), map.has(k)), keys: () => (record("*"), map.keys()) });
+  return { paths: view(index.paths, "P"), dirs: view(index.dirs, "Dir"), namespaces: view(index.namespaces, "NS"), nsOf: view(index.nsOf, "Of") };
 }
-function mentions(raw, bound, scope, world) {
+function viewOf(world, keys) {
+  const record = (key) => keys.add(key);
+  return {
+    index: recordedIndex(world.index, record),
+    hasName: (name2) => (record(`N:${name2}`), world.hasName(name2)),
+    // The top-level symbols named `name` in `paths`. A package's file list is one shared array, so its names are indexed once.
+    topIn(paths2, name2) {
+      record(`N:${name2}`);
+      if (!world.indexed.has(paths2)) {
+        const byName = /* @__PURE__ */ new Map();
+        for (const path2 of paths2) {
+          for (const [key, symbols] of world.topsOf(path2)) byName.set(key, [...byName.get(key) ?? [], ...symbols]);
+        }
+        world.indexed.set(paths2, byName);
+      }
+      return world.indexed.get(paths2).get(name2) ?? [];
+    },
+    topLevel: (path2) => (record(`A:${path2}`), [...world.topsOf(path2).values()].flat()),
+    defaultExport: (path2) => (record(`D:${path2}`), world.byFile.get(path2).extracted.defaultExport)
+  };
+}
+function mentions(raw, bound, scope, view) {
   const base = { from: raw.from, name: raw.name, kind: raw.kind, line: raw.line };
   const pick = (candidates) => {
     const unique = candidates.length === 1;
     return [{ ...base, to: unique ? candidates[0].id : null, resolution: unique ? "resolved" : "name" }];
   };
   if (bound && !bound.name) {
-    if (raw.member) return pick(topIn(world, bound.files, raw.name));
-    const all2 = bound.files.flatMap((p) => [...world.tops.get(p).values()].flat());
-    return raw.qualifies ? [] : all2.map((s) => ({ ...base, name: s.name, to: null, resolution: "name" }));
+    if (raw.member) return pick(view.topIn(bound.files, raw.name));
+    return raw.qualifies ? [] : bound.files.flatMap(view.topLevel).map((s) => ({ ...base, name: s.name, to: null, resolution: "name" }));
   }
   if (bound && !raw.member) {
     return [{ ...base, name: bound.name, to: bound.symbol?.id ?? null, resolution: bound.symbol ? "resolved" : "name" }];
   }
-  return pick(raw.member ? [] : topIn(world, scope, raw.name));
+  return pick(raw.member ? [] : view.topIn(scope, raw.name));
+}
+function bindTarget(binding, file, view) {
+  const { adapter } = file.lang;
+  const files = adapter.targets(binding.spec, file.path, view.index);
+  if (binding.name === "*") return { files };
+  const name2 = binding.name === "default" ? files.map(view.defaultExport).find(Boolean) : binding.name;
+  const candidates = name2 ? view.topIn(files, name2) : [];
+  const submodule = !candidates.length && binding.alt ? adapter.targets(binding.alt, file.path, view.index) : [];
+  if (submodule.length) return { files: submodule };
+  return { files, name: name2 ?? binding.local, symbol: candidates.length === 1 ? candidates[0] : null };
 }
 function resolveFile(file, world) {
+  const keys = /* @__PURE__ */ new Set();
+  const view = viewOf(world, keys);
   const refs2 = [];
   const bindings = /* @__PURE__ */ new Map();
   const add = (partial) => {
     const ref2 = { from: null, to: null, kind: "use", file: file.path, resolution: "name", source: "parser", ...partial };
     const selfRef = ref2.to !== null && ref2.to === ref2.from;
-    if (!selfRef && (ref2.to || world.names.has(ref2.name))) refs2.push(ref2);
+    if (!selfRef && (ref2.to || view.hasName(ref2.name))) refs2.push(ref2);
   };
   for (const binding of file.extracted.bindings) {
-    const target = bindTarget(binding, file, world);
+    const target = bindTarget(binding, file, view);
     if (binding.local) bindings.set(binding.local, target);
     if (target.name) add({ name: target.name, kind: "import", line: binding.line, to: target.symbol?.id ?? null, resolution: target.symbol ? "resolved" : "name" });
   }
-  const scope = file.lang.adapter.scopeFiles(file.path, world.index);
+  const scope = file.lang.adapter.scopeFiles(file.path, view.index);
   for (const raw of file.extracted.refs) {
-    mentions(raw, bindings.get(raw.member ? raw.qualifier : raw.name), scope, world).forEach(add);
+    mentions(raw, bindings.get(raw.member ? raw.qualifier : raw.name), scope, view).forEach(add);
   }
-  return refs2;
-}
-function bindTarget(binding, file, world) {
-  const { adapter } = file.lang;
-  const files = adapter.targets(binding.spec, file.path, world.index);
-  if (binding.name === "*") return { files };
-  const name2 = binding.name === "default" ? files.map((p) => world.byFile.get(p).extracted.defaultExport).find(Boolean) : binding.name;
-  const candidates = name2 ? topIn(world, files, name2) : [];
-  const submodule = !candidates.length && binding.alt ? adapter.targets(binding.alt, file.path, world.index) : [];
-  if (submodule.length) return { files: submodule };
-  return { files, name: name2 ?? binding.local, symbol: candidates.length === 1 ? candidates[0] : null };
+  return { refs: refs2, keys };
 }
 
 // src/verdict.mjs
@@ -18825,7 +18842,8 @@ async function buildMap(root, { graphify = null, reports = null, only = null } =
   const entries = listFiles(root, (path2) => rules.wants(path2) || isBuildFile(path2));
   const { files, parsed } = await parseFiles(root, entries, only);
   const symbols = parsed.flatMap((f) => f.extracted.symbols);
-  const parserRefs = resolveRefs(parsed);
+  const world = makeWorld(parsed);
+  const parserRefs = parsed.flatMap((f) => resolveFile(f, world).refs);
   const graph = graphify ? readGraphify(root, graphify, symbols, parserRefs) : null;
   const refs2 = [...parserRefs, ...graph?.refs ?? []];
   const modules = buildModules({ root, entries, files, symbols, refs: refs2 });

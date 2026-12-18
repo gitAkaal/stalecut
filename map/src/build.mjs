@@ -5,7 +5,7 @@ import { findHidden } from "./hidden/engine.mjs";
 import { loadRules } from "./hidden/rules.mjs";
 import { buildModules } from "./modules.mjs";
 import { runJobs } from "./pool.mjs";
-import { resolveRefs } from "./resolve.mjs";
+import { makeWorld, resolveFile } from "./resolve.mjs";
 import { attachEvidence, readReports } from "./reports/index.mjs";
 import { addJdepsEdges } from "./reports/jdeps.mjs";
 import { listFiles } from "./scan.mjs";
@@ -46,7 +46,8 @@ export async function buildMap(root, { graphify = null, reports = null, only = n
   const entries = listFiles(root, (path) => rules.wants(path) || isBuildFile(path));
   const { files, parsed } = await parseFiles(root, entries, only);
   const symbols = parsed.flatMap((f) => f.extracted.symbols);
-  const parserRefs = resolveRefs(parsed);
+  const world = makeWorld(parsed);
+  const parserRefs = parsed.flatMap((f) => resolveFile(f, world).refs);
   const graph = graphify ? readGraphify(root, graphify, symbols, parserRefs) : null;
   const refs = [...parserRefs, ...(graph?.refs ?? [])];
   const modules = buildModules({ root, entries, files, symbols, refs });

@@ -6,6 +6,8 @@ import { hashFile, regularFile } from "./inputs.mjs";
 import { LANGS } from "./langs.mjs";
 
 const SKIP_DIRS = new Set(["node_modules", ".git", ".stalecut", ".venv", "venv", "__pycache__", ".gradle", ".idea", ".next"]);
+// Stalecut's own install (the map bundle and references) is not the project's code.
+const SKIP_PATHS = new Set([".claude/skills/stalecut", ".agents/skills/stalecut"]);
 // Output and vendored folders are skipped only at the project root or beside a build file (a module root); deeper, a folder
 // of that name may hold real code, and skipping it would hide callers.
 const OUTPUT_DIRS = new Set(["vendor", "dist", "out", "coverage"]);
@@ -31,7 +33,7 @@ export function listFiles(root, wants = () => false) {
       if (!entry.isDirectory() && !entry.isFile()) continue;
       if (entry.isDirectory()) {
         if (BUILD_OUTPUT.has(entry.name)) walk(path, true);
-        else if (!SKIP_DIRS.has(entry.name) && !(moduleRoot && OUTPUT_DIRS.has(entry.name))) walk(path, false);
+        else if (!SKIP_DIRS.has(entry.name) && !SKIP_PATHS.has(path) && !(moduleRoot && OUTPUT_DIRS.has(entry.name))) walk(path, false);
       } else if (byExt.has(extname(entry.name))) {
         found.push({ path, lang: byExt.get(extname(entry.name)) });
       } else if (wants(path)) {

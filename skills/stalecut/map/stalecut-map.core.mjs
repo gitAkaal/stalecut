@@ -13794,6 +13794,7 @@ var LANGS = [
 
 // src/scan.mjs
 var SKIP_DIRS = /* @__PURE__ */ new Set(["node_modules", ".git", ".stalecut", ".venv", "venv", "__pycache__", ".gradle", ".idea", ".next"]);
+var SKIP_PATHS = /* @__PURE__ */ new Set([".claude/skills/stalecut", ".agents/skills/stalecut"]);
 var OUTPUT_DIRS = /* @__PURE__ */ new Set(["vendor", "dist", "out", "coverage"]);
 var BUILD_OUTPUT = /* @__PURE__ */ new Set(["build", "target"]);
 var MAX_BYTES = 1e6;
@@ -13810,7 +13811,7 @@ function listFiles(root, wants = () => false) {
       if (!entry.isDirectory() && !entry.isFile()) continue;
       if (entry.isDirectory()) {
         if (BUILD_OUTPUT.has(entry.name)) walk(path2, true);
-        else if (!SKIP_DIRS.has(entry.name) && !(moduleRoot && OUTPUT_DIRS.has(entry.name))) walk(path2, false);
+        else if (!SKIP_DIRS.has(entry.name) && !SKIP_PATHS.has(path2) && !(moduleRoot && OUTPUT_DIRS.has(entry.name))) walk(path2, false);
       } else if (byExt.has(extname(entry.name))) {
         found.push({ path: path2, lang: byExt.get(extname(entry.name)) });
       } else if (wants(path2)) {

@@ -129,3 +129,11 @@ test("output and vendor folders are skipped at module roots only, not deeper", (
   }));
   assert.deepEqual(map.files.map((f) => f.path), ["src/a.ts", "src/out/also.ts", "src/vendor/real.ts"]);
 });
+
+test("Stalecut's own install is skipped; other .claude code is kept", () => {
+  const map = buildMap(project({
+    ".claude/skills/stalecut/map/stalecut-map.mjs": "export const own = 1;\n", ".agents/skills/stalecut/x.mjs": "export const own2 = 1;\n",
+    ".claude/hooks/check.mjs": "export const hook = 1;\n", "src/a.ts": "export const a = 1;\n",
+  }));
+  assert.deepEqual(map.files.map((f) => f.path), [".claude/hooks/check.mjs", "src/a.ts"]);
+});

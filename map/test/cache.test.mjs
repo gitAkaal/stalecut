@@ -83,7 +83,7 @@ test("--shard writes JSON lines that every command reads, and a plain build repl
   const root = project(FILES);
   built(root, "build", "--shard");
   const dir = join(root, ".stalecut", "map");
-  assert.ok(existsSync(join(dir, "meta.json")) && existsSync(join(dir, "symbols.jsonl")));
+  assert.ok(existsSync(join(dir, "meta.json")) && readdirSync(dir).some((n) => /^symbols-\d\d\.jsonl$/.test(n)));
   assert.ok(!existsSync(join(root, ".stalecut", "map.json")));
   const cards = JSON.parse(built(root, "cards").stdout);
   assert.ok(cards.cards.length >= 1);
@@ -91,6 +91,18 @@ test("--shard writes JSON lines that every command reads, and a plain build repl
   built(root, "build");
   assert.ok(existsSync(join(root, ".stalecut", "map.json")) && !existsSync(dir));
   assert.ok(JSON.parse(built(root, "unused").stdout).some((v) => v.symbol.endsWith("#gamma")));
+});
+
+test("a card from a sharded map is the same card as from the single file, and a stale file it shows is refused", () => {
+  const root = project(FILES);
+  built(root, "build");
+  const id = JSON.parse(built(root, "unused").stdout)[0].symbol;
+  const single = built(root, "refs", id).stdout;
+  built(root, "build", "--shard");
+  assert.equal(built(root, "refs", id).stdout, single);
+  const file = id.slice(id.indexOf(":") + 1, id.indexOf("#"));
+  writeFileSync(join(root, file), `${readFileSync(join(root, file), "utf8")}// edited\n`);
+  assert.equal(run(["refs", id, "--root", root]).status, 2);
 });
 
 test("a damaged cache entry is rebuilt, not trusted", () => {

@@ -7689,6 +7689,7 @@ var BODY_LINES = 40;
 var MAX_REFS = 50;
 var MAX_HIDDEN = 20;
 var MAX_TEXT = 160;
+var fileOf = (query) => query.includes("#") ? /^[^:]*:(.*?)#/.exec(query)?.[1] : /^(.+):\d+$/.exec(query)?.[1];
 function findSymbol(map, query) {
   const found = /^(.+):(\d+)$/.exec(query);
   if (query.includes("#") || !found) return map.symbols.find((s) => s.id === query);
@@ -7701,18 +7702,25 @@ function cap(lines2) {
   const tail = BODY_LINES / 2 - 1;
   return [...lines2.slice(0, BODY_LINES / 2), `... ${lines2.length - BODY_LINES + 1} lines elided ...`, ...lines2.slice(-tail)];
 }
-function makeCard(root, map, symbol2) {
-  const lines2 = sourceLines(root, symbol2.file).slice(symbol2.span[0] - 1, symbol2.span[1]);
+function related(map, symbol2) {
   const family = new Map(map.files.map((f) => [f.path, FAMILY[f.lang]]));
   const named = (x) => x.to === null && x.name === symbol2.name && family.get(x.file) === family.get(symbol2.file);
-  const mine = map.refs.filter((r) => r.to === symbol2.id || named(r));
+  return { mine: map.refs.filter((r) => r.to === symbol2.id || named(r)), hidden: map.hidden.filter((h) => h.to === symbol2.id || h.to === null && h.name === symbol2.name).slice(0, MAX_HIDDEN) };
+}
+function cardFiles(map, symbol2) {
+  const { mine, hidden } = related(map, symbol2);
+  return /* @__PURE__ */ new Set([symbol2.file, ...mine.slice(0, MAX_REFS).map((r) => r.file), ...hidden.map((h) => h.file)]);
+}
+function makeCard(root, map, symbol2) {
+  const lines2 = sourceLines(root, symbol2.file).slice(symbol2.span[0] - 1, symbol2.span[1]);
+  const { mine, hidden: mentions2 } = related(map, symbol2);
   const cache = /* @__PURE__ */ new Map();
   const lineAt = (r) => {
     if (!cache.has(r.file)) cache.set(r.file, sourceLines(root, r.file));
     return (cache.get(r.file)[r.line - 1] ?? "").trim().slice(0, MAX_TEXT);
   };
   const refs2 = mine.slice(0, MAX_REFS).map((r) => ({ file: r.file, line: r.line, kind: r.kind, resolution: r.resolution, source: r.source, text: lineAt(r) }));
-  const hidden = map.hidden.filter((h) => h.to === symbol2.id || h.to === null && h.name === symbol2.name).slice(0, MAX_HIDDEN).map((h) => ({ file: h.file, line: h.line, via: h.via, match: h.match, text: lineAt(h) }));
+  const hidden = mentions2.map((h) => ({ file: h.file, line: h.line, via: h.via, match: h.match, text: lineAt(h) }));
   const findings = map.findings.filter((f) => f.symbol === symbol2.id);
   const verdict = map.verdicts.find((v) => v.symbol === symbol2.id) ?? null;
   const { id, name: name2, kind, file, span: span2, visibility, roots } = symbol2;
@@ -13165,7 +13173,7 @@ function symbolFinder(root, symbols, graphTime) {
     if (!fresh.has(file)) fresh.set(file, statSync(resolve2(root, file)).mtimeMs <= graphTime);
     return fresh.get(file);
   };
-  const fileOf = (path2) => {
+  const fileOf2 = (path2) => {
     try {
       const rel = insideRoot(root, String(path2).replaceAll("\\", "/"));
       return byFile.has(rel) ? rel : void 0;
@@ -13174,7 +13182,7 @@ function symbolFinder(root, symbols, graphTime) {
     }
   };
   return (node) => {
-    const file = fileOf(node.source_file);
+    const file = fileOf2(node.source_file);
     if (!file || !isFresh(file)) return { file: void 0 };
     const line2 = lineOf(node.source_location);
     const name2 = bareName(node.label);
@@ -14081,11 +14089,12 @@ function compile(rule, pack) {
   if (TEXT.has(rule.extractor) && !rule.files) throw new Error(`${where}: a text rule needs files`);
   if (rule.extractor === "string-literal" && !(rule.files || rule.callees || rule.inSymbol)) throw new Error(`${where}: a string-literal rule needs files, callees or inSymbol`);
   const globs = (rule.files ?? []).map(globToRegExp);
+  const seen = /* @__PURE__ */ new Map();
   return {
     ...rule,
     langs: pack.langs,
     profile: pack.profile,
-    matches: (path2) => globs.length === 0 || globs.some((g) => g.test(path2)),
+    matches: (path2) => seen.get(path2) ?? seen.set(path2, globs.length === 0 || globs.some((g) => g.test(path2))).get(path2),
     regex: rule.pattern ? new RegExp(rule.pattern, "g") : null,
     nameTest: rule.name ? new RegExp(rule.name) : null
   };
@@ -14325,8 +14334,8 @@ function declaredEdges(found) {
 }
 var deepest = (found, file) => found.filter((m) => BUILDS_FOR[file.lang]?.includes(m.build) && within(m.path, file.path)).sort((a, b) => b.path.length - a.path.length)[0];
 function importEdges(files, symbols, refs2, moduleOf) {
-  const fileOf = new Map(symbols.map((s) => [s.id, s.file]));
-  return refs2.filter((r) => r.resolution === "resolved" && r.to).map((r) => [moduleOf.get(r.file), moduleOf.get(fileOf.get(r.to)), "imports"]).filter(([from, to]) => from && to && from !== to);
+  const fileOf2 = new Map(symbols.map((s) => [s.id, s.file]));
+  return refs2.filter((r) => r.resolution === "resolved" && r.to).map((r) => [moduleOf.get(r.file), moduleOf.get(fileOf2.get(r.to)), "imports"]).filter(([from, to]) => from && to && from !== to);
 }
 function moduleRecords(found, edges) {
   const best = /* @__PURE__ */ new Map();
@@ -18543,7 +18552,7 @@ function makeLocator(files, symbols) {
   for (const f of files) byBase.set(posix9.basename(f.path), [...byBase.get(posix9.basename(f.path)) ?? [], f.path]);
   const byFile = /* @__PURE__ */ new Map();
   for (const s of symbols) byFile.set(s.file, [...byFile.get(s.file) ?? [], s]);
-  const fileOf = (path2) => {
+  const fileOf2 = (path2) => {
     const n = normal(String(path2));
     const fits = (byBase.get(posix9.basename(n)) ?? []).filter((p) => p === n || n.endsWith(`/${p}`) || p.endsWith(`/${n}`));
     return fits.length === 1 ? fits[0] : void 0;
@@ -18551,7 +18560,7 @@ function makeLocator(files, symbols) {
   const inFile = (file) => byFile.get(file) ?? [];
   const around = (file, line2) => inFile(file).filter((s) => s.span[0] <= line2 && line2 <= s.span[1]).sort((a, b) => size(a) - size(b));
   return {
-    fileOf,
+    fileOf: fileOf2,
     inFile,
     /** The symbol a finding is about: same name, whose span holds the line, of a kind the rule allows. */
     named: (file, line2, name2, rule) => around(file, line2).find((s) => s.name === name2 && (!KINDS_BY_RULE[rule] || KINDS_BY_RULE[rule].includes(s.kind))),
@@ -18823,8 +18832,10 @@ function writeDecisions(root, decisions, map) {
 import { closeSync as closeSync2, existsSync as existsSync2, lstatSync as lstatSync3, mkdirSync as mkdirSync3, openSync as openSync2, readSync as readSync2, rmSync as rmSync3, writeSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 import { join as join8 } from "node:path";
-var SHARD_FILES = 5e4;
-var LISTS = ["files", "symbols", "refs", "hidden", "modules", "findings", "verdicts"];
+var SHARD_RECORDS = 1e5;
+var BUCKETS = 64;
+var WHOLE = ["files", "modules", "findings"];
+var SPLIT = ["symbols", "verdicts", "refs", "hidden"];
 var LINES_PER_WRITE = 2e3;
 var CHUNK_BYTES = 8 * 1024 * 1024;
 var paths = { single: join8(".stalecut", "map.json"), dir: join8(".stalecut", "map"), seal: join8(".stalecut", "seal.json") };
@@ -18855,7 +18866,19 @@ function* readLines(root, rel) {
   }
   if (rest) yield JSON.parse(rest);
 }
-var layout = (sharded) => sharded ? [join8(paths.dir, "meta.json"), ...LISTS.map((list3) => join8(paths.dir, `${list3}.jsonl`))] : [paths.single];
+var bucketOf = (key) => {
+  let hash2 = 0;
+  for (let i2 = 0; i2 < key.length; i2++) hash2 = hash2 * 31 + key.charCodeAt(i2) | 0;
+  return (hash2 >>> 0) % BUCKETS;
+};
+var listFile = (list3, bucket) => join8(paths.dir, `${list3}${bucket === void 0 ? "" : `-${String(bucket).padStart(2, "0")}`}.jsonl`);
+var splitFiles = (list3) => Array.from({ length: BUCKETS }, (_, b) => listFile(list3, b));
+var layout = (sharded) => sharded ? [join8(paths.dir, "meta.json"), ...WHOLE.map((l) => listFile(l)), ...SPLIT.flatMap(splitFiles)] : [paths.single];
+function grouped(records, keyOf2) {
+  const groups = Array.from({ length: BUCKETS }, () => []);
+  for (const record of records) groups[bucketOf(keyOf2(record))].push(record);
+  return groups;
+}
 function writeSeal(root, rels) {
   const stamp = (rel) => {
     const { ino, ctimeMs } = lstatSync3(join8(root, rel));
@@ -18876,24 +18899,28 @@ function checkSeal(root, rels) {
   }
 }
 function saveMap(root, map, shard) {
-  const sharded = shard || map.files.length > SHARD_FILES;
+  const sharded = shard || map.symbols.length + map.refs.length > SHARD_RECORDS;
   rmSync3(join8(root, paths.single), { force: true });
   rmSync3(join8(root, paths.dir), { recursive: true, force: true });
   if (!sharded) {
     writeStore(root, paths.single, JSON.stringify(map));
-    writeSeal(root, [paths.single]);
+    writeSeal(root, layout(false));
     return ".stalecut/map.json";
   }
   mkdirSync3(join8(root, paths.dir), { recursive: true });
-  const meta = Object.fromEntries(Object.entries(map).filter(([key]) => !LISTS.includes(key)));
+  const meta = Object.fromEntries(Object.entries(map).filter(([key]) => ![...WHOLE, ...SPLIT].includes(key)));
   writeStore(root, join8(paths.dir, "meta.json"), JSON.stringify(meta));
-  for (const list3 of LISTS) writeLines(root, join8(paths.dir, `${list3}.jsonl`), map[list3]);
+  for (const list3 of WHOLE) writeLines(root, listFile(list3), map[list3]);
+  const fileOf2 = new Map(map.symbols.map((s) => [s.id, s.file]));
+  const nameOf2 = new Map(map.symbols.map((s) => [s.id, s.name]));
+  const keys = { symbols: (s) => s.file, verdicts: (v) => fileOf2.get(v.symbol), refs: (r) => nameOf2.get(r.to) ?? r.name, hidden: (h) => h.name };
+  for (const list3 of SPLIT) grouped(map[list3], keys[list3]).forEach((records, bucket) => writeLines(root, listFile(list3, bucket), records));
   writeSeal(root, layout(true));
   return ".stalecut/map/";
 }
-function checkFiles(root, map) {
+function checkFiles(root, files) {
   const index = readIndex(root);
-  for (const { path: path2, sha256: sha2563 } of map.files) {
+  for (const { path: path2, sha256: sha2563 } of files) {
     try {
       const { full, size: size2 } = regularFile(root, path2);
       const { ctimeMs, ino } = lstatSync3(full);
@@ -18905,20 +18932,49 @@ function checkFiles(root, map) {
     }
   }
 }
-function loadMap(root) {
-  const sharded = existsSync2(join8(root, paths.dir, "meta.json"));
-  if (!sharded && !existsSync2(join8(root, paths.single))) throw new Error("No .stalecut/map.json here. Run the build command first.");
-  checkSeal(root, layout(sharded));
-  const map = sharded ? { ...JSON.parse(readInput(root, join8(paths.dir, "meta.json")).text), ...Object.fromEntries(LISTS.map((list3) => [list3, [...readLines(root, join8(paths.dir, `${list3}.jsonl`))]])) } : JSON.parse(readInput(root, paths.single).text);
+var isSharded = (root) => existsSync2(join8(root, paths.dir, "meta.json"));
+function readLists(root, lists, wanted) {
+  const rels = lists.flatMap((list3) => SPLIT.includes(list3) ? wanted(list3) : [listFile(list3)]);
+  checkSeal(root, rels);
+  return Object.fromEntries(lists.map((list3) => [list3, (SPLIT.includes(list3) ? wanted(list3) : [listFile(list3)]).flatMap((rel) => [...readLines(root, rel)])]));
+}
+function readMeta(root, sharded) {
+  checkSeal(root, [sharded ? join8(paths.dir, "meta.json") : paths.single]);
+  const map = JSON.parse(readInput(root, sharded ? join8(paths.dir, "meta.json") : paths.single).text);
   if (map.schema !== 1) throw new Error(`The map has schema ${map.schema}; this tool reads schema 1. Run build again.`);
-  checkFiles(root, map);
   return map;
+}
+function loadMap(root) {
+  const sharded = isSharded(root);
+  if (!sharded && !existsSync2(join8(root, paths.single))) throw new Error("No .stalecut/map.json here. Run the build command first.");
+  const map = readMeta(root, sharded);
+  if (sharded) Object.assign(map, readLists(root, [...WHOLE, ...SPLIT], splitFiles));
+  checkFiles(root, map.files);
+  return map;
+}
+function loadPart(root, file, name2) {
+  const map = readMeta(root, true);
+  const only = (list3, key) => key === void 0 ? [] : [listFile(list3, bucketOf(key))];
+  Object.assign(map, readLists(root, [...WHOLE, ...SPLIT], (list3) => only(list3, { symbols: file, verdicts: file, refs: name2, hidden: name2 }[list3])));
+  return map;
+}
+function loadForCard(root, file, find, shown) {
+  if (!isSharded(root)) {
+    const map2 = loadMap(root);
+    return { map: map2, symbol: find(map2) };
+  }
+  const symbol2 = find(loadPart(root, file));
+  if (!symbol2) return { map: null, symbol: symbol2 };
+  const map = loadPart(root, file, symbol2.name);
+  const names = shown(map, symbol2);
+  checkFiles(root, map.files.filter((f) => names.has(f.path)));
+  return { map, symbol: symbol2 };
 }
 
 // src/cli.mjs
 var DEFAULT_BUDGET = 4e4;
 var USAGE = `Usage: stalecut-map <command> [--root DIR] [--text]
-  build [--graphify FILE] [--reports DIR] [--shard] [--fresh]   parse the project and write .stalecut/map.json (shards in .stalecut/map/ with --shard or above 50000 files); --graphify and --reports are read only when named; --fresh drops the parse cache first (use it on a branch that is not yours)
+  build [--graphify FILE] [--reports DIR] [--shard] [--fresh]   parse the project and write .stalecut/map.json (shards in .stalecut/map/ with --shard or above 100000 symbols and refs); --graphify and --reports are read only when named; --fresh drops the parse cache first (use it on a branch that is not yours)
   update --files a,b | --stdin   rebuild after a change: only the listed files are read again, the rest comes from the cache
   refs <symbol-id|file:line>   print one card: the symbol, its body, its refs and its verdict
   unused [--files a,b] [--module ID] [--dir FOLDER]   symbols that are not used, with verdict and reasons
@@ -18943,8 +18999,7 @@ function changedFiles(root, values) {
 }
 function refs(root, query) {
   if (!query) throw new Error(USAGE);
-  const map = loadMap(root);
-  const symbol2 = findSymbol(map, query);
+  const { map, symbol: symbol2 } = loadForCard(root, fileOf(query), (m) => findSymbol(m, query), cardFiles);
   if (!symbol2) throw new Error(`No symbol matches ${query}`);
   const card = makeCard(root, map, symbol2);
   return { result: card, text: cardText(card) };

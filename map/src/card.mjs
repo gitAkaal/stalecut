@@ -6,6 +6,9 @@ const MAX_REFS = 50;
 const MAX_HIDDEN = 20;
 const MAX_TEXT = 160;
 
+/** The file a query points at: the path inside a symbol id, or the `file` of `file:line`. */
+export const fileOf = (query) => (query.includes("#") ? /^[^:]*:(.*?)#/.exec(query)?.[1] : /^(.+):\d+$/.exec(query)?.[1]);
+
 /** Finds a symbol by id, or the innermost symbol that contains `file:line`. */
 export function findSymbol(map, query) {
   const found = /^(.+):(\d+)$/.exec(query);
@@ -24,19 +27,30 @@ function cap(lines) {
   return [...lines.slice(0, BODY_LINES / 2), `... ${lines.length - BODY_LINES + 1} lines elided ...`, ...lines.slice(-tail)];
 }
 
+// Every ref that points at the symbol (resolved to it, or the same name in the same language family), and the hidden references to show.
+function related(map, symbol) {
+  const family = new Map(map.files.map((f) => [f.path, FAMILY[f.lang]]));
+  const named = (x) => x.to === null && x.name === symbol.name && family.get(x.file) === family.get(symbol.file);
+  return { mine: map.refs.filter((r) => r.to === symbol.id || named(r)), hidden: map.hidden.filter((h) => h.to === symbol.id || (h.to === null && h.name === symbol.name)).slice(0, MAX_HIDDEN) };
+}
+
+/** The files a card for `symbol` reads: its own, and those of the refs and hidden references it shows. */
+export function cardFiles(map, symbol) {
+  const { mine, hidden } = related(map, symbol);
+  return new Set([symbol.file, ...mine.slice(0, MAX_REFS).map((r) => r.file), ...hidden.map((h) => h.file)]);
+}
+
 /** One card: signature, body capped at 40 lines, and each ref as file:line plus that line. */
 export function makeCard(root, map, symbol) {
   const lines = sourceLines(root, symbol.file).slice(symbol.span[0] - 1, symbol.span[1]);
-  const family = new Map(map.files.map((f) => [f.path, FAMILY[f.lang]]));
-  const named = (x) => x.to === null && x.name === symbol.name && family.get(x.file) === family.get(symbol.file);
-  const mine = map.refs.filter((r) => r.to === symbol.id || named(r));
+  const { mine, hidden: mentions } = related(map, symbol);
   const cache = new Map();
   const lineAt = (r) => {
     if (!cache.has(r.file)) cache.set(r.file, sourceLines(root, r.file));
     return (cache.get(r.file)[r.line - 1] ?? "").trim().slice(0, MAX_TEXT);
   };
   const refs = mine.slice(0, MAX_REFS).map((r) => ({ file: r.file, line: r.line, kind: r.kind, resolution: r.resolution, source: r.source, text: lineAt(r) }));
-  const hidden = map.hidden.filter((h) => h.to === symbol.id || (h.to === null && h.name === symbol.name)).slice(0, MAX_HIDDEN).map((h) => ({ file: h.file, line: h.line, via: h.via, match: h.match, text: lineAt(h) }));
+  const hidden = mentions.map((h) => ({ file: h.file, line: h.line, via: h.via, match: h.match, text: lineAt(h) }));
   const findings = map.findings.filter((f) => f.symbol === symbol.id);
   const verdict = map.verdicts.find((v) => v.symbol === symbol.id) ?? null;
   const { id, name, kind, file, span, visibility, roots } = symbol;

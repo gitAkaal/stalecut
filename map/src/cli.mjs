@@ -4,17 +4,17 @@ import { parseArgs } from "node:util";
 import { isMainThread } from "node:worker_threads";
 import { checkBaseline, writeBaseline } from "./baseline.mjs";
 import { buildMap } from "./build.mjs";
-import { cardText, findSymbol, makeCard } from "./card.mjs";
+import { cardFiles, cardText, fileOf, findSymbol, makeCard } from "./card.mjs";
 import { ensureStore, insideRoot } from "./inputs.mjs";
 import { analyseModules, mermaid } from "./module-graph.mjs";
 import { serveJobs } from "./pool.mjs";
 import { cardQueue, unused } from "./queue.mjs";
 import { decide, readDecisions, settled, writeDecisions } from "./sweep.mjs";
-import { loadMap, saveMap } from "./store.mjs";
+import { loadForCard, loadMap, saveMap } from "./store.mjs";
 
 const DEFAULT_BUDGET = 40000;
 const USAGE = `Usage: stalecut-map <command> [--root DIR] [--text]
-  build [--graphify FILE] [--reports DIR] [--shard] [--fresh]   parse the project and write .stalecut/map.json (shards in .stalecut/map/ with --shard or above 50000 files); --graphify and --reports are read only when named; --fresh drops the parse cache first (use it on a branch that is not yours)
+  build [--graphify FILE] [--reports DIR] [--shard] [--fresh]   parse the project and write .stalecut/map.json (shards in .stalecut/map/ with --shard or above 100000 symbols and refs); --graphify and --reports are read only when named; --fresh drops the parse cache first (use it on a branch that is not yours)
   update --files a,b | --stdin   rebuild after a change: only the listed files are read again, the rest comes from the cache
   refs <symbol-id|file:line>   print one card: the symbol, its body, its refs and its verdict
   unused [--files a,b] [--module ID] [--dir FOLDER]   symbols that are not used, with verdict and reasons
@@ -42,8 +42,7 @@ function changedFiles(root, values) {
 
 function refs(root, query) {
   if (!query) throw new Error(USAGE);
-  const map = loadMap(root);
-  const symbol = findSymbol(map, query);
+  const { map, symbol } = loadForCard(root, fileOf(query), (m) => findSymbol(m, query), cardFiles);
   if (!symbol) throw new Error(`No symbol matches ${query}`);
   const card = makeCard(root, map, symbol);
   return { result: card, text: cardText(card) };

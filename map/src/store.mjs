@@ -6,11 +6,16 @@ import { hashFile, readInput, regularFile, writeStore } from "./inputs.mjs";
 import { validSeal } from "./validate.mjs";
 
 /**
- * The map on disk: one file `.stalecut/map.json`, or, for a very large project, shards in `.stalecut/map/`
- * (`meta.json` plus one JSON-lines file per record list) so no single string grows past what Node can hold.
+ * The map on disk: one file `.stalecut/map.json`, or, above SHARD_RECORDS symbols and refs (or with `--shard`), a folder
+ * `.stalecut/map/` of JSON-lines files so no single string grows past what Node can hold: `meta.json`, `files`, `modules`
+ * and `findings` whole, and `symbols`, `verdicts`, `refs` and `hidden` in BUCKETS files each. A symbol and its verdict sit
+ * in the bucket of its file, a ref in the bucket of the name it points at (the target's name, else its own), a hidden
+ * reference in the bucket of its name, so a card reads two small buckets instead of the whole map.
  */
-export const SHARD_FILES = 50000;
-const LISTS = ["files", "symbols", "refs", "hidden", "modules", "findings", "verdicts"];
+export const SHARD_RECORDS = 100000;
+const BUCKETS = 64;
+const WHOLE = ["files", "modules", "findings"];
+const SPLIT = ["symbols", "verdicts", "refs", "hidden"];
 const LINES_PER_WRITE = 2000;
 const CHUNK_BYTES = 8 * 1024 * 1024;
 
@@ -45,7 +50,22 @@ function* readLines(root, rel) {
   if (rest) yield JSON.parse(rest);
 }
 
-const layout = (sharded) => (sharded ? [join(paths.dir, "meta.json"), ...LISTS.map((list) => join(paths.dir, `${list}.jsonl`))] : [paths.single]);
+const bucketOf = (key) => {
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) | 0;
+  return (hash >>> 0) % BUCKETS;
+};
+const listFile = (list, bucket) => join(paths.dir, `${list}${bucket === undefined ? "" : `-${String(bucket).padStart(2, "0")}`}.jsonl`);
+const splitFiles = (list) => Array.from({ length: BUCKETS }, (_, b) => listFile(list, b));
+const layout = (sharded) => (sharded ? [join(paths.dir, "meta.json"), ...WHOLE.map((l) => listFile(l)), ...SPLIT.flatMap(splitFiles)] : [paths.single]);
+
+// The records of a split list grouped by bucket.
+function grouped(records, keyOf) {
+  const groups = Array.from({ length: BUCKETS }, () => []);
+  for (const record of records) groups[bucketOf(keyOf(record))].push(record);
+  return groups;
+}
+
 
 // The seal is what makes a map this checkout's own: the inode and changed time of each file of it, taken right after the write.
 // A copy of the folder, an archive or a repository cannot carry them, and an edit in place changes the changed time.
@@ -71,28 +91,32 @@ function checkSeal(root, rels) {
   }
 }
 
-/** Writes the map, as shards when asked or when it has more than SHARD_FILES files, and removes the other layout. Returns where it wrote. */
+/** Writes the map, as shards when asked or when it has more than SHARD_RECORDS symbols and refs, and removes the other layout. Returns where it wrote. */
 export function saveMap(root, map, shard) {
-  const sharded = shard || map.files.length > SHARD_FILES;
+  const sharded = shard || map.symbols.length + map.refs.length > SHARD_RECORDS;
   rmSync(join(root, paths.single), { force: true });
   rmSync(join(root, paths.dir), { recursive: true, force: true });
   if (!sharded) {
     writeStore(root, paths.single, JSON.stringify(map));
-    writeSeal(root, [paths.single]);
+    writeSeal(root, layout(false));
     return ".stalecut/map.json";
   }
   mkdirSync(join(root, paths.dir), { recursive: true });
-  const meta = Object.fromEntries(Object.entries(map).filter(([key]) => !LISTS.includes(key)));
+  const meta = Object.fromEntries(Object.entries(map).filter(([key]) => ![...WHOLE, ...SPLIT].includes(key)));
   writeStore(root, join(paths.dir, "meta.json"), JSON.stringify(meta));
-  for (const list of LISTS) writeLines(root, join(paths.dir, `${list}.jsonl`), map[list]);
+  for (const list of WHOLE) writeLines(root, listFile(list), map[list]);
+  const fileOf = new Map(map.symbols.map((s) => [s.id, s.file]));
+  const nameOf = new Map(map.symbols.map((s) => [s.id, s.name]));
+  const keys = { symbols: (s) => s.file, verdicts: (v) => fileOf.get(v.symbol), refs: (r) => nameOf.get(r.to) ?? r.name, hidden: (h) => h.name };
+  for (const list of SPLIT) grouped(map[list], keys[list]).forEach((records, bucket) => writeLines(root, listFile(list, bucket), records));
   writeSeal(root, layout(true));
   return ".stalecut/map/";
 }
 
 // A file of the map must still be what the map was built from: the stat index vouches for it, else its hash does.
-function checkFiles(root, map) {
+function checkFiles(root, files) {
   const index = readIndex(root);
-  for (const { path, sha256 } of map.files) {
+  for (const { path, sha256 } of files) {
     try {
       const { full, size } = regularFile(root, path);
       const { ctimeMs, ino } = lstatSync(full);
@@ -105,15 +129,53 @@ function checkFiles(root, map) {
   }
 }
 
+const isSharded = (root) => existsSync(join(root, paths.dir, "meta.json"));
+
+function readLists(root, lists, wanted) {
+  const rels = lists.flatMap((list) => (SPLIT.includes(list) ? wanted(list) : [listFile(list)]));
+  checkSeal(root, rels);
+  return Object.fromEntries(lists.map((list) => [list, (SPLIT.includes(list) ? wanted(list) : [listFile(list)]).flatMap((rel) => [...readLines(root, rel)])]));
+}
+
+function readMeta(root, sharded) {
+  checkSeal(root, [sharded ? join(paths.dir, "meta.json") : paths.single]);
+  const map = JSON.parse(readInput(root, sharded ? join(paths.dir, "meta.json") : paths.single).text);
+  if (map.schema !== 1) throw new Error(`The map has schema ${map.schema}; this tool reads schema 1. Run build again.`);
+  return map;
+}
+
 /** Reads the map saved by `saveMap`, whichever layout it has, if this checkout wrote it (see the seal) and its files are unchanged. */
 export function loadMap(root) {
-  const sharded = existsSync(join(root, paths.dir, "meta.json"));
+  const sharded = isSharded(root);
   if (!sharded && !existsSync(join(root, paths.single))) throw new Error("No .stalecut/map.json here. Run the build command first.");
-  checkSeal(root, layout(sharded));
-  const map = sharded
-    ? { ...JSON.parse(readInput(root, join(paths.dir, "meta.json")).text), ...Object.fromEntries(LISTS.map((list) => [list, [...readLines(root, join(paths.dir, `${list}.jsonl`))]])) }
-    : JSON.parse(readInput(root, paths.single).text);
-  if (map.schema !== 1) throw new Error(`The map has schema ${map.schema}; this tool reads schema 1. Run build again.`);
-  checkFiles(root, map);
+  const map = readMeta(root, sharded);
+  if (sharded) Object.assign(map, readLists(root, [...WHOLE, ...SPLIT], splitFiles));
+  checkFiles(root, map.files);
   return map;
+}
+
+// The pieces of a sharded map one card needs: the symbols and verdicts of `file`'s bucket, and the refs and hidden references of `name`'s bucket.
+function loadPart(root, file, name) {
+  const map = readMeta(root, true);
+  const only = (list, key) => (key === undefined ? [] : [listFile(list, bucketOf(key))]);
+  Object.assign(map, readLists(root, [...WHOLE, ...SPLIT], (list) => only(list, { symbols: file, verdicts: file, refs: name, hidden: name }[list])));
+  return map;
+}
+
+/**
+ * The map a card for the symbol that `find(map)` picks in `file` needs, and that symbol. A sharded map is read in two small
+ * steps (see the layout above) and only the files `shown(map, symbol)` names are checked against it; a map in one file is read
+ * whole, with every file checked.
+ */
+export function loadForCard(root, file, find, shown) {
+  if (!isSharded(root)) {
+    const map = loadMap(root);
+    return { map, symbol: find(map) };
+  }
+  const symbol = find(loadPart(root, file));
+  if (!symbol) return { map: null, symbol };
+  const map = loadPart(root, file, symbol.name);
+  const names = shown(map, symbol);
+  checkFiles(root, map.files.filter((f) => names.has(f.path)));
+  return { map, symbol };
 }

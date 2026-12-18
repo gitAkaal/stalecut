@@ -41,18 +41,19 @@ export function generate(root, count) {
   return [...Array(count).keys()].map((i) => `src/main/java/${packageOf(i).replaceAll(".", "/")}/C${i}.java`);
 }
 
-/** Runs the launcher and returns { seconds, stdout, rssMb }. */
-function timed(args) {
+/** Runs the launcher and returns { seconds, stdout }. `ok` is the exit status that counts as success. */
+function timed(args, ok = 0) {
   const start = process.hrtime.bigint();
   const done = spawnSync(process.execPath, [launcher, ...args], { encoding: "utf8", maxBuffer: 1 << 30 });
-  if (done.status !== 0) throw new Error(done.stderr);
+  if (done.status !== ok) throw new Error(done.stderr);
   return { seconds: Number(process.hrtime.bigint() - start) / 1e9, stdout: done.stdout };
 }
 
-/** @returns {{files: number, cold: number, warm: number, update: number, refs: number}} seconds for each step */
+/** @returns {{files: number, floor: number, cold: number, warm: number, update: number, refs: number}} seconds for each step; `floor` is a command that does nothing (usage error, exit 2): the launcher and two Node starts every command pays */
 export function measure(root, files) {
   const paths = generate(root, files);
   const base = ["--root", root];
+  const floor = timed(["usage"], 2).seconds;
   const cold = timed(["build", ...base]).seconds;
   const warm = timed(["build", ...base]).seconds;
   const step = Math.max(1, Math.floor(paths.length / UPDATE_FILES));
@@ -60,7 +61,7 @@ export function measure(root, files) {
   for (const path of changed) appendFileSync(join(root, path), "// edited\n");
   const update = timed(["update", ...base, "--files", changed.join(",")]).seconds;
   const refs = timed(["refs", `java:${paths[1]}#C1.m1`, ...base]).seconds;
-  return { files, cold, warm, update, refs };
+  return { files, floor, cold, warm, update, refs };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

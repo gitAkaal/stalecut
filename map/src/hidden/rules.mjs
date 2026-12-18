@@ -46,11 +46,12 @@ function compile(rule, pack) {
   if (TEXT.has(rule.extractor) && !rule.files) throw new Error(`${where}: a text rule needs files`);
   if (rule.extractor === "string-literal" && !(rule.files || rule.callees || rule.inSymbol)) throw new Error(`${where}: a string-literal rule needs files, callees or inSymbol`);
   const globs = (rule.files ?? []).map(globToRegExp);
+  const seen = new Map(); // a path is tested once per rule: symbol rules ask again for every symbol of a file
   return {
     ...rule,
     langs: pack.langs,
     profile: pack.profile,
-    matches: (path) => globs.length === 0 || globs.some((g) => g.test(path)),
+    matches: (path) => seen.get(path) ?? seen.set(path, globs.length === 0 || globs.some((g) => g.test(path))).get(path),
     regex: rule.pattern ? new RegExp(rule.pattern, "g") : null,
     nameTest: rule.name ? new RegExp(rule.name) : null,
   };

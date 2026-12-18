@@ -15,7 +15,7 @@ import { validHidden, validMeta, validSymbols } from "./validate.mjs";
  */
 const DIR = join(".stalecut", "state");
 const PARTS = ["meta.json", "refs.bin", "symbols.json", "hidden.json"];
-const SCHEMA = 2;
+const SCHEMA = 3;
 
 export const statePaths = () => PARTS.map((part) => join(DIR, part));
 const keyOf = () => ({ build: buildId(), schema: SCHEMA });
@@ -26,7 +26,7 @@ export function dropState(root) {
 }
 
 const rowRecord = (row) => ({
-  path: row.path, lang: row.lang?.name ?? null, sha256: row.sha256, status: row.status, stat: row.stat, namespace: row.namespace, defaultExport: row.defaultExport,
+  path: row.path, lang: row.lang?.name ?? null, sha256: row.sha256, status: row.status, namespace: row.namespace, defaultExport: row.defaultExport,
   contracts: row.contracts, deps: row.deps, keys: row.keys, symStart: row.symStart, symEnd: row.symStart + row.symbols.length, refStart: row.refStart, refEnd: row.refEnd,
 });
 

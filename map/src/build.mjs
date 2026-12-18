@@ -5,6 +5,7 @@ import { assemble, refObject, StateMismatch } from "./generation.mjs";
 import { readGraphify } from "./graphify.mjs";
 import { hasGenerated, hiddenFor, implicitRoots, makeHiddenWorld, withImplicitRoots } from "./hidden/engine.mjs";
 import { loadRules } from "./hidden/rules.mjs";
+import { hashFile, regularFile } from "./inputs.mjs";
 import { statOf } from "./job.mjs";
 import { buildModules } from "./modules.mjs";
 import { runJobs } from "./pool.mjs";
@@ -35,19 +36,28 @@ const sameStat = (a, b) => a.every((v, i) => v === b[i]);
 const parsedOf = (row) => row.status !== null && !row.status.startsWith("skipped");
 const standIn = (row) => ({ path: row.path, lang: row.lang, extracted: { symbols: row.symbols, namespace: row.namespace, defaultExport: row.defaultExport, contracts: row.contracts } });
 
+// The stat and hash of each config file, taken before anything reads it: the stat index vouches for an unchanged one, else it is hashed.
+function stampConfigs(root, entries, index) {
+  return new Map(entries.filter((e) => !e.lang).map(({ path }) => {
+    const stat = statOf(root, path);
+    const known = Object.hasOwn(index.files, path) ? index.files[path] : null;
+    return [path, [...stat, known && sameStat(stat, known) && isSettled(index, stat[0]) ? known[3] : hashFile(regularFile(root, path).full)]];
+  }));
+}
+
 /**
  * Which files the run reads again. Without a state every file is read (a build; also an update that has no usable state):
  * the files not named by `only` are believed to be unchanged and come from the parse cache. With a state, a file is
- * changed when it is named, new, or its content is not the one the state saw; a config file also when its stat differs
- * or is not settled. A deleted file is in the state and no longer listed.
+ * changed when it is named, new, or its content is not the one the state saw (a config file's is looked at now, a
+ * source file's is the one the stat index holds). A deleted file is in the state and no longer listed.
  */
-function changesOf(entries, index, prev, only, stats) {
+function changesOf(entries, index, prev, only, configs) {
   if (!prev) return { changed: new Set(entries.filter((e) => !only || only.has(e.path) || !Object.hasOwn(index.files, e.path)).map((e) => e.path)), deleted: [] };
   const old = new Map(prev.gen.rows.map((r) => [r.path, r]));
   const changed = new Set(entries.filter(({ path, lang }) => {
     const row = old.get(path);
     if (!row || only.has(path)) return true;
-    return lang ? index.files[path]?.[3] !== row.sha256 : !sameStat(stats.get(path), row.stat) || !isSettled(index, row.stat[0]);
+    return (lang ? index.files[path]?.[3] : configs.get(path)[3]) !== row.sha256;
   }).map((e) => e.path));
   const listed = new Set(entries.map((e) => e.path));
   return { changed, deleted: [...old.keys()].filter((path) => !listed.has(path)) };
@@ -63,7 +73,7 @@ function affectedBy(prev, changed, deleted, results, generated) {
 }
 
 // One row of the generation (generation.mjs) per listed file: redone from the stages, or the state's row.
-function redoRows({ entries, prev, redo, parsedAt, world, hiddenWorld, results, stats, root }) {
+function redoRows({ entries, prev, redo, parsedAt, world, hiddenWorld, results, configs, root }) {
   const old = new Map((prev?.gen.rows ?? []).map((r, i) => [r.path, i]));
   return entries.map((entry) => {
     if (!redo.has(entry.path)) return { ...prev.gen.rows[old.get(entry.path)], reuse: old.get(entry.path), refs: undefined };
@@ -72,7 +82,7 @@ function redoRows({ entries, prev, redo, parsedAt, world, hiddenWorld, results, 
     const found = hiddenFor(entry.path, hiddenWorld, root);
     const done = results.get(entry.path);
     return {
-      path: entry.path, lang: entry.lang, sha256: done?.sha256 ?? null, status: done?.status ?? null, stat: stats.get(entry.path) ?? null,
+      path: entry.path, lang: entry.lang, sha256: done?.sha256 ?? configs.get(entry.path)?.[3] ?? null, status: done?.status ?? null,
       symbols: parsed?.extracted.symbols ?? [], namespace: parsed?.extracted.namespace ?? null, defaultExport: parsed?.extracted.defaultExport ?? null, contracts: parsed?.extracted.contracts ?? [],
       refs: mine.refs, hidden: found.hidden, keys: [...new Set([...mine.keys, ...found.keys])], deps: [...mine.deps],
     };
@@ -99,17 +109,18 @@ function parsedFiles(sources, results, prev) {
 }
 
 // Writes the stat index of this run and drops the cache entries of file versions that are gone.
-function saveIndex(root, { sources, index, prev, results, changed, deleted }) {
+function saveIndex(root, { sources, index, prev, results, configs, changed, deleted }) {
   const gone = [...deleted, ...[...changed].filter((p) => results.has(p))].filter((path) => Object.hasOwn(index.files, path));
   const kept = (path) => (results.get(path)?.stat ? [...results.get(path).stat, results.get(path).sha256] : index.files[path]);
   const earlier = gone.map((path) => [path, index.files[path][3], index.files[path][2]]);
-  writeIndex(root, Object.fromEntries(sources.map(({ path }) => [path, kept(path)])));
+  writeIndex(root, { ...Object.fromEntries(sources.map(({ path }) => [path, kept(path)])), ...Object.fromEntries(configs) });
   if (prev) dropEntries(root, earlier.filter(([path, sha, ino]) => results.get(path)?.sha256 !== sha || results.get(path)?.stat[2] !== ino));
   else pruneEntries(root, sources.map(({ path }) => [path, results.get(path).sha256, results.get(path).stat[2]]));
 }
 
 // The map object (schema 1) of a generation, with its verdicts.
 function makeMap({ gen, symbols, files, modules, evidence, graph, parsedAll }) {
+  const configs = gen.rows.filter((r) => !r.lang).map((r) => ({ path: r.path, sha256: r.sha256 }));
   const hidden = gen.rows.flatMap((r) => r.hidden);
   const map = {
     schema: 1,
@@ -118,6 +129,7 @@ function makeMap({ gen, symbols, files, modules, evidence, graph, parsedAll }) {
     builtAt: new Date().toISOString(),
     sources: { parser: [...new Set(parsedAll.map((f) => f.lang))].map((l) => `${l.name}@${pkg.dependencies[l.pkg]}`).sort(), graphify: graph?.info ?? null, reports: evidence.sources },
     files,
+    configs,
     symbols,
     refs: Array.from({ length: gen.refs.count }, (_, k) => refObject(gen, k)),
     hidden,
@@ -155,15 +167,15 @@ async function buildFrom(root, { graphify, reports, only }, prev) {
   const sources = entries.filter((e) => e.lang);
   const index = readIndex(root);
   if (only && !Object.keys(index.files).length) throw new Error("No earlier build to update. Run the build command first.");
-  const stats = new Map(entries.filter((e) => !e.lang).map((e) => [e.path, statOf(root, e.path)]));
-  const change = changesOf(entries, index, prev, only, stats);
+  const configs = stampConfigs(root, entries, index);
+  const change = changesOf(entries, index, prev, only, configs);
   const { results, redo } = await parseRun(root, { entries, index, prev, ...change });
   const parsedAll = parsedFiles(sources, results, prev);
-  saveIndex(root, { sources, index, prev, results, ...change });
+  saveIndex(root, { sources, index, prev, results, configs, ...change });
 
   const hiddenWorld = makeHiddenWorld({ entries, parsed: parsedAll, rules });
   const parsedAt = new Map(parsedAll.map((f) => [f.path, f]));
-  const rows = redoRows({ entries, prev, redo, parsedAt, world: makeWorld(parsedAll), hiddenWorld, results, stats, root });
+  const rows = redoRows({ entries, prev, redo, parsedAt, world: makeWorld(parsedAll), hiddenWorld, results, configs, root });
   const implicit = implicitRoots(rules.source, parsedAll);
   const graph = graphify ? readGraphify(root, graphify, withImplicitRoots(rows.flatMap((r) => r.symbols), implicit)) : null;
   const gen = Object.assign(assemble(rows, prev?.gen ?? null, graph?.refs ?? []), { generated: hiddenWorld.generated });

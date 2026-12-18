@@ -2380,9 +2380,9 @@ var require_stringifyNumber = __commonJS({
     function stringifyNumber({ format, minFractionDigits, tag, value }) {
       if (typeof value === "bigint")
         return String(value);
-      const num2 = typeof value === "number" ? value : Number(value);
-      if (!isFinite(num2))
-        return isNaN(num2) ? ".nan" : num2 < 0 ? "-.inf" : ".inf";
+      const num = typeof value === "number" ? value : Number(value);
+      if (!isFinite(num))
+        return isNaN(num) ? ".nan" : num < 0 ? "-.inf" : ".inf";
       let n = Object.is(value, -0) ? "-0" : JSON.stringify(value);
       if (!format && minFractionDigits && (!tag || tag === "tag:yaml.org,2002:float") && /^-?\d/.test(n) && !n.includes("e")) {
         let i2 = n.indexOf(".");
@@ -2422,8 +2422,8 @@ var require_float = __commonJS({
       test: /^[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)[eE][-+]?[0-9]+$/,
       resolve: (str2) => parseFloat(str2),
       stringify(node) {
-        const num2 = Number(node.value);
-        return isFinite(num2) ? num2.toExponential() : stringifyNumber.stringifyNumber(node);
+        const num = Number(node.value);
+        return isFinite(num) ? num.toExponential() : stringifyNumber.stringifyNumber(node);
       }
     };
     var float = {
@@ -2862,8 +2862,8 @@ var require_float2 = __commonJS({
       test: /^[-+]?(?:[0-9][0-9_]*)?(?:\.[0-9_]*)?[eE][-+]?[0-9]+$/,
       resolve: (str2) => parseFloat(str2.replace(/_/g, "")),
       stringify(node) {
-        const num2 = Number(node.value);
-        return isFinite(num2) ? num2.toExponential() : stringifyNumber.stringifyNumber(node);
+        const num = Number(node.value);
+        return isFinite(num) ? num.toExponential() : stringifyNumber.stringifyNumber(node);
       }
     };
     var float = {
@@ -3065,23 +3065,23 @@ var require_timestamp = __commonJS({
     function parseSexagesimal(str2, asBigInt) {
       const sign = str2[0];
       const parts2 = sign === "-" || sign === "+" ? str2.substring(1) : str2;
-      const num2 = (n) => asBigInt ? BigInt(n) : Number(n);
-      const res = parts2.replace(/_/g, "").split(":").reduce((res2, p) => res2 * num2(60) + num2(p), num2(0));
-      return sign === "-" ? num2(-1) * res : res;
+      const num = (n) => asBigInt ? BigInt(n) : Number(n);
+      const res = parts2.replace(/_/g, "").split(":").reduce((res2, p) => res2 * num(60) + num(p), num(0));
+      return sign === "-" ? num(-1) * res : res;
     }
     function stringifySexagesimal(node) {
       let { value } = node;
-      let num2 = (n) => n;
+      let num = (n) => n;
       if (typeof value === "bigint")
-        num2 = (n) => BigInt(n);
+        num = (n) => BigInt(n);
       else if (isNaN(value) || !isFinite(value))
         return stringifyNumber.stringifyNumber(node);
       let sign = "";
       if (value < 0) {
         sign = "-";
-        value *= num2(-1);
+        value *= num(-1);
       }
-      const _60 = num2(60);
+      const _60 = num(60);
       const parts2 = [value % _60];
       if (value < 60) {
         parts2.unshift(0);
@@ -7993,13 +7993,11 @@ var STATUS = /^(parsed|errors|skipped:[a-z]+)$/;
 function validEntry(entry, file) {
   return shape({ status: (s) => str(s) && STATUS.test(s), extracted: opt(extracted) })(entry) && entry.extracted === null === entry.status.startsWith("skipped") && (entry.extracted?.symbols ?? []).every((s) => s.file === file);
 }
-var num = (v) => typeof v === "number";
 var rowShape = shape({
   path,
   lang: opt(str),
   sha256: opt(hash),
   status: opt(str),
-  stat: opt(list(num)),
   namespace: opt(str),
   defaultExport: opt(str),
   contracts: list(shape({})),
@@ -9736,9 +9734,9 @@ function toNumber(str2, options = {}) {
   } else if (options.octal && octRegex.test(trimmedStr)) {
     return parse_int(trimmedStr, 8);
   } else if (!isFinite(trimmedStr)) {
-    const num2 = Number(trimmedStr);
-    if (Number.isNaN(num2)) return str2;
-    return handleInfinity(str2, num2, options);
+    const num = Number(trimmedStr);
+    if (Number.isNaN(num)) return str2;
+    return handleInfinity(str2, num, options);
   } else if (trimmedStr.includes("e") || trimmedStr.includes("E")) {
     return resolveEnotation(str2, trimmedStr, options);
   } else {
@@ -9754,23 +9752,23 @@ function toNumber(str2, options = {}) {
       if (!options.leadingZeros && (leadingZeros.length > 1 || leadingZeros.length === 1 && !decimalAdjacentToLeadingZeros)) {
         return str2;
       } else {
-        const num2 = Number(trimmedStr);
-        const parsedStr = String(num2);
-        if (num2 === 0) return num2;
+        const num = Number(trimmedStr);
+        const parsedStr = String(num);
+        if (num === 0) return num;
         if (parsedStr.search(/[eE]/) !== -1) {
-          if (options.eNotation) return num2;
+          if (options.eNotation) return num;
           else return str2;
         } else if (trimmedStr.indexOf(".") !== -1) {
-          if (parsedStr === "0") return num2;
-          else if (parsedStr === numTrimmedByZeros) return num2;
-          else if (parsedStr === `${sign}${numTrimmedByZeros}`) return num2;
+          if (parsedStr === "0") return num;
+          else if (parsedStr === numTrimmedByZeros) return num;
+          else if (parsedStr === `${sign}${numTrimmedByZeros}`) return num;
           else return str2;
         }
         let n = leadingZeros ? numTrimmedByZeros : trimmedStr;
         if (leadingZeros) {
-          return n === parsedStr || sign + n === parsedStr ? num2 : str2;
+          return n === parsedStr || sign + n === parsedStr ? num : str2;
         } else {
-          return n === parsedStr || n === sign + parsedStr ? num2 : str2;
+          return n === parsedStr || n === sign + parsedStr ? num : str2;
         }
       }
     } else {
@@ -9824,13 +9822,13 @@ function parse_int(numStr, base) {
   else if (window && window.parseInt) return window.parseInt(numStr, base);
   else throw new Error("parseInt, Number.parseInt, window.parseInt are not supported");
 }
-function handleInfinity(str2, num2, options) {
-  const isPositive = num2 === Infinity;
+function handleInfinity(str2, num, options) {
+  const isPositive = num === Infinity;
   switch (options.infinity.toLowerCase()) {
     case "null":
       return null;
     case "infinity":
-      return num2;
+      return num;
     // Return Infinity or -Infinity
     case "string":
       return isPositive ? "Infinity" : "-Infinity";
@@ -17350,7 +17348,7 @@ async function Module2(moduleArg = {}) {
   _fd_close.sig = "ii";
   var INT53_MAX = 9007199254740992;
   var INT53_MIN = -9007199254740992;
-  var bigintToI53Checked = /* @__PURE__ */ __name((num2) => num2 < INT53_MIN || num2 > INT53_MAX ? NaN : Number(num2), "bigintToI53Checked");
+  var bigintToI53Checked = /* @__PURE__ */ __name((num) => num < INT53_MIN || num > INT53_MAX ? NaN : Number(num), "bigintToI53Checked");
   function _fd_seek(fd, offset, whence, newOffset) {
     offset = bigintToI53Checked(offset);
     return 70;
@@ -17368,7 +17366,7 @@ async function Module2(moduleArg = {}) {
     }
   }, "printChar");
   var _fd_write = /* @__PURE__ */ __name((fd, iov, iovcnt, pnum) => {
-    var num2 = 0;
+    var num = 0;
     for (var i2 = 0; i2 < iovcnt; i2++) {
       var ptr = LE_HEAP_LOAD_U32((iov >> 2) * 4);
       var len = LE_HEAP_LOAD_U32((iov + 4 >> 2) * 4);
@@ -17376,9 +17374,9 @@ async function Module2(moduleArg = {}) {
       for (var j = 0; j < len; j++) {
         printChar(fd, HEAPU8[ptr + j]);
       }
-      num2 += len;
+      num += len;
     }
-    LE_HEAP_STORE_U32((pnum >> 2) * 4, num2);
+    LE_HEAP_STORE_U32((pnum >> 2) * 4, num);
     return 0;
   }, "_fd_write");
   _fd_write.sig = "iippp";
@@ -19064,7 +19062,7 @@ function checkSeal(root, rels) {
 // src/state.mjs
 var DIR = join8(".stalecut", "state");
 var PARTS = ["meta.json", "refs.bin", "symbols.json", "hidden.json"];
-var SCHEMA = 2;
+var SCHEMA = 3;
 var statePaths = () => PARTS.map((part) => join8(DIR, part));
 var keyOf2 = () => ({ build: buildId(), schema: SCHEMA });
 function dropState(root) {
@@ -19075,7 +19073,6 @@ var rowRecord = (row) => ({
   lang: row.lang?.name ?? null,
   sha256: row.sha256,
   status: row.status,
-  stat: row.stat,
   namespace: row.namespace,
   defaultExport: row.defaultExport,
   contracts: row.contracts,
@@ -19144,13 +19141,20 @@ var parseFiles = async (root, list3, index, changed) => new Map((await runJobs(l
 var sameStat = (a, b) => a.every((v, i2) => v === b[i2]);
 var parsedOf = (row) => row.status !== null && !row.status.startsWith("skipped");
 var standIn = (row) => ({ path: row.path, lang: row.lang, extracted: { symbols: row.symbols, namespace: row.namespace, defaultExport: row.defaultExport, contracts: row.contracts } });
-function changesOf(entries, index, prev, only, stats) {
+function stampConfigs(root, entries, index) {
+  return new Map(entries.filter((e) => !e.lang).map(({ path: path2 }) => {
+    const stat = statOf(root, path2);
+    const known = Object.hasOwn(index.files, path2) ? index.files[path2] : null;
+    return [path2, [...stat, known && sameStat(stat, known) && isSettled(index, stat[0]) ? known[3] : hashFile(regularFile(root, path2).full)]];
+  }));
+}
+function changesOf(entries, index, prev, only, configs) {
   if (!prev) return { changed: new Set(entries.filter((e) => !only || only.has(e.path) || !Object.hasOwn(index.files, e.path)).map((e) => e.path)), deleted: [] };
   const old = new Map(prev.gen.rows.map((r) => [r.path, r]));
   const changed = new Set(entries.filter(({ path: path2, lang }) => {
     const row = old.get(path2);
     if (!row || only.has(path2)) return true;
-    return lang ? index.files[path2]?.[3] !== row.sha256 : !sameStat(stats.get(path2), row.stat) || !isSettled(index, row.stat[0]);
+    return (lang ? index.files[path2]?.[3] : configs.get(path2)[3]) !== row.sha256;
   }).map((e) => e.path));
   const listed2 = new Set(entries.map((e) => e.path));
   return { changed, deleted: [...old.keys()].filter((path2) => !listed2.has(path2)) };
@@ -19162,7 +19166,7 @@ function affectedBy(prev, changed, deleted, results, generated) {
   const delta = runDelta(deltas, generated !== prev.generated);
   return new Set(delta.size ? prev.gen.rows.filter((r) => !changed.has(r.path) && r.keys.some((k) => delta.has(k))).map((r) => r.path) : []);
 }
-function redoRows({ entries, prev, redo, parsedAt, world, hiddenWorld, results, stats, root }) {
+function redoRows({ entries, prev, redo, parsedAt, world, hiddenWorld, results, configs, root }) {
   const old = new Map((prev?.gen.rows ?? []).map((r, i2) => [r.path, i2]));
   return entries.map((entry) => {
     if (!redo.has(entry.path)) return { ...prev.gen.rows[old.get(entry.path)], reuse: old.get(entry.path), refs: void 0 };
@@ -19173,9 +19177,8 @@ function redoRows({ entries, prev, redo, parsedAt, world, hiddenWorld, results, 
     return {
       path: entry.path,
       lang: entry.lang,
-      sha256: done?.sha256 ?? null,
+      sha256: done?.sha256 ?? configs.get(entry.path)?.[3] ?? null,
       status: done?.status ?? null,
-      stat: stats.get(entry.path) ?? null,
       symbols: parsed?.extracted.symbols ?? [],
       namespace: parsed?.extracted.namespace ?? null,
       defaultExport: parsed?.extracted.defaultExport ?? null,
@@ -19202,15 +19205,16 @@ function parsedFiles(sources, results, prev) {
     return done ? done.extracted ? [{ path: path2, lang, extracted: done.extracted }] : [] : parsedOf(row) ? [standIn(row)] : [];
   });
 }
-function saveIndex(root, { sources, index, prev, results, changed, deleted }) {
+function saveIndex(root, { sources, index, prev, results, configs, changed, deleted }) {
   const gone = [...deleted, ...[...changed].filter((p) => results.has(p))].filter((path2) => Object.hasOwn(index.files, path2));
   const kept = (path2) => results.get(path2)?.stat ? [...results.get(path2).stat, results.get(path2).sha256] : index.files[path2];
   const earlier = gone.map((path2) => [path2, index.files[path2][3], index.files[path2][2]]);
-  writeIndex(root, Object.fromEntries(sources.map(({ path: path2 }) => [path2, kept(path2)])));
+  writeIndex(root, { ...Object.fromEntries(sources.map(({ path: path2 }) => [path2, kept(path2)])), ...Object.fromEntries(configs) });
   if (prev) dropEntries(root, earlier.filter(([path2, sha2, ino]) => results.get(path2)?.sha256 !== sha2 || results.get(path2)?.stat[2] !== ino));
   else pruneEntries(root, sources.map(({ path: path2 }) => [path2, results.get(path2).sha256, results.get(path2).stat[2]]));
 }
 function makeMap({ gen, symbols, files, modules, evidence, graph, parsedAll }) {
+  const configs = gen.rows.filter((r) => !r.lang).map((r) => ({ path: r.path, sha256: r.sha256 }));
   const hidden = gen.rows.flatMap((r) => r.hidden);
   const map = {
     schema: 1,
@@ -19219,6 +19223,7 @@ function makeMap({ gen, symbols, files, modules, evidence, graph, parsedAll }) {
     builtAt: (/* @__PURE__ */ new Date()).toISOString(),
     sources: { parser: [...new Set(parsedAll.map((f) => f.lang))].map((l) => `${l.name}@${package_default.dependencies[l.pkg]}`).sort(), graphify: graph?.info ?? null, reports: evidence.sources },
     files,
+    configs,
     symbols,
     refs: Array.from({ length: gen.refs.count }, (_, k) => refObject(gen, k)),
     hidden,
@@ -19245,14 +19250,14 @@ async function buildFrom(root, { graphify, reports, only }, prev) {
   const sources = entries.filter((e) => e.lang);
   const index = readIndex(root);
   if (only && !Object.keys(index.files).length) throw new Error("No earlier build to update. Run the build command first.");
-  const stats = new Map(entries.filter((e) => !e.lang).map((e) => [e.path, statOf(root, e.path)]));
-  const change = changesOf(entries, index, prev, only, stats);
+  const configs = stampConfigs(root, entries, index);
+  const change = changesOf(entries, index, prev, only, configs);
   const { results, redo } = await parseRun(root, { entries, index, prev, ...change });
   const parsedAll = parsedFiles(sources, results, prev);
-  saveIndex(root, { sources, index, prev, results, ...change });
+  saveIndex(root, { sources, index, prev, results, configs, ...change });
   const hiddenWorld = makeHiddenWorld({ entries, parsed: parsedAll, rules });
   const parsedAt = new Map(parsedAll.map((f) => [f.path, f]));
-  const rows = redoRows({ entries, prev, redo, parsedAt, world: makeWorld(parsedAll), hiddenWorld, results, stats, root });
+  const rows = redoRows({ entries, prev, redo, parsedAt, world: makeWorld(parsedAll), hiddenWorld, results, configs, root });
   const implicit = implicitRoots(rules.source, parsedAll);
   const graph = graphify ? readGraphify(root, graphify, withImplicitRoots(rows.flatMap((r) => r.symbols), implicit)) : null;
   const gen = Object.assign(assemble(rows, prev?.gen ?? null, graph?.refs ?? []), { generated: hiddenWorld.generated });
@@ -19305,7 +19310,7 @@ import { StringDecoder } from "node:string_decoder";
 import { join as join10 } from "node:path";
 var SHARD_RECORDS = 1e5;
 var BUCKETS = 64;
-var WHOLE = ["files", "modules", "findings"];
+var WHOLE = ["files", "configs", "modules", "findings"];
 var SPLIT = ["symbols", "verdicts", "refs", "hidden"];
 var CHUNK_BYTES = 8 * 1024 * 1024;
 var paths = { single: join10(".stalecut", "map.json"), dir: join10(".stalecut", "map") };
@@ -19529,7 +19534,7 @@ function loadMap(root) {
   if (!sharded && !existsSync2(join10(root, paths.single))) throw new Error("No .stalecut/map.json here. Run the build command first.");
   const map = readMeta(root, sharded);
   if (sharded) Object.assign(map, readLists(root, [...WHOLE, ...SPLIT], splitFiles));
-  checkFiles(root, map.files);
+  checkFiles(root, [...map.files, ...map.configs]);
   return map;
 }
 function loadPart(root, file, name2) {
@@ -19548,7 +19553,8 @@ function loadForCard(root, file, find, shown) {
   const map = loadPart(root, file, symbol2.name);
   const names = shown(map, symbol2);
   const used = map.verdicts.find((v) => v.symbol === symbol2.id)?.level === "used";
-  checkFiles(root, used ? map.files.filter((f) => names.has(f.path)) : map.files);
+  const all2 = [...map.files, ...map.configs];
+  checkFiles(root, used ? all2.filter((f) => names.has(f.path)) : all2);
   return { map, symbol: symbol2 };
 }
 

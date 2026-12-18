@@ -4,7 +4,7 @@
   "title": "Stalecut reference map",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema", "tool", "root", "builtAt", "sources", "files", "symbols", "refs", "hidden", "modules", "findings", "verdicts"],
+  "required": ["schema", "tool", "root", "builtAt", "sources", "files", "configs", "symbols", "refs", "hidden", "modules", "findings", "verdicts"],
   "properties": {
     "schema": { "const": 1 },
     "tool": { "type": "string", "pattern": "^stalecut-map@" },
@@ -29,6 +29,7 @@
       }
     },
     "files": { "type": "array", "items": { "$ref": "#/definitions/file" } },
+    "configs": { "type": "array", "items": { "$ref": "#/definitions/config" } },
     "symbols": { "type": "array", "items": { "$ref": "#/definitions/symbol" } },
     "refs": { "type": "array", "items": { "$ref": "#/definitions/ref" } },
     "hidden": { "type": "array", "items": { "$ref": "#/definitions/hidden" } },
@@ -48,6 +49,15 @@
         "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
         "module": { "type": ["string", "null"] },
         "status": { "type": "string", "pattern": "^(parsed|errors|skipped:(size|minified|timeout))$" }
+      }
+    },
+    "config": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": { "type": "string" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
       }
     },
     "symbol": {

@@ -10,14 +10,14 @@ import { dropState, writeState } from "./state.mjs";
 
 /**
  * The map on disk: one file `.stalecut/map.json`, or, above SHARD_RECORDS symbols and refs (or with `--shard`), a folder
- * `.stalecut/map/` of JSON-lines files so no single string grows past what Node can hold: `meta.json`, `files`, `modules`
+ * `.stalecut/map/` of JSON-lines files so no single string grows past what Node can hold: `meta.json`, `files`, `configs`, `modules`
  * and `findings` whole, and `symbols`, `verdicts`, `refs` and `hidden` in BUCKETS files each. A symbol and its verdict sit
  * in the bucket of its file, a ref in the bucket of the name it points at (the target's name, else its own), a hidden
  * reference in the bucket of its name, so a card reads two small buckets instead of the whole map.
  */
 export const SHARD_RECORDS = 100000;
 const BUCKETS = 64;
-const WHOLE = ["files", "modules", "findings"];
+const WHOLE = ["files", "configs", "modules", "findings"];
 const SPLIT = ["symbols", "verdicts", "refs", "hidden"];
 const CHUNK_BYTES = 8 * 1024 * 1024;
 
@@ -252,7 +252,7 @@ export async function saveMap(root, { map, gen, prev, stateful }, shard) {
   return ".stalecut/map/";
 }
 
-// A file of the map must still be what the map was built from: the stat index vouches for it, else its hash does.
+// A file of the map (source or config) must still be what the map was built from: the stat index vouches for it, else its hash does.
 function checkFiles(root, files) {
   const index = readIndex(root);
   for (const { path, sha256 } of files) {
@@ -289,7 +289,7 @@ export function loadMap(root) {
   if (!sharded && !existsSync(join(root, paths.single))) throw new Error("No .stalecut/map.json here. Run the build command first.");
   const map = readMeta(root, sharded);
   if (sharded) Object.assign(map, readLists(root, [...WHOLE, ...SPLIT], splitFiles));
-  checkFiles(root, map.files);
+  checkFiles(root, [...map.files, ...map.configs]);
   return map;
 }
 
@@ -317,6 +317,7 @@ export function loadForCard(root, file, find, shown) {
   const map = loadPart(root, file, symbol.name);
   const names = shown(map, symbol);
   const used = map.verdicts.find((v) => v.symbol === symbol.id)?.level === "used";
-  checkFiles(root, used ? map.files.filter((f) => names.has(f.path)) : map.files);
+  const all = [...map.files, ...map.configs];
+  checkFiles(root, used ? all.filter((f) => names.has(f.path)) : all);
   return { map, symbol };
 }

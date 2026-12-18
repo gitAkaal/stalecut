@@ -62,7 +62,7 @@ test("added, deleted and skipped files change the files that looked for them", (
   equalAfter(files, { "s/b.ts": ts("export const v = 1;\n}}}{") });
 });
 
-test("config files are checked by stat even when no one names them, and their names follow the code", () => {
+test("config files are checked by content even when no one names them, and their names follow the code", () => {
   const files = { "src/A.java": java("p", "A", "    public void act() {}"), "src/B.java": java("p", "B", "    public void act() {}"), "app.properties": "handler=A\n" };
   const config = { "src/main/resources/application.properties": "spring.main.class=A\n" };
   equalAfter({ ...files, ...config }, { "src/main/resources/application.properties": "spring.main.class=B\n" }, { list: [] });

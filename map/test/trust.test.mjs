@@ -128,3 +128,20 @@ test("a sharded card of a symbol that is not used refuses when an unrelated file
   assert.match(dead.stderr, /src\/c\.ts/);
   assert.equal(run(["refs", "ts:src/a.ts#busy", "--root", root]).status, 0, "a used symbol cannot become a wrong deletion");
 });
+
+test("a config file edited after the build makes unused and refs refuse, single or sharded, like a changed source file", () => {
+  const files = { "app/src/main/java/x/Hid.java": "package x;\n\npublic class Hid {\n  void run() {}\n}\n", "app/src/main/AndroidManifest.xml": '<manifest package="x"><application/></manifest>\n' };
+  for (const shard of [[], ["--shard"]]) {
+    const root = project(files);
+    assert.equal(run(["build", "--root", root, ...shard]).status, 0);
+    assert.equal(run(["unused", "--root", root]).status, 0);
+    writeFileSync(join(root, "app/src/main/AndroidManifest.xml"), '<manifest package="x"><application><activity android:name="x.Hid"/></application></manifest>\n');
+    for (const command of [["unused"], ["refs", "java:app/src/main/java/x/Hid.java#Hid"]]) {
+      const stale = run([...command, "--root", root]);
+      assert.equal(stale.status, 2, command.join(" "));
+      assert.match(stale.stderr, /AndroidManifest\.xml is gone, a link, or changed since the map was built/);
+    }
+    assert.equal(run(["update", "--root", root, "--files", "none.txt"]).status, 0);
+    assert.equal(run(["unused", "--root", root]).status, 0, "an update takes the new manifest in");
+  }
+});

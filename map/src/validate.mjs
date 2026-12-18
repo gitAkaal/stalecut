@@ -26,9 +26,8 @@ export function validEntry(entry, file) {
     (entry.extracted?.symbols ?? []).every((s) => s.file === file);
 }
 
-const num = (v) => typeof v === "number";
 const rowShape = shape({
-  path, lang: opt(str), sha256: opt(hash), status: opt(str), stat: opt(list(num)), namespace: opt(str), defaultExport: opt(str), contracts: list(shape({})), deps: list(str), keys: list(str),
+  path, lang: opt(str), sha256: opt(hash), status: opt(str), namespace: opt(str), defaultExport: opt(str), contracts: list(shape({})), deps: list(str), keys: list(str),
   symStart: int, symEnd: int, refStart: int, refEnd: int, hiddenStart: int, hiddenEnd: int,
 });
 

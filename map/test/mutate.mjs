@@ -261,8 +261,8 @@ function canonicalState(root) {
   const hidden = JSON.parse(read("hidden.json").toString("utf8"));
   const sources = meta.rows.filter((r) => r.lang);
   const idOf = (k) => (k < 0 ? null : symbols[k].id);
-  return meta.rows.map(({ stat, keys, deps, symStart, symEnd, refStart, refEnd, hiddenStart, hiddenEnd, ...row }) => ({
-    ...row, stat: stat !== null, keys: [...keys].sort(), deps: [...deps].sort(), symbols: symbols.slice(symStart, symEnd), hidden: hidden.slice(hiddenStart, hiddenEnd),
+  return meta.rows.map(({ keys, deps, symStart, symEnd, refStart, refEnd, hiddenStart, hiddenEnd, ...row }) => ({
+    ...row, keys: [...keys].sort(), deps: [...deps].sort(), symbols: symbols.slice(symStart, symEnd), hidden: hidden.slice(hiddenStart, hiddenEnd),
     refs: Array.from({ length: refEnd - refStart }, (_, j) => {
       const k = refStart + j;
       return [idOf(refs.from[k]), idOf(refs.to[k]), sources[refs.file[k]].path, meta.names[refs.name[k]], refs.line[k], refs.kind[k], refs.resolution[k], refs.source[k]];

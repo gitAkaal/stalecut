@@ -12,10 +12,10 @@ import { writeStore } from "../src/inputs.mjs";
 const LANG = LANGS.find((l) => l.name === "typescript");
 const symbol = (path, name) => ({ id: `ts:${path}#${name}`, name, kind: "function", file: path, span: [1, 2], visibility: "public", roots: [], overrides: [], fingerprint: "ab" });
 const ref = (file, from, to, name, line) => ({ from, to, kind: "call", file, resolution: to ? "resolved" : "name", source: "parser", name, line });
-const row = (path, symbols, refs, extra = {}) => ({ path, lang: LANG, sha256: "0".repeat(64), status: "parsed", stat: null, symbols, namespace: null, defaultExport: null, contracts: [], refs, hidden: [], keys: ["N:x"], deps: [], ...extra });
+const row = (path, symbols, refs, extra = {}) => ({ path, lang: LANG, sha256: "0".repeat(64), status: "parsed", symbols, namespace: null, defaultExport: null, contracts: [], refs, hidden: [], keys: ["N:x"], deps: [], ...extra });
 const rows = () => [
   row("a.ts", [symbol("a.ts", "one"), symbol("a.ts", "two")], [ref("a.ts", "ts:a.ts#one", "ts:a.ts#two", "two", 3)]),
-  { ...row("conf.xml", [], []), lang: null, sha256: null, status: null, stat: [1, 2, 3], hidden: [{ to: null, name: "one", via: "config", file: "conf.xml", line: 1, match: "exact" }] },
+  { ...row("conf.xml", [], []), lang: null, status: null, hidden: [{ to: null, name: "one", via: "config", file: "conf.xml", line: 1, match: "exact" }] },
   row("b.ts", [symbol("b.ts", "three")], [ref("b.ts", "ts:b.ts#three", "ts:a.ts#one", "one", 5), ref("b.ts", null, null, "ghost", 7)]),
 ];
 const refsOf = (gen) => Array.from({ length: gen.refs.count }, (_, k) => refObject(gen, k));
@@ -34,7 +34,7 @@ test("a generation survives the state: rows, symbols, refs as the objects the ma
   assert.deepEqual(refsOf(back.gen), refsOf(gen));
   assert.equal(refsOf(gen)[1].to, "ts:a.ts#one");
   assert.deepEqual(back.gen.symbols, gen.symbols);
-  assert.deepEqual(back.gen.rows.map((r) => [r.path, r.lang?.name ?? null, r.status, r.stat, r.keys, r.hidden.length]), gen.rows.map((r) => [r.path, r.lang?.name ?? null, r.status, r.stat, r.keys, r.hidden.length]));
+  assert.deepEqual(back.gen.rows.map((r) => [r.path, r.lang?.name ?? null, r.status, r.keys, r.hidden.length]), gen.rows.map((r) => [r.path, r.lang?.name ?? null, r.status, r.keys, r.hidden.length]));
   assert.deepEqual(back.gen.names, gen.names);
 });
 
@@ -62,7 +62,7 @@ test("a state that was edited, copied to another checkout or written by another 
   writeFileSync(join(root, meta), readFileSync(join(root, meta)));
   assert.equal(readState(root), null, "an edit in place moves the changed time");
   const other = withState(assemble(rows(), null));
-  writeStore(other, meta, JSON.stringify({ ...JSON.parse(readFileSync(join(other, meta), "utf8")), key: { build: "another program", schema: 2 } }));
+  writeStore(other, meta, JSON.stringify({ ...JSON.parse(readFileSync(join(other, meta), "utf8")), key: { build: "another program", schema: 3 } }));
   writeSeal(other, statePaths());
   assert.equal(readState(other), null, "sealed but written by another build");
 });

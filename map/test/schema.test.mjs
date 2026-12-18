@@ -13,6 +13,7 @@ const sample = () => ({
   builtAt: "2026-12-15T00:00:00.000Z",
   sources: { parser: ["typescript@0.23.2"], graphify: null, reports: [] },
   files: [{ id: "a.ts", path: "a.ts", lang: "typescript", sha256: "0".repeat(64), module: null, status: "parsed" }],
+  configs: [{ path: "AndroidManifest.xml", sha256: "0".repeat(64) }],
   symbols: [{ id: "ts:a.ts#f", name: "f", kind: "function", file: "a.ts", span: [1, 2], visibility: "public", roots: [], overrides: [], fingerprint: "0".repeat(16) }],
   refs: [{ from: null, to: "ts:a.ts#f", name: "f", kind: "call", file: "b.ts", line: 3, resolution: "resolved", source: "parser" }],
   hidden: [],

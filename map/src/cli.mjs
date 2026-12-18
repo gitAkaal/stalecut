@@ -16,7 +16,7 @@ import { loadForCard, loadMap, saveMap } from "./store.mjs";
 const DEFAULT_BUDGET = 40000;
 const USAGE = `Usage: stalecut-map <command> [--root DIR] [--text]
   build [--graphify FILE] [--reports DIR] [--shard] [--fresh]   parse the project and write .stalecut/map.json (shards in .stalecut/map/ with --shard or above 100000 symbols and refs); --graphify and --reports are read only when named; --fresh drops the parse cache first (use it on a branch that is not yours)
-  update --files a,b | --stdin   rebuild after a change: only the listed files are read again, the rest comes from the cache
+  update --files a,b | --stdin   rebuild after a change: only the listed files, new files, changed config files and the files that depend on what changed are done again; the rest comes from .stalecut/state, and a sharded map is rewritten only where it differs. The result equals a build
   refs <symbol-id|file:line>   print one card: the symbol, its body, its refs and its verdict
   unused [--files a,b] [--module ID] [--dir FOLDER]   symbols that are not used, with verdict and reasons
   modules [--mermaid]          the module graph, its cycles and leaf modules; --mermaid draws it as a flowchart

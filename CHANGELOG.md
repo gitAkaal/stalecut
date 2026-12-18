@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reference map: `update` is incremental. Resolution and hidden references are done per file with recorded dependency keys, verdicts run on a compact graph, the result of the last run is kept in `.stalecut/state/` (sealed like the map), and a sharded map is rewritten only where it differs. Only changed files, files that depend on what changed and changed config files are done again; the map equals a fresh `build` byte for byte (a fuzz test checks it with random edits). Update of 20 files on 10000 Java files: 5.4-6.1 s before, under 3 s now. Also: a card of a symbol that is not used re-checks every file of a sharded map (M1), the real path of a folder is checked again on every use (L4), SECURITY.md words the seal plainly (L5).
+
 - Reference map review fixes: public and exported symbols are never certain; names bind only within one language family; one definition of certain; links are refused and never followed; `.stalecut/`, baselines and graphs are not trusted (baseline and Graphify graph only when named); every sweep item gets a card; Node 22.22, 24.13 or 25.3+ required (CVE-2025-55130); no quadratic regular expressions; SECURITY.md states only what the code guarantees.
 
 ## 0.5.0 - 2026-12-15

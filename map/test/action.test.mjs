@@ -4,7 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { MARKER, codeSpan, escapeText, formatReport, parseDiff, pick } from "../../action/report.mjs";
+import { MARKER, codeSpan, escapeText, fit, formatReport, parseDiff, pick } from "../../action/report.mjs";
 import { findOwn } from "../../action/post.mjs";
 import { fixture, project, tempDir } from "./helpers.mjs";
 
@@ -12,8 +12,8 @@ const report = fileURLToPath(new URL("../../action/report.mjs", import.meta.url)
 const unused = (symbol, level, file, span, reasons = ["no references"]) => ({ symbol, level, file, span, reasons, tools: [], covered: null });
 
 test("the diff gives added line ranges, and a pure deletion gives none", () => {
-  const diff = ["+++ b/src/a.ts", "@@ -1,2 +1,3 @@", "@@ -9 +10 @@", "@@ -20,2 +22,0 @@", "+++ /dev/null", "@@ -1 +1 @@", '+++ "b/odd\\tname.ts"', "@@ -1 +5 @@"].join("\n");
-  assert.deepEqual(parseDiff(diff), { "src/a.ts": [[1, 3], [10, 10]] });
+  const diff = ["+++ b/src/a.ts", "@@ -1,2 +1,3 @@", "@@ -9 +10 @@", "@@ -20,2 +22,0 @@", "+++ /dev/null", "@@ -1 +1 @@", '+++ "b/odd\\tname\\303\\251.ts"', "@@ -1 +5 @@", "+++ b/with space.ts\t", "@@ -2 +2 @@"].join("\n");
+  assert.deepEqual(parseDiff(diff), { "src/a.ts": [[1, 3], [10, 10]], "odd\tname\u00e9.ts": [[5, 5]], "with space.ts": [[2, 2]] });
 });
 
 test("a symbol belongs to the PR when it overlaps an added line or was in use on the base", () => {
@@ -61,10 +61,21 @@ test("a clean PR gets one quiet line, and a failure says so", () => {
   assert.ok(failed.includes("boom &lt;script&gt;"));
 });
 
-test("only a bot's comment that starts with the marker is updated", () => {
+test("only the token's own account's comment that starts with the marker is updated", () => {
   const body = `${MARKER}\nx`;
-  assert.equal(findOwn([{ id: 1, user: { type: "User" }, body }, { id: 2, user: { type: "Bot" }, body: `hi ${body}` }, { id: 3, user: { type: "Bot" }, body }]), 3);
-  assert.equal(findOwn([]), undefined);
+  const bot = "github-actions[bot]";
+  const comments = [{ id: 1, user: { login: "someone" }, body }, { id: 2, user: { login: "other[bot]", type: "Bot" }, body }, { id: 3, user: { login: bot }, body: `hi ${body}` }, { id: 4, user: { login: bot }, body }];
+  assert.equal(findOwn(comments, bot), 4);
+  assert.equal(findOwn([], bot), undefined);
+});
+
+test("a long comment is cut under GitHub's limit at a line, keeps the credit, and closes the fold", () => {
+  const lines = Array.from({ length: 2000 }, (_, i) => `- ${"x".repeat(60)} ${i}`).join("\n");
+  const text = `${MARKER}\n<details><summary>Ask</summary>\n\n${lines}\n\n</details>\n\n_Found by [Stalecut](https://github.com/gitAkaal/stalecut)_\n`;
+  const cut = fit(text);
+  assert.ok(cut.length < 65000 && cut.length < text.length);
+  assert.ok(cut.includes("</details>") && cut.includes("job summary") && cut.trimEnd().endsWith("stalecut)_"));
+  assert.equal(fit("short"), "short");
 });
 
 test("end to end on a real checkout: the PR's new function is found, an old one is not, nothing is left behind", () => {
@@ -95,5 +106,5 @@ test("the action keeps its safety rules", () => {
     for (const [, ref] of text.matchAll(/^\s*- uses: (?!\.\/)\S+@(\S+)/gm)) assert.match(ref, /^[0-9a-f]{40}$/, "third-party actions are pinned by full SHA");
   }
   for (const line of yml.split("\n").filter((l) => l.includes("${{"))) assert.match(line, /^\s+[\w-]+: /, `an expression only as a value, never in a script: ${line}`);
-  assert.match(dogfood, /pull-requests: write/);
+  assert.doesNotMatch(dogfood, /pull-requests: write/, "PR code never gets a write token");
 });

@@ -25,7 +25,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: gitAkaal/stalecut@v0
+      - uses: gitAkaal/stalecut@v0 # until v0 exists (see Versions), use a full commit SHA instead
 ```
 
 `fetch-depth: 0` lets the action also build the map on the base commit, which is how it sees code that lost its last caller in this change. Without it the action tries to fetch the base commit and, if that fails, checks only the lines the change added and says so in the comment.
@@ -62,6 +62,7 @@ The map never deletes anything, and the action only reads. The verdict rules are
 | `token` | `github.token` | Used only to post the comment. |
 | `max-findings` | `10` | Findings per level in the comment (1 to 100). |
 | `comment` | `true` | `false` writes the job summary only. |
+| `bot-login` | `github-actions[bot]` | Only a comment by this account is updated. Change it when you pass an app token. |
 | `node-version` | `24` | The map needs Node 22.22, 24.13, 25.3 or newer. |
 
 ## Versions
@@ -70,19 +71,20 @@ Use the ref that fits how much you trust a moving tag:
 
 | Ref | Moves | Use |
 |---|---|---|
-| `gitAkaal/stalecut@v0` | on every 0.x release (the tag is moved by hand at release) | try it |
+| `gitAkaal/stalecut@v0` | on every 0.x release (the tag is moved by hand at release) | try it, once the first release has created it |
 | `gitAkaal/stalecut@v0.5.1` | never | stable behaviour |
 | `gitAkaal/stalecut@<full commit SHA>` | never | what Stalecut's own rules ask of any third-party action |
 
-While Stalecut is 0.x, behaviour can change between minor versions, so read the changelog before moving a pinned ref.
+The `v0` and `v0.5.1` tags exist only after the next release. Until then, pin a full commit SHA of this repository. While Stalecut is 0.x, behaviour can change between minor versions, so read the changelog before moving a pinned ref.
 
 ## Security
 
-- **`pull_request`, never `pull_request_target`.** The action refuses to run on any other event. The pull request's code is analysed by the map's parsers under Node's permission model: no network, no child processes, write access to `.stalecut/` only. Nothing from the pull request is executed, and no secret is in the job.
+- **`pull_request`, never `pull_request_target`.** The action refuses to run on any other event. The pull request's code is parsed, not run. The map starts under Node's permission model, which limits file access to the checkout and the map's own folder, write access to `.stalecut/` only, and no child processes. That is a seat belt, not a sandbox: it does not limit the network, and Node says it is not a security boundary. What protects you is that no secret is in the job while the map runs (the token is given only to the later comment step, which runs the action's own `post.mjs`), and fork pull requests get no secrets at all.
 - **Least permissions.** `contents: read` for the checkout and `pull-requests: write` for the one comment. Set both on the job, as above.
 - **Everything from the pull request is untrusted.** File names, symbol names and the reasons that quote strings from your code are escaped before they go into markdown: every punctuation mark is backslash-escaped, `@`, `<` and `>` become entities, control characters and line breaks are removed, and each entry is cut at 160 characters. Paths and symbols sit in code spans whose fence is longer than any backtick inside. The comment links only to this repository.
 - **Third-party actions are pinned by full SHA.** The action itself uses one (`actions/setup-node`). Do the same for yours.
-- **The comment is found by its marker and the bot author**, so the action never edits a comment a person wrote.
+- **The comment is found by its marker and the account of the token** (`github-actions[bot]` by default), so the action never edits a comment a person or another bot wrote. The comment is cut under GitHub's 65,536-character limit, with a note that the job summary has the rest.
+- **When the map fails**, the comment says so in one fixed line. The details go to the job log, not to the pull request.
 - **Fork pull requests** get a read-only token, so no comment can be written. The action then writes the same report to the job summary and does not fail. Do not switch to `pull_request_target` to get comments on forks: it would run with write access and secrets next to untrusted code.
 - A failed comment (a Dependabot run, a missing permission) is a warning. The summary still has the report.
 
@@ -103,8 +105,9 @@ permissions:
 jobs:
   review:
     # Secrets are not available to fork pull requests, so skip them.
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       pull-requests: write
@@ -120,14 +123,21 @@ jobs:
           prompt: |
             Use the stalecut skill to review this pull request's diff against the base branch.
             Post one comment with certain / likely / ask findings, file:line and reason.
-          claude_args: --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(node .claude/skills/stalecut/map/stalecut-map.mjs:*)"
+          claude_args: --allowedTools "Read,Grep,Glob,Bash(git diff:*)"
 ```
 
-The key is visible to the job, and the model reads the pull request's code, so keep the tool list read-only as above, and run this only for pull requests from people who can already push to the repository.
+Before you use it:
+
+- Use an API key with a low spend limit that nothing else uses. The key is in the job, and a prompt-injected review could try to print it.
+- Pull request content (code, comments, file names, descriptions) can contain prompt injection aimed at the model. Run this only for pull requests from people who can already push to the repository: the `if` skips fork PRs and Dependabot.
+- Keep the tool list read-only, and do not add a `Bash` entry that runs a script from the PR checkout (for example the map under `.claude/`): the PR could have swapped it, and it would run with the key in its environment. Run the map from a checkout of the base branch, or leave it out.
+- `id-token: write` lets the Claude GitHub App mint its own token, with the App's scope. Check what the App is allowed to do.
+- `timeout-minutes` caps the cost of a stuck run.
+- Posting the comment may need a comment tool in `--allowedTools`; check the action's documentation, since this was not run.
 
 ## For maintainers
 
 - The action runs `action/report.mjs` and `action/post.mjs` from this repository, and reuses `skills/stalecut/map/` for every verdict. It has no map logic of its own: it chooses which findings belong to the diff and prints them safely.
 - Tests: `map/test/action.test.mjs` covers the diff parsing, the selection, the comment format and escaping, the marker lookup, an end-to-end run on a throwaway git repository and the action's pinning and expression rules. `npm test --prefix map` runs them.
-- `.github/workflows/stalecut.yml` runs the action on this repository's own pull requests (`uses: ./`, so the pull request's own copy of the action).
+- `.github/workflows/stalecut.yml` runs the action on this repository's own pull requests (`uses: ./`, so the pull request's own copy of the action). Because that runs the pull request's code, the job has `contents: read` only and `comment: "false"`: the report goes to the job summary and the pull request's code never sees a write token.
 - At each release, move the `v0` tag to the release commit.

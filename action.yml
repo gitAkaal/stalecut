@@ -18,6 +18,9 @@ inputs:
   comment:
     description: Set to "false" to write only the job summary.
     default: "true"
+  bot-login:
+    description: The account the token comments as. Only a comment by this account is updated. Change it when you pass an app token.
+    default: github-actions[bot]
   node-version:
     description: Node for the reference map. It needs 22.22, 24.13, 25.3 or newer.
     default: "24"
@@ -54,4 +57,5 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
         GITHUB_TOKEN: ${{ inputs.token }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
+        BOT_LOGIN: ${{ inputs.bot-login }}
       run: node "$ACTION_PATH/action/post.mjs" "$RUNNER_TEMP/stalecut-comment.md"

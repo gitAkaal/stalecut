@@ -31,12 +31,27 @@ export const codeSpan = (text) => {
   return `${fence} ${body} ${fence}`;
 };
 
-/** Added line ranges per file from `git diff -U0` text: { path: [[first, last], ...] }. Quoted paths are skipped. */
+/** A path from a `+++` line: git quotes odd paths in C style (octal escapes are UTF-8 bytes) and ends a path with a space in it with a TAB. */
+function unquote(path) {
+  if (!path.startsWith('"')) return path.replace(/\t$/, "");
+  const bytes = [];
+  const named = { t: 9, n: 10, r: 13, a: 7, b: 8, f: 12, v: 11 };
+  const body = path.slice(1, path.lastIndexOf('"'));
+  for (let i = 0; i < body.length; i++) {
+    const octal = body[i] === "\\" && /^[0-3][0-7]{2}/.exec(body.slice(i + 1));
+    if (octal) { bytes.push(Number.parseInt(octal[0], 8)); i += 3; }
+    else if (body[i] === "\\") bytes.push(named[body[++i]] ?? body.charCodeAt(i));
+    else bytes.push(...Buffer.from(body[i]));
+  }
+  return Buffer.from(bytes).toString("utf8");
+}
+
+/** Added line ranges per file from `git diff -U0` text: { path: [[first, last], ...] }. */
 export function parseDiff(diff) {
   const changed = {};
   let file = null;
   for (const line of diff.split("\n")) {
-    if (line.startsWith("+++ ")) file = line.startsWith("+++ b/") ? line.slice(6) : null;
+    if (line.startsWith("+++ ")) file = /^\+\+\+ "?b\//.test(line) ? unquote(line.slice(4)).slice(2) : null;
     const hunk = file && /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line);
     if (!hunk) continue;
     const [first, count] = [Number(hunk[1]), hunk[2] === undefined ? 1 : Number(hunk[2])];
@@ -75,6 +90,18 @@ export function formatReport(found, { cap = 10, note = "", failed = false } = {}
   return `${MARKER}\n### Stalecut: ${counts}\n\n${body.join("\n\n")}\n${extra}\n${credit}\n`;
 }
 
+const LIMIT = 60000;
+
+/** The comment cut to fit GitHub's 65,536-character limit, at a line boundary, with the credit kept. */
+export function fit(text, max = LIMIT) {
+  if (text.length <= max) return text;
+  const credit = `_Found by [Stalecut](${HOME})_\n`;
+  const kept = text.slice(0, max - 400);
+  let head = kept.slice(0, kept.lastIndexOf("\n- ") + 1);
+  if (head.lastIndexOf("<details>") > head.lastIndexOf("</details>")) head += "\n</details>\n";
+  return `${head}\n_Cut to fit GitHub's comment size limit. The full list is in the job summary._\n\n${credit}`;
+}
+
 const git = (root, args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
 const unusedOf = (root) => {
   const map = (args) => execFileSync(process.execPath, [launcher, ...args, "--root", root], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
@@ -109,10 +136,11 @@ function main() {
   try {
     result = analyse(values.root, values.base);
   } catch (error) {
-    result = { found: [], failed: true, note: flat(error.stderr || error.message, 300) };
+    console.error(String(error.stderr || error.message));
+    result = { found: [], failed: true, note: "The map could not be built; the job log has the details." };
   }
   const max = Math.min(Math.max(Number.parseInt(values.max, 10) || 10, 1), 100);
-  writeFileSync(values["comment-out"], formatReport(result.found, { cap: max, note: result.note, failed: result.failed }));
+  writeFileSync(values["comment-out"], fit(formatReport(result.found, { cap: max, note: result.note, failed: result.failed })));
   writeFileSync(values["summary-out"], formatReport(result.found, { cap: 100, note: result.note, failed: result.failed }));
 }
 

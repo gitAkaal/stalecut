@@ -10,12 +10,19 @@
  * as a whole. Anything that stays is a source of liveness, so this never turns a kept symbol's callee into certain.
  */
 import { IMPORT, RESOLVED } from "./generation.mjs";
+import { LANGS } from "./langs.mjs";
 
 export const FAMILY = { kotlin: "jvm", java: "jvm", typescript: "js", tsx: "js", javascript: "js", python: "py", go: "go" };
 const FAMILIES = [...new Set(Object.values(FAMILY))];
 const SECURITY = /auth|crypt|passw|secret|token|credential|permission|session|login|csrf|sanitiz|jwt|signature|keystore|certificate|cipher|hmac/i;
 const STRING_VIA = new Set(["string", "config", "i18n"]);
 const SHOWN = 3;
+
+// The families of the rule packs that read a config file, or null when they are not known (then the file may name anything).
+const familiesOf = (codes) => {
+  const found = LANGS.filter((l) => codes?.includes(l.code)).map((l) => FAMILY[l.name]);
+  return found.length ? new Set(found) : null;
+};
 
 const place = (r) => `${r.file}:${r.line}`;
 const listed = (places, total) => places.slice(0, SHOWN).join(", ") + (total > SHOWN ? `, +${total - SHOWN} more` : "");
@@ -73,8 +80,8 @@ function makeGraph({ files, symbols, symbolFile, refs, names }) {
 
 // What the verdicts need besides the graph: hidden references by symbol and by name, security findings, skipped files.
 function makeContext({ files, hidden, findings }) {
-  const ctx = { hiddenTo: new Map(), hiddenName: new Map(), security: new Map() };
-  for (const h of hidden) push(h.to ? ctx.hiddenTo : ctx.hiddenName, h.to ?? h.name, h);
+  const ctx = { hiddenTo: new Map(), hiddenName: new Map(), security: new Map(), unreadable: hidden.filter((h) => h.match === "unreadable").map((h) => ({ ...h, families: familiesOf(h.langs) })) };
+  for (const h of hidden.filter((x) => x.match !== "unreadable")) push(h.to ? ctx.hiddenTo : ctx.hiddenName, h.to ?? h.name, h);
   for (const f of findings.filter((x) => x.kind === "security" && x.symbol)) push(ctx.security, f.symbol, f);
   ctx.skipped = files.filter((f) => f.status.startsWith("skipped")).map((f) => ({ family: FAMILY[f.lang], module: f.module }));
   return ctx;
@@ -88,6 +95,8 @@ function intrinsic(s, file, ctx) {
   const likely = s.visibility === "public" ? ["public API: code outside the project may use it"] : [];
   if (file.status === "errors") ask.push("file has syntax errors");
   if (ctx.skipped.some((k) => k.family === FAMILY[file.lang] && (k.module === file.module || k.module === null || file.module === null))) ask.push("a skipped file of this language and module may reference it");
+  const refused = ctx.unreadable.filter((u) => !u.families || u.families.has(FAMILY[file.lang]));
+  if (refused.length) ask.push(`a config file the parser refused may name it: ${refused.map(place).join(", ")}`);
   if (SECURITY.test(`${s.name} ${s.file}`)) ask.push("security code");
   for (const f of ctx.security.get(s.id) ?? []) ask.push(`security finding: ${f.tool} ${f.rule} ${f.file}:${f.line}`);
   for (const h of hiddenOf(s, ctx)) {

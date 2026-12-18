@@ -19,7 +19,17 @@ const code = (list, value) => {
   return found;
 };
 
-const allocate = (count) => ({ count, from: new Int32Array(count), to: new Int32Array(count), file: new Int32Array(count), name: new Int32Array(count), line: new Int32Array(count), kind: new Uint8Array(count), resolution: new Uint8Array(count), source: new Uint8Array(count) });
+const allocate = (count) => ({
+  count,
+  from: new Int32Array(count),
+  to: new Int32Array(count),
+  file: new Int32Array(count),
+  name: new Int32Array(count),
+  line: new Int32Array(count),
+  kind: new Uint8Array(count),
+  resolution: new Uint8Array(count),
+  source: new Uint8Array(count),
+});
 
 const COLUMNS = ["from", "to", "file", "name", "line", "kind", "resolution", "source"];
 const REF_BYTES = 5 * 4 + 3; // five Int32 columns, three Uint8

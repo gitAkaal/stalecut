@@ -19,7 +19,7 @@ const sha = (text) => createHash("sha256").update(text).digest("hex").slice(0, 1
 const nameOf = (id) => `${id.slice(0, id.indexOf(":"))}:#${id.slice(id.indexOf("#") + 1)}`;
 
 /** @returns {{fingerprint: string, key: string, rule: string, module: string, symbol: string|null, size: number}[]} sorted */
-export function currentFindings(map) {
+function currentFindings(map) {
   const symbols = new Map(map.symbols.map((s) => [s.id, s]));
   const moduleOf = new Map(map.files.map((f) => [f.path, f.module ?? NO_MODULE]));
   const found = [];

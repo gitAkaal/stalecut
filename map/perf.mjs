@@ -32,7 +32,7 @@ function source(i, count) {
 }
 
 /** Writes `count` Java files under `root`. */
-export function generate(root, count) {
+function generate(root, count) {
   for (let i = 0; i < count; i++) {
     const dir = join(root, "src", "main", "java", ...packageOf(i).split("."));
     mkdirSync(dir, { recursive: true });
@@ -49,7 +49,13 @@ function timed(args, ok = 0) {
   return { seconds: Number(process.hrtime.bigint() - start) / 1e9, stdout: done.stdout };
 }
 
-/** @returns {{files: number, floor: number, cold: number, warm: number, update: number, shift: number, rename: number, refs: number, refsUnused: number}} seconds for each step (`update` appends a comment to 20 files, `shift` adds a line at the top of 20 files so every line number in them moves, `rename` renames one method that other files call by name; `refs` is the card of a used class, which checks only the files it shows, `refsUnused` the card of a method that is not used, which checks every file of the map); `floor` is a command that does nothing (usage error, exit 2): the launcher and two Node starts every command pays */
+/**
+ * @returns {{files: number, floor: number, cold: number, warm: number, update: number, shift: number, rename: number, refs: number, refsUnused: number}}
+ *   seconds for each step. `update` appends a comment to 20 files, `shift` adds a line at the top of 20 files so every line number
+ *   in them moves, `rename` renames one method that other files call by name. `refs` is the card of a used class, which checks only
+ *   the files it shows, `refsUnused` the card of a method that is not used, which checks every file of the map. `floor` is a command
+ *   that does nothing (usage error, exit 2): the launcher and two Node starts every command pays.
+ */
 export function measure(root, files) {
   const paths = generate(root, files);
   const base = ["--root", root];

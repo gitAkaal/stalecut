@@ -2,6 +2,7 @@ import { posix } from "node:path";
 import { XMLParser } from "fast-xml-parser";
 import { parse as parseToml } from "smol-toml";
 import { XML_OPTIONS } from "./hidden/config.mjs";
+import { plain } from "./inputs.mjs";
 
 /**
  * Readers for build files. Each takes the file text and its folder and returns
@@ -13,7 +14,6 @@ const GRADLE_PROJECT = /project\(\s*(?:path\s*=\s*)?["']:([\w:.-]+)["']/g;
 const GO_REQUIRE = /^[ \t]*(?:require[ \t]+)?([^\s()]+)[ \t]+v[\w.+-]+/gm;
 const GO_REPLACE = /^[ \t]*(?:replace[ \t]+)?[^\s()]+(?:[ \t]+v[\w.+-]+)?[ \t]*=>[ \t]*(\.{1,2}\/?[^\s]*)/gm;
 const NPM_DEPS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
-const plain = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
 const text = (value) => (typeof value === "string" ? value : undefined);
 const pythonName = (value) => value.toLowerCase().replace(/[-_.]+/g, "-");
 

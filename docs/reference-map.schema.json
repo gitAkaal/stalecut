@@ -101,7 +101,8 @@
         "via": { "enum": ["manifest", "route", "di", "keep", "i18n", "config", "reflection", "services", "template", "serialization", "string"] },
         "file": { "type": "string" },
         "line": { "type": "integer", "minimum": 1 },
-        "match": { "enum": ["exact", "pattern"] }
+        "match": { "enum": ["exact", "pattern", "unreadable"] },
+        "langs": { "type": "array", "items": { "type": "string" } }
       }
     },
     "module": {

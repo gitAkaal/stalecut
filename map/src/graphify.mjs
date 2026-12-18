@@ -1,6 +1,6 @@
 import { statSync } from "node:fs";
 import { resolve } from "node:path";
-import { insideRoot, readInput } from "./inputs.mjs";
+import { insideRoot, plain, readInput } from "./inputs.mjs";
 
 /**
  * Reads the Graphify `graph.json` the user names with `--graphify` (NetworkX node-link: `nodes`, `links` or `edges`) as
@@ -27,7 +27,6 @@ const LINE = /\d+/;
 
 const lineOf = (value) => (value === undefined ? undefined : Math.max(1, Number(LINE.exec(String(value))?.[0] ?? 1)));
 const bareName = (label) => String(label ?? "").replace(/\(\)$/, "").replaceAll('"', "").split(/[.:]+/).filter(Boolean).at(-1);
-const plain = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
 
 // A graph node as a map symbol: same file, same name, nearest to the node's line.
 function symbolFinder(root, symbols, graphTime) {
@@ -63,7 +62,9 @@ function edgeRef(edge, nodes) {
   const from = nodes.get(edge.source);
   const to = nodes.get(edge.target);
   if (!kind || !from?.file || !to?.symbol || from.symbol === to.symbol) return null;
-  return { from: from.symbol?.id ?? null, to: to.symbol.id, name: to.symbol.name, kind, file: from.file, line: lineOf(edge.source_location) ?? from.line ?? 1, resolution: RESOLUTION[edge.confidence] ?? "ambiguous", source: "graphify" };
+  const line = lineOf(edge.source_location) ?? from.line ?? 1;
+  const resolution = RESOLUTION[edge.confidence] ?? "ambiguous";
+  return { from: from.symbol?.id ?? null, to: to.symbol.id, name: to.symbol.name, kind, file: from.file, line, resolution, source: "graphify" };
 }
 
 /**

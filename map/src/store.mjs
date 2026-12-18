@@ -15,7 +15,7 @@ import { dropState, writeState } from "./state.mjs";
  * in the bucket of its file, a ref in the bucket of the name it points at (the target's name, else its own), a hidden
  * reference in the bucket of its name, so a card reads two small buckets instead of the whole map.
  */
-export const SHARD_RECORDS = 100000;
+const SHARD_RECORDS = 100000;
 const BUCKETS = 64;
 const WHOLE = ["files", "configs", "modules", "findings"];
 const SPLIT = ["symbols", "verdicts", "refs", "hidden"];

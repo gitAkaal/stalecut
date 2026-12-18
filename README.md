@@ -32,7 +32,7 @@ Restart Claude Code, open your project (it should be a git repository), and type
 /stalecut:stalecut sweep    clean up the whole project in safe, tested batches
 ```
 
-You can also just ask: "run stalecut on my last change". Rules for TypeScript, Python, Go and Kotlin/Android come with it and are picked from the languages in your change.
+You can also just ask: "run stalecut on my last change". Rules for TypeScript, Python, Go, Java and Kotlin/Android come with it and are picked from the languages in your change.
 
 Using Codex, GitHub Copilot or Gemini CLI? Stalecut is a standard [Agent Skill](https://agentskills.io), so it works there too: see [Install with the script](#install-with-the-script). The same goes for tuning the limits for one project.
 
@@ -74,6 +74,8 @@ once a month: /stalecut sweep
 
 The writer and the reviewer are kept apart on purpose. An agent checking its own work tends to agree with itself.
 
+Found a wrong deletion? [Report it](https://github.com/gitAkaal/stalecut/issues/new?template=wrong-deletion.md).
+
 About the clean-up. Searching for callers misses code that's reached indirectly: reflection, serialization, manifests and config files, routes built from strings, DI, keep rules. So the sweep only deletes items it's certain about: private code that nothing refers to by any means, in a file that parsed cleanly (public or exported code is never certain; see `core.md` rule 6). Everything else waits for you to say yes. Each batch is a separate commit, a failing batch gets reverted, and nothing is merged or pushed for you. It's still only as safe as your tests. A project with no smoke run gets a weaker check.
 
 ## Install with the script
@@ -103,7 +105,7 @@ git clone https://github.com/gitAkaal/stalecut
 ./stalecut/install.sh /path/to/your/project agents
 ```
 
-Then copy the lines from [snippets/instructions-snippet.md](snippets/instructions-snippet.md) into your project's `CLAUDE.md`, `AGENTS.md` or `GEMINI.md`, and restart the agent. Add `--no-map` (`-NoMap` on Windows) to leave out the [reference map](#reference-map-needs-node-2213-or-newer). Running the installer again needs `-Force` / `--force`, which replaces the installed copy including any rule edits.
+Then copy the lines from [snippets/instructions-snippet.md](snippets/instructions-snippet.md) into your project's `CLAUDE.md`, `AGENTS.md` or `GEMINI.md`, and restart the agent. Add `--no-map` (`-NoMap` on Windows) to leave out the [reference map](#reference-map-needs-node-2222-2413-253-or-newer). Running the installer again needs `-Force` / `--force`, which replaces the installed copy including any rule edits.
 
 Only Claude Code gets a separate reviewer subagent. In the other tools the same agent writes and reviews, following the same procedure, so the separation between writer and checker is weaker there. Cursor isn't covered yet: I couldn't confirm in its docs where it loads skills from.
 

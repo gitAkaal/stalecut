@@ -4,6 +4,10 @@ import { createHash } from "node:crypto";
 
 /** Largest report, graph or store file the map reads. Larger files are refused, not truncated. */
 export const MAX_INPUT_BYTES = 64 * 1024 * 1024;
+/** The longest line any text parser reads. */
+export const MAX_LINE = 2000;
+/** `value` when it is a plain object, else `{}`: untrusted JSON, XML or TOML is never assumed to have the expected shape. */
+export const plain = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
 /** What `.stalecut/.gitignore` holds: the store stays out of commits, except the baseline. */
 const GITIGNORE = "*\n!baseline.json\n";
 const STORE = ".stalecut";

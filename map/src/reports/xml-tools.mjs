@@ -1,5 +1,6 @@
 import { XMLParser } from "fast-xml-parser";
 import { XML_OPTIONS } from "../hidden/config.mjs";
+import { plain } from "../inputs.mjs";
 import { pmdFinding } from "./json-tools.mjs";
 
 /**
@@ -10,18 +11,20 @@ import { pmdFinding } from "./json-tools.mjs";
  */
 const REPEATED = new Set(["file", "violation", "duplication", "BugInstance", "SourceLine", "package", "sourcefile", "line", "Method", "Field"]);
 const xml = new XMLParser({ ...XML_OPTIONS, preserveOrder: false, isArray: (tag) => REPEATED.has(tag) });
-const plain = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
 const all = (value) => (Array.isArray(value) ? value.map(plain) : []);
 
-export function pmd(root) {
+function pmd(root) {
   return all(plain(root.pmd).file).flatMap((file) => all(file.violation).map((v) => (
     pmdFinding(String(v.rule), file.name, v.beginline, v.variable ?? v.method, String(v["#text"] ?? v.rule)))).filter(Boolean));
 }
 
-export function cpd(root) {
+function cpd(root) {
   return all(plain(root["pmd-cpd"]).duplication).flatMap((dup) => {
     const places = all(dup.file).map((f) => `${f.path}:${f.line}`);
-    return all(dup.file).map((f, i) => ({ type: "duplicate", tool: "cpd", rule: "duplicate", kind: "duplicate", file: String(f.path), line: Number(f.line) || 1, other: places[(i + 1) % places.length], detail: `${dup.lines} duplicated lines also at ${places[(i + 1) % places.length]}` }));
+    return all(dup.file).map((f, i) => {
+      const other = places[(i + 1) % places.length];
+      return { type: "duplicate", tool: "cpd", rule: "duplicate", kind: "duplicate", file: String(f.path), line: Number(f.line) || 1, other, detail: `${dup.lines} duplicated lines also at ${other}` };
+    });
   });
 }
 
@@ -34,7 +37,7 @@ function bugPlace(bug) {
   return source ? { file: String(source.sourcepath), line: Number(source.start) || 1, name: named?.name } : null;
 }
 
-export function spotbugs(root) {
+function spotbugs(root) {
   return all(plain(root.BugCollection).BugInstance).map((bug) => {
     const place = bugPlace(bug);
     if (!place) return null;
@@ -44,7 +47,7 @@ export function spotbugs(root) {
   }).filter(Boolean);
 }
 
-export function jacoco(root) {
+function jacoco(root) {
   return all(plain(root.report).package).flatMap((pkg) => all(pkg.sourcefile).flatMap((src) => all(src.line).map((l) => (
     { type: "coverage", tool: "jacoco", file: `${pkg.name}/${src.name}`, line: Number(l.nr), covered: Number(l.ci) > 0 }))));
 }

@@ -62,7 +62,7 @@ export function cardQueue(root, map, budget, { dir = null, settled = new Set() }
   for (const symbols of queue) {
     const made = symbols.map((s) => makeCard(root, map, s));
     const cost = made.reduce((n, c) => n + Math.ceil(cardText(c).length / CHARS_PER_TOKEN), 0);
-    if (tokens + cost > budget) break;
+    if (cards.length && tokens + cost > budget) break; // the first card always goes out, or a card over the budget would stall `cards --resume`
     tokens += cost;
     cards.push(made.length > 1 ? { twins: made } : made[0]);
   }

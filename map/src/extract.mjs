@@ -84,6 +84,18 @@ function symbolFor(decl, node, qualified, ctx) {
   };
 }
 
+// Records one declaration (symbol, annotations, contract) and returns the scope its children are walked in.
+function declare(decl, { node, scope, line, ctx, out, notRefs }) {
+  const qualified = [decl.prefix ?? scope.prefix, decl.name.text].filter(Boolean).join(".");
+  const symbol = symbolFor(decl, node, qualified, ctx);
+  out.symbols.push(symbol);
+  for (const { name, args } of decl.annotations ?? []) out.annotations.push({ symbol: symbol.id, name, args, line });
+  if (decl.contract) out.contracts.push({ symbol: symbol.id, methods: decl.contract });
+  notRefs.add(decl.name.id);
+  decl.skip?.forEach((skipped) => notRefs.add(skipped.id));
+  return decl.scope ? { level: "class", prefix: qualified, from: symbol.id } : { level: "inner", prefix: scope.prefix, from: symbol.id };
+}
+
 /**
  * Walks one syntax tree and returns its symbols, raw refs (names as written, not yet bound),
  * import bindings, default export name, string literals, annotations and the file's namespace.
@@ -105,18 +117,7 @@ export function extract(tree, adapter, ctx) {
     }
     out.defaultExport = adapter.exportDefault?.(node) ?? out.defaultExport;
     let inner = scope;
-    for (const decl of adapter.declare(node, scope.level, ctx.path)) {
-      const qualified = [decl.prefix ?? scope.prefix, decl.name.text].filter(Boolean).join(".");
-      const symbol = symbolFor(decl, node, qualified, ctx);
-      out.symbols.push(symbol);
-      for (const { name, args } of decl.annotations ?? []) out.annotations.push({ symbol: symbol.id, name, args, line });
-      if (decl.contract) out.contracts.push({ symbol: symbol.id, methods: decl.contract });
-      notRefs.add(decl.name.id);
-      decl.skip?.forEach((skipped) => notRefs.add(skipped.id));
-      inner = decl.scope
-        ? { level: "class", prefix: qualified, from: symbol.id }
-        : { level: "inner", prefix: scope.prefix, from: symbol.id };
-    }
+    for (const decl of adapter.declare(node, scope.level, ctx.path)) inner = declare(decl, { node, scope, line, ctx, out, notRefs });
     if (adapter.identTypes.has(node.type) && !notRefs.has(node.id) && !adapter.isDeclName(node.parent?.type, field, node)) {
       const kind = adapter.special(node) ?? (isCallee(node, adapter) ? "call" : "use");
       out.refs.push({ name: node.text, kind, line, from: scope.from, ...accessOf(node, adapter.access) });

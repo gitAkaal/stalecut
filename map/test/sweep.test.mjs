@@ -32,7 +32,8 @@ test("--resume leaves decided items out and keeps going where the sweep stopped"
   const root = project(FILES);
   build(root);
   const first = cards(root, "--budget", "1");
-  assert.equal(first.cards.length, 0, "a budget smaller than one card gives none");
+  assert.equal(first.cards.length, 1, "a budget smaller than one card still gives one, so the queue always shrinks");
+  assert.ok(first.tokens > first.budget && first.remaining > 0);
   const all = cards(root, "--keep", id("src/a/one.ts", "oneA"), "--delete", id("src/b/two.ts", "twoA"));
   assert.equal(all.decided, 2);
   assert.deepEqual(names(all), ["oneB"], "decisions count at once");

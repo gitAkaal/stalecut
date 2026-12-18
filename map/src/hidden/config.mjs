@@ -1,6 +1,7 @@
 import { XMLParser } from "fast-xml-parser";
 import { parse as parseToml } from "smol-toml";
 import { parseAllDocuments } from "yaml";
+import { MAX_LINE } from "../inputs.mjs";
 
 /**
  * Extractors that read the text of a file for a rule and return mentions:
@@ -8,7 +9,6 @@ import { parseAllDocuments } from "yaml";
  * Every input is untrusted: XML has entities off, YAML has no custom tags and a small alias cap,
  * lines are length-capped, and every walk is iterative with a node cap.
  */
-const MAX_LINE = 2000;
 const MAX_NODES = 100_000;
 const MAX_STRINGS = 10_000;
 
@@ -199,11 +199,11 @@ const EXTRACTORS = {
   "keep-rules": keepRules, "line-pattern": linePattern, expression,
 };
 
-/** Runs one text rule over one file. A file that does not parse yields nothing. */
+/** Runs one text rule over one file. A file the parser refuses yields null (not []): its mentions are unknown, not absent. */
 export function extractText(rule, text, path) {
   try {
     return EXTRACTORS[rule.extractor](rule, text, path);
   } catch {
-    return [];
+    return null;
   }
 }

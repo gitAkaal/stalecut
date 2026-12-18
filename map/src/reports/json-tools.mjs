@@ -1,16 +1,17 @@
+import { plain } from "../inputs.mjs";
+
 /**
  * Parsers for JSON reports. Each returns items:
  *  { type: "finding", tool, rule, kind, file, line, name?, detail }  kind "unused" corroborates a dead symbol
  * `file` is the path as the tool wrote it (matched to the map later). Input is untrusted data.
  */
-const plain = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
 const list = (value) => (Array.isArray(value) ? value : []);
 const KNIP_KINDS = ["exports", "types", "classMembers", "enumMembers"];
 
 const unusedItem = (tool, rule, file, line, name, detail) => ({ type: "finding", tool, rule, kind: "unused", file: String(file), line: Number(line) || 1, name, detail });
 
 /** knip `--reporter json`: unused files (every symbol in them) and unused exports, types and members. */
-export function knip(data) {
+function knip(data) {
   const items = list(data.files).map((file) => ({ type: "unused-file", tool: "knip", file: String(file) }));
   for (const issue of list(data.issues).map(plain)) {
     for (const key of KNIP_KINDS) {
@@ -22,7 +23,7 @@ export function knip(data) {
 }
 
 /** Go `deadcode -json`: one `{Name, Path, Funcs: [{Name, Posn}]}` per package. */
-export function deadcode(data) {
+function deadcode(data) {
   return list(data).flatMap((pkg) => list(plain(pkg).Funcs).map(plain)).map((fn) => {
     const [, file, line] = /^(.*):(\d+):\d+$/.exec(String(fn.Posn)) ?? [];
     const name = String(fn.RelName ?? fn.Name).split(".").at(-1);
@@ -42,7 +43,7 @@ export function pmdFinding(rule, file, line, name, message) {
 const quoted = (message) => /'([A-Za-z_$][\w$]*)/.exec(String(message))?.[1];
 
 /** PMD SARIF: `runs[].results[]` with ruleId, a message and a physical location. */
-export function pmdSarif(data) {
+function pmdSarif(data) {
   return list(data.runs).flatMap((run) => list(plain(run).results)).map(plain).map((result) => {
     const place = plain(plain(list(result.locations)[0]).physicalLocation);
     const message = String(plain(result.message).text ?? "");

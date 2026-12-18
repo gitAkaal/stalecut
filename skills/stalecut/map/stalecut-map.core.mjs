@@ -7617,6 +7617,98 @@ function resolveFile(file, world) {
   return { refs: refs2, keys, deps };
 }
 
+// src/generation.mjs
+var KINDS = ["use", "call", "import", "inherit", "type", "annotation"];
+var RESOLUTIONS = ["name", "resolved", "inferred", "ambiguous"];
+var SOURCES = ["parser", "graphify"];
+var IMPORT = KINDS.indexOf("import");
+var RESOLVED = RESOLUTIONS.indexOf("resolved");
+var code = (list3, value) => {
+  const found = list3.indexOf(value);
+  if (found < 0) throw new Error(`unknown ref value ${value}`);
+  return found;
+};
+var allocate = (count) => ({ count, from: new Int32Array(count), to: new Int32Array(count), file: new Int32Array(count), name: new Int32Array(count), line: new Int32Array(count), kind: new Uint8Array(count), resolution: new Uint8Array(count), source: new Uint8Array(count) });
+var StateMismatch = class extends Error {
+};
+function assemble(rows, prev, extra = []) {
+  const symbols = [];
+  for (const row of rows) {
+    row.symStart = symbols.length;
+    for (const symbol2 of row.symbols) symbols.push(symbol2);
+  }
+  const sources = rows.filter((r) => r.lang);
+  sources.forEach((row, i2) => row.file = i2);
+  const names = prev ? [...prev.names] : [];
+  const nameNo = new Map(names.map((name2, i2) => [name2, i2]));
+  let symbolNo = null;
+  const numberOf = (id) => (symbolNo ??= new Map(symbols.map((s, i2) => [s.id, i2]))).get(id);
+  const fileNo = new Map(sources.map((row) => [row.path, row.file]));
+  const reused = rows.filter((row) => row.reuse !== void 0);
+  const refs2 = allocate(reused.reduce((n, row) => n + prev.rows[row.reuse].refEnd - prev.rows[row.reuse].refStart, extra.length + rows.reduce((n, row) => n + (row.refs?.length ?? 0), 0)));
+  const put = (k2, ref2, file) => {
+    refs2.from[k2] = ref2.from ? numberOf(ref2.from) : -1;
+    refs2.to[k2] = ref2.to ? numberOf(ref2.to) : -1;
+    refs2.file[k2] = file;
+    if (!nameNo.has(ref2.name)) nameNo.set(ref2.name, names.push(ref2.name) - 1);
+    refs2.name[k2] = nameNo.get(ref2.name);
+    refs2.line[k2] = ref2.line;
+    refs2.kind[k2] = code(KINDS, ref2.kind);
+    refs2.resolution[k2] = code(RESOLUTIONS, ref2.resolution);
+    refs2.source[k2] = code(SOURCES, ref2.source);
+  };
+  const moved = new Map(reused.map((row) => [row.reuse, row.symStart - prev.rows[row.reuse].symStart]));
+  const rowOf = reused.length ? rowsOf(prev.rows, prev.symbols.length) : null;
+  const renumber = (old) => {
+    const shift = moved.get(rowOf[old]);
+    const now = shift === void 0 ? numberOf(prev.symbols[old].id) : old + shift;
+    if (now === void 0) throw new StateMismatch("the state does not match the project");
+    return now;
+  };
+  let k = 0;
+  for (const row of rows) {
+    row.refStart = k;
+    if (row.reuse === void 0) {
+      for (const ref2 of row.refs ?? []) put(k++, ref2, row.file);
+    } else {
+      const old = prev.rows[row.reuse];
+      const n = old.refEnd - old.refStart;
+      for (const column of ["name", "line", "kind", "resolution", "source"]) refs2[column].set(prev.refs[column].subarray(old.refStart, old.refEnd), k);
+      refs2.file.fill(row.file, k, k + n);
+      for (let j = 0; j < n; j++) {
+        const from = prev.refs.from[old.refStart + j];
+        const to = prev.refs.to[old.refStart + j];
+        refs2.from[k + j] = from < 0 ? -1 : from + row.symStart - old.symStart;
+        refs2.to[k + j] = to < 0 ? -1 : renumber(to);
+      }
+      k += n;
+    }
+    row.refEnd = k;
+  }
+  for (const ref2 of extra) put(k++, ref2, fileNo.get(ref2.file));
+  const symbolFile = new Int32Array(symbols.length);
+  for (const row of sources) symbolFile.fill(row.file, row.symStart, row.symStart + row.symbols.length);
+  return { rows, sources, symbols, symbolFile, refs: refs2, names };
+}
+function rowsOf(rows, count) {
+  const of = new Int32Array(count);
+  rows.forEach((row, i2) => of.fill(i2, row.symStart, row.symStart + row.symbols.length));
+  return of;
+}
+function refObject(gen, k) {
+  const { refs: refs2, symbols, sources, names } = gen;
+  return {
+    from: refs2.from[k] < 0 ? null : symbols[refs2.from[k]].id,
+    to: refs2.to[k] < 0 ? null : symbols[refs2.to[k]].id,
+    kind: KINDS[refs2.kind[k]],
+    file: sources[refs2.file[k]].path,
+    resolution: RESOLUTIONS[refs2.resolution[k]],
+    source: SOURCES[refs2.source[k]],
+    name: names[refs2.name[k]],
+    line: refs2.line[k]
+  };
+}
+
 // src/verdict.mjs
 var FAMILY = { kotlin: "jvm", java: "jvm", typescript: "js", tsx: "js", javascript: "js", python: "py", go: "go" };
 var FAMILIES = [...new Set(Object.values(FAMILY))];
@@ -7624,7 +7716,7 @@ var SECURITY = /auth|crypt|passw|secret|token|credential|permission|session|logi
 var STRING_VIA = /* @__PURE__ */ new Set(["string", "config", "i18n"]);
 var SHOWN = 3;
 var place = (r) => `${r.file}:${r.line}`;
-var listed = (refs2, total) => refs2.slice(0, SHOWN).map(place).join(", ") + (total > SHOWN ? `, +${total - SHOWN} more` : "");
+var listed = (places, total) => places.slice(0, SHOWN).join(", ") + (total > SHOWN ? `, +${total - SHOWN} more` : "");
 var push = (map, key, value) => (map.get(key) ?? map.set(key, []).get(key)).push(value);
 function groupBy(keys, groups) {
   const start2 = new Int32Array(groups + 1);
@@ -7637,53 +7729,46 @@ function groupBy(keys, groups) {
   });
   return (g) => order2.subarray(start2[g], start2[g + 1]);
 }
-function makeGraph(map) {
-  const fileNo = new Map(map.files.map((f, i2) => [f.path, i2]));
-  const familyOf = map.files.map((f) => FAMILIES.indexOf(FAMILY[f.lang]));
-  const names = FAMILIES.map(() => /* @__PURE__ */ new Map());
-  let nameCount = 0;
-  const nameNo = (family, name2) => names[family].get(name2) ?? names[family].set(name2, nameCount++).get(name2);
-  const ids = new Map(map.symbols.map((s, i2) => [s.id, i2]));
-  const idNo = (id) => id ? ids.get(id) ?? ids.set(id, ids.size).get(id) : -1;
-  const count = map.refs.length;
-  const g = { from: new Int32Array(count), to: new Int32Array(count), key: new Int32Array(count), pair: new Int32Array(count).fill(-1), resolved: new Uint8Array(count) };
-  const pairs = [];
-  const onFile = new Int32Array(count);
-  let pairCount = 0;
-  map.refs.forEach((r, k) => {
-    onFile[k] = fileNo.get(r.file);
-    g.from[k] = idNo(r.from);
-    g.to[k] = idNo(r.to);
-    g.key[k] = g.to[k] < 0 ? nameNo(familyOf[onFile[k]], r.name) : -1;
-    g.resolved[k] = r.resolution === "resolved" ? 1 : 0;
-    if (r.kind !== "import" || g.from[k] >= 0) return;
-    const byName = pairs[onFile[k]] ??= /* @__PURE__ */ new Map();
-    g.pair[k] = byName.get(r.name) ?? byName.set(r.name, pairCount++).get(r.name);
-  });
-  g.mentioned = new Uint8Array(pairCount);
-  map.refs.forEach((r, k) => {
-    const pair = r.kind === "import" ? void 0 : pairs[onFile[k]]?.get(r.name);
-    if (pair !== void 0) g.mentioned[pair] = 1;
-  });
-  g.keyOfSymbol = Int32Array.from(map.symbols, (s) => nameNo(familyOf[fileNo.get(s.file)], s.name));
-  g.total = ids.size;
+function makeGraph({ files, symbols, symbolFile, refs: refs2, names }) {
+  const familyOf = files.map((f) => FAMILIES.indexOf(FAMILY[f.lang]));
+  const nameNo = new Map(names.map((name2, i2) => [name2, i2]));
+  const symbolName = Int32Array.from(symbols, (s) => nameNo.get(s.name) ?? nameNo.set(s.name, nameNo.size).get(s.name));
+  const keys = FAMILIES.map(() => new Int32Array(nameNo.size).fill(-1));
+  let keyCount = 0;
+  const keyOf3 = (family, name2) => keys[family][name2] >= 0 ? keys[family][name2] : keys[family][name2] = keyCount++;
+  const g = { from: refs2.from, to: refs2.to, resolution: refs2.resolution, key: new Int32Array(refs2.count), pair: new Int32Array(refs2.count).fill(-1) };
+  const pairs = /* @__PURE__ */ new Map();
+  for (let k = 0; k < refs2.count; k++) {
+    g.key[k] = refs2.to[k] < 0 ? keyOf3(familyOf[refs2.file[k]], refs2.name[k]) : -1;
+    if (refs2.kind[k] !== IMPORT || refs2.from[k] >= 0) continue;
+    const pair = refs2.file[k] * nameNo.size + refs2.name[k];
+    g.pair[k] = pairs.get(pair) ?? pairs.set(pair, pairs.size).get(pair);
+  }
+  g.mentioned = new Uint8Array(pairs.size);
+  if (pairs.size) {
+    for (let k = 0; k < refs2.count; k++) {
+      const pair = refs2.kind[k] === IMPORT ? void 0 : pairs.get(refs2.file[k] * nameNo.size + refs2.name[k]);
+      if (pair !== void 0) g.mentioned[pair] = 1;
+    }
+  }
+  g.keyOfSymbol = Int32Array.from(symbols, (_, i2) => keyOf3(familyOf[symbolFile[i2]], symbolName[i2]));
+  g.total = symbols.length;
   g.refsFrom = groupBy(g.from, g.total);
   g.refsTo = groupBy(g.to, g.total);
-  g.refsNamed = groupBy(g.key, nameCount);
-  g.symbolsNamed = groupBy(g.keyOfSymbol, nameCount);
-  g.names = nameCount;
+  g.refsNamed = groupBy(g.key, keyCount);
+  g.symbolsNamed = groupBy(g.keyOfSymbol, keyCount);
+  g.names = keyCount;
   return g;
 }
-function makeContext(map) {
-  const ctx = { status: new Map(map.files.map((f) => [f.path, f])), hiddenTo: /* @__PURE__ */ new Map(), hiddenName: /* @__PURE__ */ new Map(), security: /* @__PURE__ */ new Map() };
-  for (const h of map.hidden) push(h.to ? ctx.hiddenTo : ctx.hiddenName, h.to ?? h.name, h);
-  for (const f of map.findings.filter((x) => x.kind === "security" && x.symbol)) push(ctx.security, f.symbol, f);
-  ctx.skipped = map.files.filter((f) => f.status.startsWith("skipped")).map((f) => ({ family: FAMILY[f.lang], module: f.module }));
+function makeContext({ files, hidden, findings }) {
+  const ctx = { hiddenTo: /* @__PURE__ */ new Map(), hiddenName: /* @__PURE__ */ new Map(), security: /* @__PURE__ */ new Map() };
+  for (const h of hidden) push(h.to ? ctx.hiddenTo : ctx.hiddenName, h.to ?? h.name, h);
+  for (const f of findings.filter((x) => x.kind === "security" && x.symbol)) push(ctx.security, f.symbol, f);
+  ctx.skipped = files.filter((f) => f.status.startsWith("skipped")).map((f) => ({ family: FAMILY[f.lang], module: f.module }));
   return ctx;
 }
 var hiddenOf = (s, ctx) => [...ctx.hiddenTo.get(s.id) ?? [], ...ctx.hiddenName.get(s.name) ?? []];
-function intrinsic(s, ctx) {
-  const file = ctx.status.get(s.file);
+function intrinsic(s, file, ctx) {
   const ask = s.roots.map((r) => `root: ${r}`);
   const likely = s.visibility === "public" ? ["public API: code outside the project may use it"] : [];
   if (file.status === "errors") ask.push("file has syntax errors");
@@ -7734,15 +7819,15 @@ function sharedNameRefs(g, live) {
   return (key) => memo.get(key) ?? memo.set(key, { all: tally(g.refsNamed(key), () => true), live: tally(g.refsNamed(key), (k) => fromLive(g, live, k)) }).get(key);
 }
 function verdictOf(s, i2, view) {
-  const { map, g, live, own, named } = view;
+  const { g, live, own, named, refPlace } = view;
   const verdict = (level, reasons) => ({ symbol: s.id, level, reasons, tools: [], covered: null });
   const to = g.refsTo(i2);
-  const resolved = to.find((k) => g.resolved[k] && fromLive(g, live, k));
-  if (resolved !== void 0) return verdict("used", [`resolved ref ${place(map.refs[resolved])}`]);
+  const resolved = to.find((k) => g.resolution[k] === RESOLVED && fromLive(g, live, k));
+  if (resolved !== void 0) return verdict("used", [`resolved ref ${refPlace(resolved)}`]);
   const same = named(g.keyOfSymbol[i2]);
   const mine = tally(to, (k) => fromLive(g, live, k));
   const liveCount = mine.total + same.live.total;
-  const refsOf = (...lists) => lists.flatMap((list3) => list3.first).map((k) => map.refs[k]);
+  const refsOf = (...lists) => lists.flatMap((list3) => list3.first).map(refPlace);
   if (liveCount) return verdict("ask", [`${liveCount} ref(s) not bound to this symbol (same name or uncertain edge): ${listed(refsOf(mine, same.live), liveCount)}`]);
   const all2 = tally(to, () => true);
   const deadCount = all2.total + same.all.total;
@@ -7751,13 +7836,15 @@ function verdictOf(s, i2, view) {
   if (own.likely.length) return verdict("likely", [...own.likely, ...dead]);
   return verdict("certain", dead.length ? dead : ["no references"]);
 }
-function computeVerdicts(map) {
-  const g = makeGraph(map);
-  const ctx = makeContext(map);
-  const own = map.symbols.map((s) => intrinsic(s, ctx));
+function computeVerdicts(view) {
+  const { files, symbols, symbolFile, refs: refs2 } = view;
+  const g = makeGraph(view);
+  const ctx = makeContext(view);
+  const own = symbols.map((s, i2) => intrinsic(s, files[symbolFile[i2]], ctx));
   const live = liveSet(g, own);
   const named = sharedNameRefs(g, live);
-  return map.symbols.map((s, i2) => verdictOf(s, i2, { map, g, live, own: own[i2], named }));
+  const refPlace = (k) => `${files[refs2.file[k]].path}:${refs2.line[k]}`;
+  return symbols.map((s, i2) => verdictOf(s, i2, { g, live, own: own[i2], named, refPlace }));
 }
 
 // src/card.mjs
@@ -13201,6 +13288,9 @@ function pruneEntries(root, used) {
     for (const name2 of readdirSync2(join3(dirOf(root), bucket.name)).filter((n) => !keep.has(n))) rmSync2(join3(dirOf(root), bucket.name, name2), { force: true });
   }
 }
+function dropEntries(root, old) {
+  for (const [path2, sha2, ino] of old) rmSync2(join3(root, entryPath(keyOf(path2, sha2, ino))), { force: true });
+}
 function readIndex(root) {
   try {
     const index = JSON.parse(readInput(root, join3(CACHE, "index.json")).text);
@@ -13215,77 +13305,45 @@ function writeIndex(root, files) {
 }
 var isSettled = (index, ctimeMs) => ctimeMs < index.at - RACY_MS;
 
-// src/generation.mjs
-var KINDS = ["use", "call", "import", "inherit", "type", "annotation"];
-var RESOLUTIONS = ["name", "resolved", "inferred", "ambiguous"];
-var SOURCES = ["parser", "graphify"];
-var code = (list3, value) => {
-  const found = list3.indexOf(value);
-  if (found < 0) throw new Error(`unknown ref value ${value}`);
-  return found;
-};
-var allocate = (count) => ({ count, from: new Int32Array(count), to: new Int32Array(count), file: new Int32Array(count), name: new Int32Array(count), line: new Int32Array(count), kind: new Uint8Array(count), resolution: new Uint8Array(count), source: new Uint8Array(count) });
-function assemble(rows, prev, extra = []) {
-  const symbols = [];
-  for (const row of rows) {
-    row.symStart = symbols.length;
-    for (const symbol2 of row.symbols) symbols.push(symbol2);
-  }
-  const sources = rows.filter((r) => r.lang);
-  sources.forEach((row, i2) => row.file = i2);
-  const names = prev ? [...prev.names] : [];
-  const nameNo = new Map(names.map((name2, i2) => [name2, i2]));
-  let symbolNo = null;
-  const numberOf = (id) => (symbolNo ??= new Map(symbols.map((s, i2) => [s.id, i2]))).get(id);
-  const fileNo = new Map(sources.map((row) => [row.path, row.file]));
-  const reused = rows.filter((row) => row.reuse !== void 0);
-  const refs2 = allocate(reused.reduce((n, row) => n + prev.rows[row.reuse].refEnd - prev.rows[row.reuse].refStart, extra.length + rows.reduce((n, row) => n + (row.refs?.length ?? 0), 0)));
-  const put = (k2, ref2, file) => {
-    refs2.from[k2] = ref2.from ? numberOf(ref2.from) : -1;
-    refs2.to[k2] = ref2.to ? numberOf(ref2.to) : -1;
-    refs2.file[k2] = file;
-    if (!nameNo.has(ref2.name)) nameNo.set(ref2.name, names.push(ref2.name) - 1);
-    refs2.name[k2] = nameNo.get(ref2.name);
-    refs2.line[k2] = ref2.line;
-    refs2.kind[k2] = code(KINDS, ref2.kind);
-    refs2.resolution[k2] = code(RESOLUTIONS, ref2.resolution);
-    refs2.source[k2] = code(SOURCES, ref2.source);
-  };
-  const moved = new Map(reused.map((row) => [row.reuse, row.symStart - prev.rows[row.reuse].symStart]));
-  const rowOf = reused.length ? rowsOf(prev.rows, prev.symbols.length) : null;
-  const renumber = (old) => {
-    const shift = moved.get(rowOf[old]);
-    const now = shift === void 0 ? numberOf(prev.symbols[old].id) : old + shift;
-    if (now === void 0) throw new Error("the state does not match the project");
-    return now;
-  };
-  let k = 0;
-  for (const row of rows) {
-    row.refStart = k;
-    if (row.reuse === void 0) {
-      for (const ref2 of row.refs ?? []) put(k++, ref2, row.file);
-    } else {
-      const old = prev.rows[row.reuse];
-      const n = old.refEnd - old.refStart;
-      for (const column of ["name", "line", "kind", "resolution", "source"]) refs2[column].set(prev.refs[column].subarray(old.refStart, old.refEnd), k);
-      refs2.file.fill(row.file, k, k + n);
-      for (let j = 0; j < n; j++) {
-        const from = prev.refs.from[old.refStart + j];
-        const to = prev.refs.to[old.refStart + j];
-        refs2.from[k + j] = from < 0 ? -1 : from + row.symStart - old.symStart;
-        refs2.to[k + j] = to < 0 ? -1 : renumber(to);
-      }
-      k += n;
-    }
-    row.refEnd = k;
-  }
-  for (const ref2 of extra) put(k++, ref2, fileNo.get(ref2.file));
-  return { rows, sources, symbols, refs: refs2, names };
+// src/delta.mjs
+var stemOf = (path2) => path2.replace(/\.[A-Za-z0-9]+$/, "");
+var dirOf2 = (path2) => path2.slice(0, Math.max(0, path2.lastIndexOf("/"))) || ".";
+function ancestors(id) {
+  const at = id.indexOf("#");
+  return [...id.slice(at).matchAll(/\./g)].map((m) => id.slice(0, at + m.index));
 }
-function rowsOf(rows, count) {
-  const of = new Int32Array(count);
-  rows.forEach((row, i2) => of.fill(i2, row.symStart, row.symStart + row.symbols.length));
-  return of;
+var sameIds = (a, b) => a.length === b.length && a.every((s, i2) => s.id === b[i2].id);
+function fileDelta(path2, before, after) {
+  const keys = /* @__PURE__ */ new Set();
+  const was = before?.symbols ?? [];
+  const now = after?.symbols ?? [];
+  if (!sameIds(was, now)) {
+    keys.add(`A:${path2}`);
+    const ids = (list3) => new Set(list3.map((s) => s.id));
+    const [oldIds, newIds] = [ids(was), ids(now)];
+    for (const s of [...was.filter((x) => !newIds.has(x.id)), ...now.filter((x) => !oldIds.has(x.id))]) {
+      keys.add(`N:${s.name}`);
+      ancestors(s.id).forEach((id) => keys.add(`M:${id}`));
+    }
+  }
+  if (!before !== !after) {
+    for (const ns of [before?.namespace, after?.namespace].filter(Boolean)) keys.add(`NS:${ns}`);
+    const parts2 = stemOf(path2).split("/");
+    parts2.forEach((_, i2) => keys.add(`S:${parts2.slice(i2).join("/")}`));
+    [`P:${path2}`, `Dir:${dirOf2(path2)}`, `Of:${path2}`, `A:${path2}`].forEach((k) => keys.add(k));
+  } else if (before && before.namespace !== after.namespace) {
+    for (const ns of [before.namespace, after.namespace].filter(Boolean)) keys.add(`NS:${ns}`);
+    keys.add(`Of:${path2}`);
+    for (const s of [...was, ...now]) keys.add(`N:${s.name}`);
+  }
+  if (before && after && JSON.stringify(before.defaultExport) !== JSON.stringify(after.defaultExport)) keys.add(`D:${path2}`);
+  return keys;
+}
+function runDelta(fileDeltas, generatedChanged) {
+  const keys = new Set(fileDeltas.flatMap((d) => [...d]));
+  if (generatedChanged) keys.add("GEN");
+  if (keys.size) keys.add("*");
+  return keys;
 }
 
 // src/graphify.mjs
@@ -14259,7 +14317,7 @@ function loadRules(packs = [kotlin_android_default, typescript_default2, python_
 var OUTPUT_DIRS2 = /* @__PURE__ */ new Set(["dist", "build", "lib", "out", "esm", "cjs", "es"]);
 var MAX_PATTERN_HITS = 5e3;
 var cap2 = (name2) => name2[0].toUpperCase() + name2.slice(1);
-var stemOf = (path2) => path2.replace(/\.[A-Za-z0-9]+$/, "");
+var stemOf2 = (path2) => path2.replace(/\.[A-Za-z0-9]+$/, "");
 function dottedRegExp(pattern) {
   const escape2 = (text2) => text2.replace(/[.+^${}()|[\]\\]/g, "\\$&");
   const parts2 = [...pattern.matchAll(/\*\*|\*|\?|[^*?]+/g)].map(([t]) => ({ "**": ".*", "*": "[^.]*", "?": "[^.]" })[t] ?? escape2(t));
@@ -14267,7 +14325,7 @@ function dottedRegExp(pattern) {
 }
 function fqnsOf(symbol2, namespace) {
   const [code2, rest] = [symbol2.id.slice(0, symbol2.id.indexOf(":")), symbol2.id.split("#")[1].replace(/~\d+$/, "")];
-  const base = code2 === "kt" || code2 === "java" ? namespace : stemOf(symbol2.file).replace(/\/__init__$/, "").split("/").join(".");
+  const base = code2 === "kt" || code2 === "java" ? namespace : stemOf2(symbol2.file).replace(/\/__init__$/, "").split("/").join(".");
   const dotted2 = [base, rest].filter(Boolean).join(".");
   return rest.includes(".") ? [dotted2, [base, rest.replaceAll(".", "$")].filter(Boolean).join(".")] : [dotted2];
 }
@@ -14300,8 +14358,8 @@ function makeBinderWorld(parsed) {
     const whole = /* @__PURE__ */ new Map();
     const suffix = /* @__PURE__ */ new Map();
     for (const { path: path2 } of parsed) {
-      add(whole, stemOf(path2), path2);
-      const parts2 = stemOf(path2).split("/");
+      add(whole, stemOf2(path2), path2);
+      const parts2 = stemOf2(path2).split("/");
       for (let i2 = 0; i2 < parts2.length; i2++) add(suffix, parts2.slice(i2).join("/"), path2);
     }
     return { whole, suffix };
@@ -14331,7 +14389,7 @@ function makeBinder(world, record) {
     return exact.length ? hitsFor(exact, "exact") : nameHit(last2);
   };
   const filesFor = (raw, from) => {
-    const value = stemOf(raw.replace(/^(classpath\*?:|file:)/, "")).replace(/\/index$/, "");
+    const value = stemOf2(raw.replace(/^(classpath\*?:|file:)/, "")).replace(/\/index$/, "");
     const relative2 = value.startsWith(".") ? posix6.join(posix6.dirname(from), value) : value.replace(/^\/+/, "");
     const first = relative2.split("/");
     const wanted = [relative2, OUTPUT_DIRS2.has(first[0]) ? first.slice(1).join("/") : null].filter(Boolean);
@@ -14456,8 +14514,9 @@ function stringHits({ text: text2 }, path2, binder) {
   if (DOTTED.test(text2)) return bind("fqn");
   return PATH_LIKE.test(text2) ? bind("path") : [];
 }
+var hasGenerated = (entries) => entries.some((e) => GENERATED.test(e.path));
 function makeHiddenWorld({ entries, parsed, rules }) {
-  return { rules, parsed: new Map(parsed.map((f) => [f.path, f])), binder: makeBinderWorld(parsed), index: makeIndex(parsed), generated: entries.some((e) => GENERATED.test(e.path)) };
+  return { rules, parsed: new Map(parsed.map((f) => [f.path, f])), binder: makeBinderWorld(parsed), index: makeIndex(parsed), generated: hasGenerated(entries) };
 }
 var order = (h) => [h.file, String(h.line).padStart(8, "0"), h.name, h.via, h.to ?? ""].join("\0");
 function hiddenFor(path2, world, root) {
@@ -14495,16 +14554,48 @@ function hiddenFor(path2, world, root) {
   return { hidden: hidden.sort((a, b) => order(a) < order(b) ? -1 : 1), keys };
 }
 
+// src/job.mjs
+import { lstatSync as lstatSync2 } from "node:fs";
+import { join as join5 } from "node:path";
+var statOf = (root, path2) => {
+  const { ctimeMs, size: size2, ino } = lstatSync2(join5(root, path2));
+  return [ctimeMs, size2, ino];
+};
+async function parseJob(job, parse2) {
+  const { root, path: path2, prior } = job;
+  const real = statOf(root, path2);
+  const sameFile = prior?.stat[2] === real[2];
+  const vouched = sameFile && prior.forced;
+  const unchanged = vouched || sameFile && prior.settled && real[0] === prior.stat[0] && real[1] === prior.stat[1];
+  let source = unchanged ? null : readSource(root, path2);
+  const sha2 = source ? source.sha256 : prior.sha256;
+  let entry = readEntry(root, path2, sha2, real[2]);
+  if (!entry) {
+    source ??= readSource(root, path2);
+    entry = await parseEntry(LANGS.find((l) => l.name === job.lang), path2, source, parse2);
+    writeEntry(root, path2, sha2, real[2], entry);
+  }
+  return { path: path2, sha256: sha2, stat: vouched ? prior.stat : real, ...entry };
+}
+async function parseEntry(lang, path2, source, parse2) {
+  const tree2 = source.text === void 0 ? null : await parse2(lang, source.text);
+  if (!tree2) return { status: `skipped:${source.skipped ?? "timeout"}`, extracted: null };
+  const extracted2 = extract(tree2, lang.adapter, { path: path2, code: lang.code, ids: /* @__PURE__ */ new Map() });
+  const status = tree2.rootNode.hasError ? "errors" : "parsed";
+  tree2.delete();
+  return { status, extracted: extracted2 };
+}
+
 // src/modules.mjs
 import { posix as posix8 } from "node:path";
 var BUILDS_FOR = { typescript: ["npm"], tsx: ["npm"], javascript: ["npm"], python: ["python"], go: ["go"], kotlin: ["gradle", "maven"], java: ["gradle", "maven"] };
 var SOURCES2 = ["build-file", "imports", "jdeps"];
-var dirOf2 = (path2) => posix8.dirname(path2);
+var dirOf3 = (path2) => posix8.dirname(path2);
 var within = (dir, path2) => dir === "." || path2.startsWith(`${dir}/`);
 function readModule(root, entry) {
   const spec = BUILD_FILES[posix8.basename(entry.path)];
   const source = readSource(root, entry.path);
-  const dir = dirOf2(entry.path);
+  const dir = dirOf3(entry.path);
   let read = { name: void 0, deps: [] };
   try {
     if (source.text !== void 0) read = spec.read(source.text, dir);
@@ -14545,38 +14636,6 @@ function buildModules({ root, entries, files, fileDeps }) {
   }
   const edges = [...declaredEdges(found), ...importEdges(fileDeps, moduleOf)];
   return moduleRecords(found, edges);
-}
-
-// src/job.mjs
-import { lstatSync as lstatSync2 } from "node:fs";
-import { join as join5 } from "node:path";
-var statOf = (root, path2) => {
-  const { ctimeMs, size: size2, ino } = lstatSync2(join5(root, path2));
-  return [ctimeMs, size2, ino];
-};
-async function parseJob(job, parse2) {
-  const { root, path: path2, prior } = job;
-  const real = statOf(root, path2);
-  const sameFile = prior?.stat[2] === real[2];
-  const vouched = sameFile && prior.forced;
-  const unchanged = vouched || sameFile && prior.settled && real[0] === prior.stat[0] && real[1] === prior.stat[1];
-  let source = unchanged ? null : readSource(root, path2);
-  const sha2 = source ? source.sha256 : prior.sha256;
-  let entry = readEntry(root, path2, sha2, real[2]);
-  if (!entry) {
-    source ??= readSource(root, path2);
-    entry = await parseEntry(LANGS.find((l) => l.name === job.lang), path2, source, parse2);
-    writeEntry(root, path2, sha2, real[2], entry);
-  }
-  return { path: path2, sha256: sha2, stat: vouched ? prior.stat : real, ...entry };
-}
-async function parseEntry(lang, path2, source, parse2) {
-  const tree2 = source.text === void 0 ? null : await parse2(lang, source.text);
-  if (!tree2) return { status: `skipped:${source.skipped ?? "timeout"}`, extracted: null };
-  const extracted2 = extract(tree2, lang.adapter, { path: path2, code: lang.code, ids: /* @__PURE__ */ new Map() });
-  const status = tree2.rootNode.hasError ? "errors" : "parsed";
-  tree2.delete();
-  return { status, extracted: extracted2 };
 }
 
 // src/pool.mjs
@@ -18930,88 +18989,6 @@ function addJdepsEdges(modules, edges, files) {
   return [...found.values()].map((m) => ({ ...m, deps: m.deps.sort() }));
 }
 
-// src/build.mjs
-var NO_EVIDENCE = { sources: [], findings: [], tools: /* @__PURE__ */ new Map(), covered: /* @__PURE__ */ new Map(), edges: [] };
-function priorOf(index, path2, only) {
-  const known = Object.hasOwn(index.files, path2) ? index.files[path2] : null;
-  if (!known) return null;
-  const [ctimeMs, size2, ino, sha2563] = known;
-  return { sha256: sha2563, stat: [ctimeMs, size2, ino], settled: isSettled(index, ctimeMs), forced: only !== null && !only.has(path2) };
-}
-async function parseFiles(root, entries, only) {
-  const index = readIndex(root);
-  if (only && !Object.keys(index.files).length) throw new Error("No earlier build to update. Run the build command first.");
-  const sources = entries.filter((e) => e.lang);
-  const done = new Map((await runJobs(sources.map(({ path: path2, lang }) => ({ root, path: path2, lang: lang.name, prior: priorOf(index, path2, only) })))).map((r) => [r.path, r]));
-  writeIndex(root, Object.fromEntries([...done.values()].map((r) => [r.path, [...r.stat, r.sha256]])));
-  pruneEntries(root, [...done.values()].map((r) => [r.path, r.sha256, r.stat[2]]));
-  const files = sources.map(({ path: path2, lang }) => ({ id: path2, path: path2, lang: lang.name, sha256: done.get(path2).sha256, module: null, status: done.get(path2).status }));
-  const parsed = sources.filter(({ path: path2 }) => done.get(path2).extracted).map(({ path: path2, lang }) => ({ path: path2, lang, extracted: done.get(path2).extracted }));
-  return { files, parsed };
-}
-function rowsOf2(entries, files, parsed, resolved, hidden, stats) {
-  const fileOf2 = new Map(files.map((f) => [f.path, f]));
-  const parsedAt = new Map(parsed.map((f, i2) => [f.path, i2]));
-  return entries.map((entry, i2) => {
-    const file = fileOf2.get(entry.path);
-    const at = parsedAt.get(entry.path);
-    const extracted2 = at === void 0 ? null : parsed[at].extracted;
-    const mine = at === void 0 ? { refs: [], keys: /* @__PURE__ */ new Set(), deps: /* @__PURE__ */ new Set() } : resolved[at];
-    return {
-      path: entry.path,
-      lang: entry.lang,
-      sha256: file?.sha256 ?? null,
-      status: file?.status ?? null,
-      stat: stats.get(entry.path) ?? null,
-      symbols: extracted2?.symbols ?? [],
-      namespace: extracted2?.namespace ?? null,
-      defaultExport: extracted2?.defaultExport ?? null,
-      contracts: extracted2?.contracts ?? [],
-      refs: mine.refs,
-      hidden: hidden[i2].hidden,
-      keys: [.../* @__PURE__ */ new Set([...mine.keys, ...hidden[i2].keys])],
-      deps: [...mine.deps]
-    };
-  });
-}
-async function buildMap(root, { graphify = null, reports = null, only = null } = {}) {
-  const rules = loadRules();
-  const entries = listFiles(root, (path2) => rules.wants(path2) || isBuildFile(path2));
-  const stats = new Map(entries.filter((e) => !e.lang).map((e) => [e.path, statOf(root, e.path)]));
-  const { files, parsed } = await parseFiles(root, entries, only);
-  const world = makeWorld(parsed);
-  const resolved = parsed.map((f) => resolveFile(f, world));
-  const parserRefs = resolved.flatMap((r) => r.refs);
-  const hiddenWorld = makeHiddenWorld({ entries, parsed, rules });
-  const hiddenUnits = entries.map((e) => hiddenFor(e.path, hiddenWorld, root));
-  const hidden = hiddenUnits.flatMap((u) => u.hidden);
-  const symbols = withImplicitRoots(parsed.flatMap((f) => f.extracted.symbols), implicitRoots(rules.source, parsed));
-  const graph = graphify ? readGraphify(root, graphify, symbols, parserRefs) : null;
-  const refs2 = [...parserRefs, ...graph?.refs ?? []];
-  const modules = buildModules({ root, entries, files, fileDeps: new Map(parsed.map((f, i2) => [f.path, resolved[i2].deps])) });
-  const evidence = reports ? readReports(root, reports, files, symbols) : NO_EVIDENCE;
-  const used = new Set(parsed.map((f) => f.lang));
-  const map = {
-    schema: 1,
-    tool: `stalecut-map@${package_default.version}`,
-    root: ".",
-    builtAt: (/* @__PURE__ */ new Date()).toISOString(),
-    sources: { parser: [...used].map((l) => `${l.name}@${package_default.dependencies[l.pkg]}`).sort(), graphify: graph?.info ?? null, reports: evidence.sources },
-    files,
-    symbols,
-    refs: refs2,
-    hidden,
-    modules: addJdepsEdges(modules, evidence.edges, files),
-    findings: evidence.findings,
-    verdicts: []
-  };
-  map.verdicts = computeVerdicts(map);
-  attachEvidence(map.verdicts, evidence);
-  const external = graphify || reports;
-  const gen = external ? null : Object.assign(assemble(rowsOf2(entries, files, parsed, resolved, hiddenUnits, stats), null), { generated: hiddenWorld.generated });
-  return { map, gen };
-}
-
 // src/state.mjs
 import { mkdirSync as mkdirSync3, rmSync as rmSync3 } from "node:fs";
 import { join as join8 } from "node:path";
@@ -19085,6 +19062,132 @@ function writeState(root, gen, sharded) {
   mkdirSync3(join8(root, DIR), { recursive: true });
   parts2.forEach((part, i2) => writeStore(root, statePaths()[i2], part));
   return statePaths();
+}
+function readState(root) {
+  try {
+    checkSeal(root, statePaths());
+    const [meta, refs2] = [0, 1].map((i2) => deserialize(readBytes(root, statePaths()[i2]).bytes));
+    if (JSON.stringify(meta.key) !== JSON.stringify(keyOf2())) return null;
+    const symbols = JSON.parse(readBytes(root, statePaths()[2]).bytes.toString("utf8"));
+    const hidden = JSON.parse(readBytes(root, statePaths()[3]).bytes.toString("utf8"));
+    const rows = meta.rows.map((r) => ({ ...r, lang: LANGS.find((l) => l.name === r.lang) ?? null, symbols: symbols.slice(r.symStart, r.symEnd), hidden: hidden.slice(r.hiddenStart, r.hiddenEnd) }));
+    const gen = { rows, sources: rows.filter((r) => r.lang), symbols, refs: { count: refs2.count, from: refs2.from, to: refs2.to, file: refs2.file, name: refs2.name, line: refs2.line, kind: refs2.kind, resolution: refs2.resolution, source: refs2.source }, names: refs2.names };
+    return { gen, sharded: meta.sharded, generated: meta.generated };
+  } catch {
+    return null;
+  }
+}
+
+// src/build.mjs
+var NO_EVIDENCE = { sources: [], findings: [], tools: /* @__PURE__ */ new Map(), covered: /* @__PURE__ */ new Map(), edges: [] };
+var NOTHING = { refs: [], keys: /* @__PURE__ */ new Set(), deps: /* @__PURE__ */ new Set() };
+function priorOf(index, path2, forced) {
+  const known = Object.hasOwn(index.files, path2) ? index.files[path2] : null;
+  if (!known) return null;
+  const [ctimeMs, size2, ino, sha2563] = known;
+  return { sha256: sha2563, stat: [ctimeMs, size2, ino], settled: isSettled(index, ctimeMs), forced };
+}
+var parseFiles = async (root, list3, index, changed) => new Map((await runJobs(list3.map(({ path: path2, lang }) => ({ root, path: path2, lang: lang.name, prior: priorOf(index, path2, !changed.has(path2)) })))).map((r) => [r.path, r]));
+var sameStat = (a, b) => a.every((v, i2) => v === b[i2]);
+var parsedOf = (row) => row.status !== null && !row.status.startsWith("skipped");
+var standIn = (row) => ({ path: row.path, lang: row.lang, extracted: { symbols: row.symbols, namespace: row.namespace, defaultExport: row.defaultExport, contracts: row.contracts } });
+function changesOf(entries, index, prev, only, stats) {
+  if (!prev) return { changed: new Set(entries.filter((e) => !only || only.has(e.path) || !Object.hasOwn(index.files, e.path)).map((e) => e.path)), deleted: [] };
+  const old = new Map(prev.gen.rows.map((r) => [r.path, r]));
+  const changed = new Set(entries.filter(({ path: path2, lang }) => {
+    const row = old.get(path2);
+    if (!row || only.has(path2)) return true;
+    return lang ? index.files[path2]?.[3] !== row.sha256 : !sameStat(stats.get(path2), row.stat) || !isSettled(index, row.stat[0]);
+  }).map((e) => e.path));
+  const listed2 = new Set(entries.map((e) => e.path));
+  return { changed, deleted: [...old.keys()].filter((path2) => !listed2.has(path2)) };
+}
+function affectedBy(prev, changed, deleted, results, generated) {
+  const old = new Map(prev.gen.rows.map((r) => [r.path, r]));
+  const shape2 = (row) => row && parsedOf(row) ? row : null;
+  const deltas = [...changed, ...deleted].map((path2) => fileDelta(path2, shape2(old.get(path2)), results.get(path2)?.extracted ?? null));
+  const delta = runDelta(deltas, generated !== prev.generated);
+  return new Set(delta.size ? prev.gen.rows.filter((r) => !changed.has(r.path) && r.keys.some((k) => delta.has(k))).map((r) => r.path) : []);
+}
+function rowsOf2({ entries, prev, redo, parsedAt, world, hiddenWorld, results, stats, root }) {
+  const old = new Map((prev?.gen.rows ?? []).map((r, i2) => [r.path, i2]));
+  return entries.map((entry) => {
+    if (!redo.has(entry.path)) return { ...prev.gen.rows[old.get(entry.path)], reuse: old.get(entry.path), refs: void 0 };
+    const parsed = parsedAt.get(entry.path);
+    const mine = parsed ? resolveFile(parsed, world) : NOTHING;
+    const found = hiddenFor(entry.path, hiddenWorld, root);
+    const done = results.get(entry.path);
+    return {
+      path: entry.path,
+      lang: entry.lang,
+      sha256: done?.sha256 ?? null,
+      status: done?.status ?? null,
+      stat: stats.get(entry.path) ?? null,
+      symbols: parsed?.extracted.symbols ?? [],
+      namespace: parsed?.extracted.namespace ?? null,
+      defaultExport: parsed?.extracted.defaultExport ?? null,
+      contracts: parsed?.extracted.contracts ?? [],
+      refs: mine.refs,
+      hidden: found.hidden,
+      keys: [.../* @__PURE__ */ new Set([...mine.keys, ...found.keys])],
+      deps: [...mine.deps]
+    };
+  });
+}
+async function buildMap(root, { graphify = null, reports = null, only = null } = {}) {
+  const rules = loadRules();
+  const entries = listFiles(root, (path2) => rules.wants(path2) || isBuildFile(path2));
+  const sources = entries.filter((e) => e.lang);
+  const index = readIndex(root);
+  if (only && !Object.keys(index.files).length) throw new Error("No earlier build to update. Run the build command first.");
+  const prev = only && !graphify && !reports ? readState(root) : null;
+  const stats = new Map(entries.filter((e) => !e.lang).map((e) => [e.path, statOf(root, e.path)]));
+  const { changed, deleted } = changesOf(entries, index, prev, only, stats);
+  const results = await parseFiles(root, prev ? sources.filter((e) => changed.has(e.path)) : sources, index, changed);
+  const affected = prev ? affectedBy(prev, changed, deleted, results, hasGenerated(entries)) : /* @__PURE__ */ new Set();
+  for (const [path2, result] of await parseFiles(root, sources.filter((e) => affected.has(e.path)), index, changed)) results.set(path2, result);
+  const redo = /* @__PURE__ */ new Set([...prev ? changed : entries.map((e) => e.path), ...affected]);
+  const known = prev ? new Map(prev.gen.rows.map((r) => [r.path, r])) : null;
+  const parsedAll = sources.flatMap(({ path: path2, lang }) => {
+    const done = results.get(path2);
+    const row = known?.get(path2);
+    return done ? done.extracted ? [{ path: path2, lang, extracted: done.extracted }] : [] : parsedOf(row) ? [standIn(row)] : [];
+  });
+  const parsedAt = new Map(parsedAll.map((f) => [f.path, f]));
+  const gone = [...deleted, ...[...changed].filter((p) => results.has(p))].filter((path2) => Object.hasOwn(index.files, path2));
+  const kept = (path2) => results.get(path2)?.stat ? [...results.get(path2).stat, results.get(path2).sha256] : index.files[path2];
+  const earlier = gone.map((path2) => [path2, index.files[path2][3], index.files[path2][2]]);
+  writeIndex(root, Object.fromEntries(sources.map(({ path: path2 }) => [path2, kept(path2)])));
+  if (prev) dropEntries(root, earlier.filter(([path2, sha2, ino]) => results.get(path2)?.sha256 !== sha2 || results.get(path2)?.stat[2] !== ino));
+  else pruneEntries(root, sources.map(({ path: path2 }) => [path2, results.get(path2).sha256, results.get(path2).stat[2]]));
+  const hiddenWorld = makeHiddenWorld({ entries, parsed: parsedAll, rules });
+  const rows = rowsOf2({ entries, prev, redo, parsedAt, world: makeWorld(parsedAll), hiddenWorld, results, stats, root });
+  const implicit = implicitRoots(rules.source, parsedAll);
+  const graph = graphify ? readGraphify(root, graphify, withImplicitRoots(rows.flatMap((r) => r.symbols), implicit)) : null;
+  const gen = Object.assign(assemble(rows, prev?.gen ?? null, graph?.refs ?? []), { generated: hiddenWorld.generated });
+  const symbols = withImplicitRoots(gen.symbols, implicit);
+  const files = rows.filter((r) => r.lang).map((r) => ({ id: r.path, path: r.path, lang: r.lang.name, sha256: r.sha256, module: null, status: r.status }));
+  const modules = buildModules({ root, entries, files, fileDeps: new Map(rows.filter((r) => parsedAt.has(r.path)).map((r) => [r.path, r.deps])) });
+  const evidence = reports ? readReports(root, reports, files, symbols) : NO_EVIDENCE;
+  const used = new Set(parsedAll.map((f) => f.lang));
+  const hidden = rows.flatMap((r) => r.hidden);
+  const map = {
+    schema: 1,
+    tool: `stalecut-map@${package_default.version}`,
+    root: ".",
+    builtAt: (/* @__PURE__ */ new Date()).toISOString(),
+    sources: { parser: [...used].map((l) => `${l.name}@${package_default.dependencies[l.pkg]}`).sort(), graphify: graph?.info ?? null, reports: evidence.sources },
+    files,
+    symbols,
+    refs: Array.from({ length: gen.refs.count }, (_, k) => refObject(gen, k)),
+    hidden,
+    modules: addJdepsEdges(modules, evidence.edges, files),
+    findings: evidence.findings,
+    verdicts: []
+  };
+  map.verdicts = computeVerdicts({ files, symbols, symbolFile: gen.symbolFile, refs: gen.refs, names: gen.names, hidden, findings: evidence.findings });
+  attachEvidence(map.verdicts, evidence);
+  return { map, gen: graphify || reports ? null : gen };
 }
 
 // src/sweep.mjs

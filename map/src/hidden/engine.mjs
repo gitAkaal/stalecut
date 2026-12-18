@@ -112,9 +112,12 @@ function stringHits({ text }, path, binder) {
   return PATH_LIKE.test(text) ? bind("path") : [];
 }
 
+/** True when the project has generated code (annotation processors write sources into those folders). */
+export const hasGenerated = (entries) => entries.some((e) => GENERATED.test(e.path));
+
 /** What the per-file stage reads of the project: the parsed files (a Map by path), the binder's indexes, the file index, and whether generated code exists. */
 export function makeHiddenWorld({ entries, parsed, rules }) {
-  return { rules, parsed: new Map(parsed.map((f) => [f.path, f])), binder: makeBinderWorld(parsed), index: makeIndex(parsed), generated: entries.some((e) => GENERATED.test(e.path)) };
+  return { rules, parsed: new Map(parsed.map((f) => [f.path, f])), binder: makeBinderWorld(parsed), index: makeIndex(parsed), generated: hasGenerated(entries) };
 }
 
 const order = (h) => [h.file, String(h.line).padStart(8, "0"), h.name, h.via, h.to ?? ""].join("\0");

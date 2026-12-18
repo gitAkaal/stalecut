@@ -1,83 +1,136 @@
 import { isBuildFile } from "./build-files.mjs";
-import { isSettled, pruneEntries, readIndex, writeIndex } from "./cache.mjs";
-import { assemble } from "./generation.mjs";
+import { dropEntries, isSettled, pruneEntries, readIndex, writeIndex } from "./cache.mjs";
+import { fileDelta, runDelta } from "./delta.mjs";
+import { assemble, refObject } from "./generation.mjs";
 import { readGraphify } from "./graphify.mjs";
-import { hiddenFor, implicitRoots, makeHiddenWorld, withImplicitRoots } from "./hidden/engine.mjs";
+import { hasGenerated, hiddenFor, implicitRoots, makeHiddenWorld, withImplicitRoots } from "./hidden/engine.mjs";
 import { loadRules } from "./hidden/rules.mjs";
-import { buildModules } from "./modules.mjs";
 import { statOf } from "./job.mjs";
+import { buildModules } from "./modules.mjs";
 import { runJobs } from "./pool.mjs";
 import { makeWorld, resolveFile } from "./resolve.mjs";
 import { attachEvidence, readReports } from "./reports/index.mjs";
 import { addJdepsEdges } from "./reports/jdeps.mjs";
 import { listFiles } from "./scan.mjs";
+import { readState } from "./state.mjs";
 import { computeVerdicts } from "./verdict.mjs";
 import pkg from "../package.json" with { type: "json" };
 
 const NO_EVIDENCE = { sources: [], findings: [], tools: new Map(), covered: new Map(), edges: [] };
+const NOTHING = { refs: [], keys: new Set(), deps: new Set() };
 
-// What the stat index and the caller already know of a file, as a parse job's `prior`. With `only` (update), every file not in it is vouched for.
-function priorOf(index, path, only) {
+// What the stat index and the caller already know of a file, as a parse job's `prior`. A file the caller vouches for (not changed) is believed.
+function priorOf(index, path, forced) {
   const known = Object.hasOwn(index.files, path) ? index.files[path] : null;
   if (!known) return null;
   const [ctimeMs, size, ino, sha256] = known;
-  return { sha256, stat: [ctimeMs, size, ino], settled: isSettled(index, ctimeMs), forced: only !== null && !only.has(path) };
+  return { sha256, stat: [ctimeMs, size, ino], settled: isSettled(index, ctimeMs), forced };
 }
 
-// Parses every source file in `entries` on the worker pool, reusing cached parses. Skipped files get a record with the reason and no symbols.
-async function parseFiles(root, entries, only) {
-  const index = readIndex(root);
-  if (only && !Object.keys(index.files).length) throw new Error("No earlier build to update. Run the build command first.");
-  const sources = entries.filter((e) => e.lang);
-  const done = new Map((await runJobs(sources.map(({ path, lang }) => ({ root, path, lang: lang.name, prior: priorOf(index, path, only) })))).map((r) => [r.path, r]));
-  writeIndex(root, Object.fromEntries([...done.values()].map((r) => [r.path, [...r.stat, r.sha256]])));
-  pruneEntries(root, [...done.values()].map((r) => [r.path, r.sha256, r.stat[2]]));
-  const files = sources.map(({ path, lang }) => ({ id: path, path, lang: lang.name, sha256: done.get(path).sha256, module: null, status: done.get(path).status }));
-  const parsed = sources.filter(({ path }) => done.get(path).extracted).map(({ path, lang }) => ({ path, lang, extracted: done.get(path).extracted }));
-  return { files, parsed };
+// Parses source files on the worker pool, reusing cached parses. Skipped files get a record with the reason and no symbols.
+const parseFiles = async (root, list, index, changed) =>
+  new Map((await runJobs(list.map(({ path, lang }) => ({ root, path, lang: lang.name, prior: priorOf(index, path, !changed.has(path)) })))).map((r) => [r.path, r]));
+
+const sameStat = (a, b) => a.every((v, i) => v === b[i]);
+const parsedOf = (row) => row.status !== null && !row.status.startsWith("skipped");
+const standIn = (row) => ({ path: row.path, lang: row.lang, extracted: { symbols: row.symbols, namespace: row.namespace, defaultExport: row.defaultExport, contracts: row.contracts } });
+
+/**
+ * Which files the run reads again. Without a state every file is read (a build; also an update that has no usable state):
+ * the files not named by `only` are believed to be unchanged and come from the parse cache. With a state, a file is
+ * changed when it is named, new, or its content is not the one the state saw; a config file also when its stat differs
+ * or is not settled. A deleted file is in the state and no longer listed.
+ */
+function changesOf(entries, index, prev, only, stats) {
+  if (!prev) return { changed: new Set(entries.filter((e) => !only || only.has(e.path) || !Object.hasOwn(index.files, e.path)).map((e) => e.path)), deleted: [] };
+  const old = new Map(prev.gen.rows.map((r) => [r.path, r]));
+  const changed = new Set(entries.filter(({ path, lang }) => {
+    const row = old.get(path);
+    if (!row || only.has(path)) return true;
+    return lang ? index.files[path]?.[3] !== row.sha256 : !sameStat(stats.get(path), row.stat) || !isSettled(index, row.stat[0]);
+  }).map((e) => e.path));
+  const listed = new Set(entries.map((e) => e.path));
+  return { changed, deleted: [...old.keys()].filter((path) => !listed.has(path)) };
 }
 
-// One row of the generation (generation.mjs) per listed file, from what the per-file stages returned.
-function rowsOf(entries, files, parsed, resolved, hidden, stats) {
-  const fileOf = new Map(files.map((f) => [f.path, f]));
-  const parsedAt = new Map(parsed.map((f, i) => [f.path, i]));
-  return entries.map((entry, i) => {
-    const file = fileOf.get(entry.path);
-    const at = parsedAt.get(entry.path);
-    const extracted = at === undefined ? null : parsed[at].extracted;
-    const mine = at === undefined ? { refs: [], keys: new Set(), deps: new Set() } : resolved[at];
+// The files outside `changed` whose result may differ: the ones that read a key the changed files touched.
+function affectedBy(prev, changed, deleted, results, generated) {
+  const old = new Map(prev.gen.rows.map((r) => [r.path, r]));
+  const shape = (row) => (row && parsedOf(row) ? row : null);
+  const deltas = [...changed, ...deleted].map((path) => fileDelta(path, shape(old.get(path)), results.get(path)?.extracted ?? null));
+  const delta = runDelta(deltas, generated !== prev.generated);
+  return new Set(delta.size ? prev.gen.rows.filter((r) => !changed.has(r.path) && r.keys.some((k) => delta.has(k))).map((r) => r.path) : []);
+}
+
+// One row of the generation (generation.mjs) per listed file: redone from the stages, or the state's row.
+function rowsOf({ entries, prev, redo, parsedAt, world, hiddenWorld, results, stats, root }) {
+  const old = new Map((prev?.gen.rows ?? []).map((r, i) => [r.path, i]));
+  return entries.map((entry) => {
+    if (!redo.has(entry.path)) return { ...prev.gen.rows[old.get(entry.path)], reuse: old.get(entry.path), refs: undefined };
+    const parsed = parsedAt.get(entry.path);
+    const mine = parsed ? resolveFile(parsed, world) : NOTHING;
+    const found = hiddenFor(entry.path, hiddenWorld, root);
+    const done = results.get(entry.path);
     return {
-      path: entry.path, lang: entry.lang, sha256: file?.sha256 ?? null, status: file?.status ?? null, stat: stats.get(entry.path) ?? null,
-      symbols: extracted?.symbols ?? [], namespace: extracted?.namespace ?? null, defaultExport: extracted?.defaultExport ?? null, contracts: extracted?.contracts ?? [],
-      refs: mine.refs, hidden: hidden[i].hidden, keys: [...new Set([...mine.keys, ...hidden[i].keys])], deps: [...mine.deps],
+      path: entry.path, lang: entry.lang, sha256: done?.sha256 ?? null, status: done?.status ?? null, stat: stats.get(entry.path) ?? null,
+      symbols: parsed?.extracted.symbols ?? [], namespace: parsed?.extracted.namespace ?? null, defaultExport: parsed?.extracted.defaultExport ?? null, contracts: parsed?.extracted.contracts ?? [],
+      refs: mine.refs, hidden: found.hidden, keys: [...new Set([...mine.keys, ...found.keys])], deps: [...mine.deps],
     };
   });
 }
 
 /**
- * Parses every supported file under `root`, finds hidden references with the rule packs, and returns the reference map (schema 1)
+ * Parses the files under `root`, finds hidden references with the rule packs, and returns the reference map (schema 1)
  * and the generation it came from (null when a Graphify graph or tool reports went in: they are not part of the state).
  * Files with syntax errors keep their symbols and refs; skipped files are listed with the reason.
  * Optional inputs, both read only and inside the root: `graphify` (a Graphify graph.json) and `reports` (a folder of tool reports).
- * `only` (a Set of paths) turns the build into an update: files outside it are taken from the cache without being read.
+ * `only` (a Set of paths) turns the build into an update: with the state of the last run (readState), only the named, new
+ * and deleted files, config files whose stat changed, and files that read something those changes touched are done again
+ * and every other file keeps its result; without a usable state, files that are not named are taken from the parse cache without being read.
+ * Whole-project stages (modules, implicit roots, verdicts) run every time on the result.
  */
 export async function buildMap(root, { graphify = null, reports = null, only = null } = {}) {
   const rules = loadRules();
   const entries = listFiles(root, (path) => rules.wants(path) || isBuildFile(path));
+  const sources = entries.filter((e) => e.lang);
+  const index = readIndex(root);
+  if (only && !Object.keys(index.files).length) throw new Error("No earlier build to update. Run the build command first.");
+  const prev = only && !graphify && !reports ? readState(root) : null;
   const stats = new Map(entries.filter((e) => !e.lang).map((e) => [e.path, statOf(root, e.path)]));
-  const { files, parsed } = await parseFiles(root, entries, only);
-  const world = makeWorld(parsed);
-  const resolved = parsed.map((f) => resolveFile(f, world));
-  const parserRefs = resolved.flatMap((r) => r.refs);
-  const hiddenWorld = makeHiddenWorld({ entries, parsed, rules });
-  const hiddenUnits = entries.map((e) => hiddenFor(e.path, hiddenWorld, root));
-  const hidden = hiddenUnits.flatMap((u) => u.hidden);
-  const symbols = withImplicitRoots(parsed.flatMap((f) => f.extracted.symbols), implicitRoots(rules.source, parsed));
-  const graph = graphify ? readGraphify(root, graphify, symbols, parserRefs) : null;
-  const refs = [...parserRefs, ...(graph?.refs ?? [])];
-  const modules = buildModules({ root, entries, files, fileDeps: new Map(parsed.map((f, i) => [f.path, resolved[i].deps])) });
+  const { changed, deleted } = changesOf(entries, index, prev, only, stats);
+
+  const results = await parseFiles(root, prev ? sources.filter((e) => changed.has(e.path)) : sources, index, changed);
+  const affected = prev ? affectedBy(prev, changed, deleted, results, hasGenerated(entries)) : new Set();
+  for (const [path, result] of await parseFiles(root, sources.filter((e) => affected.has(e.path)), index, changed)) results.set(path, result);
+  const redo = new Set([...(prev ? changed : entries.map((e) => e.path)), ...affected]);
+
+  const known = prev ? new Map(prev.gen.rows.map((r) => [r.path, r])) : null;
+  const parsedAll = sources.flatMap(({ path, lang }) => {
+    const done = results.get(path);
+    const row = known?.get(path);
+    return done ? (done.extracted ? [{ path, lang, extracted: done.extracted }] : []) : parsedOf(row) ? [standIn(row)] : [];
+  });
+  const parsedAt = new Map(parsedAll.map((f) => [f.path, f]));
+
+  const gone = [...deleted, ...[...changed].filter((p) => results.has(p))].filter((path) => Object.hasOwn(index.files, path));
+  const kept = (path) => results.get(path)?.stat ? [...results.get(path).stat, results.get(path).sha256] : index.files[path];
+  const earlier = gone.map((path) => [path, index.files[path][3], index.files[path][2]]);
+  writeIndex(root, Object.fromEntries(sources.map(({ path }) => [path, kept(path)])));
+  if (prev) dropEntries(root, earlier.filter(([path, sha, ino]) => results.get(path)?.sha256 !== sha || results.get(path)?.stat[2] !== ino));
+  else pruneEntries(root, sources.map(({ path }) => [path, results.get(path).sha256, results.get(path).stat[2]]));
+
+  const hiddenWorld = makeHiddenWorld({ entries, parsed: parsedAll, rules });
+  const rows = rowsOf({ entries, prev, redo, parsedAt, world: makeWorld(parsedAll), hiddenWorld, results, stats, root });
+  const implicit = implicitRoots(rules.source, parsedAll);
+  const graph = graphify ? readGraphify(root, graphify, withImplicitRoots(rows.flatMap((r) => r.symbols), implicit)) : null;
+  const gen = Object.assign(assemble(rows, prev?.gen ?? null, graph?.refs ?? []), { generated: hiddenWorld.generated });
+  const symbols = withImplicitRoots(gen.symbols, implicit);
+
+  const files = rows.filter((r) => r.lang).map((r) => ({ id: r.path, path: r.path, lang: r.lang.name, sha256: r.sha256, module: null, status: r.status }));
+  const modules = buildModules({ root, entries, files, fileDeps: new Map(rows.filter((r) => parsedAt.has(r.path)).map((r) => [r.path, r.deps])) });
   const evidence = reports ? readReports(root, reports, files, symbols) : NO_EVIDENCE;
-  const used = new Set(parsed.map((f) => f.lang));
+  const used = new Set(parsedAll.map((f) => f.lang));
+  const hidden = rows.flatMap((r) => r.hidden);
   const map = {
     schema: 1,
     tool: `stalecut-map@${pkg.version}`,
@@ -86,15 +139,13 @@ export async function buildMap(root, { graphify = null, reports = null, only = n
     sources: { parser: [...used].map((l) => `${l.name}@${pkg.dependencies[l.pkg]}`).sort(), graphify: graph?.info ?? null, reports: evidence.sources },
     files,
     symbols,
-    refs,
+    refs: Array.from({ length: gen.refs.count }, (_, k) => refObject(gen, k)),
     hidden,
     modules: addJdepsEdges(modules, evidence.edges, files),
     findings: evidence.findings,
     verdicts: [],
   };
-  map.verdicts = computeVerdicts(map);
+  map.verdicts = computeVerdicts({ files, symbols, symbolFile: gen.symbolFile, refs: gen.refs, names: gen.names, hidden, findings: evidence.findings });
   attachEvidence(map.verdicts, evidence);
-  const external = graphify || reports;
-  const gen = external ? null : Object.assign(assemble(rowsOf(entries, files, parsed, resolved, hiddenUnits, stats), null), { generated: hiddenWorld.generated });
-  return { map, gen };
+  return { map, gen: graphify || reports ? null : gen };
 }

@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
+import { deserialize } from "node:v8";
 import { core, tempDir } from "./helpers.mjs";
 
 // A generated project and random edits for the equivalence test: after any edits, `update` must leave the same map as a fresh `build`.
@@ -249,4 +250,32 @@ export function firstDifference(a, b) {
     return `${name} line ${i}: ${lx[i]?.slice(0, 300)} vs ${ly[i]?.slice(0, 300)}`;
   }
   return null;
+}
+
+// The state of a folder in a form that does not depend on how it was reached: per file, its facts, the keys (sorted), and its refs as objects.
+function canonicalState(root) {
+  const read = (name) => readFileSync(join(root, ".stalecut", "state", name));
+  const meta = deserialize(read("meta.v8"));
+  const refs = deserialize(read("refs.v8"));
+  const symbols = JSON.parse(read("symbols.json").toString("utf8"));
+  const hidden = JSON.parse(read("hidden.json").toString("utf8"));
+  const sources = meta.rows.filter((r) => r.lang);
+  const idOf = (k) => (k < 0 ? null : symbols[k].id);
+  return meta.rows.map(({ stat, keys, deps, symStart, symEnd, refStart, refEnd, hiddenStart, hiddenEnd, ...row }) => ({
+    ...row, stat: stat !== null, keys: [...keys].sort(), deps: [...deps].sort(), symbols: symbols.slice(symStart, symEnd), hidden: hidden.slice(hiddenStart, hiddenEnd),
+    refs: Array.from({ length: refEnd - refStart }, (_, j) => {
+      const k = refStart + j;
+      return [idOf(refs.from[k]), idOf(refs.to[k]), sources[refs.file[k]].path, refs.names[refs.name[k]], refs.line[k], refs.kind[k], refs.resolution[k], refs.source[k]];
+    }),
+  })).concat([{ sharded: meta.sharded, generated: meta.generated }]);
+}
+
+/** The first difference between the states of two folders (facts, dependency keys, refs), or null. */
+export function stateDifference(a, b) {
+  const [x, y] = [canonicalState(a), canonicalState(b)];
+  if (x.length !== y.length) return `state rows: ${x.length} vs ${y.length}`;
+  const at = x.findIndex((row, i) => JSON.stringify(row) !== JSON.stringify(y[i]));
+  if (at < 0) return null;
+  const field = Object.keys(x[at]).find((k) => JSON.stringify(x[at][k]) !== JSON.stringify(y[at][k]));
+  return `state row ${x[at].path} ${field}: ${JSON.stringify(x[at][field])?.slice(0, 300)} vs ${JSON.stringify(y[at][field])?.slice(0, 300)}`;
 }

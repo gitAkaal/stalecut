@@ -13,6 +13,9 @@
 const KINDS = ["use", "call", "import", "inherit", "type", "annotation"];
 const RESOLUTIONS = ["name", "resolved", "inferred", "ambiguous"];
 const SOURCES = ["parser", "graphify"];
+/** The codes of the refs that matter to the verdicts. */
+export const IMPORT = KINDS.indexOf("import");
+export const RESOLVED = RESOLUTIONS.indexOf("resolved");
 
 const code = (list, value) => {
   const found = list.indexOf(value);
@@ -21,6 +24,9 @@ const code = (list, value) => {
 };
 
 const allocate = (count) => ({ count, from: new Int32Array(count), to: new Int32Array(count), file: new Int32Array(count), name: new Int32Array(count), line: new Int32Array(count), kind: new Uint8Array(count), resolution: new Uint8Array(count), source: new Uint8Array(count) });
+
+/** The state does not describe the project it was taken for; the run starts over without it. */
+export class StateMismatch extends Error {}
 
 /**
  * Builds a generation from rows. A row either brings its `refs` as objects (what resolve returned) or has `reuse`, the
@@ -62,7 +68,7 @@ export function assemble(rows, prev, extra = []) {
   const renumber = (old) => {
     const shift = moved.get(rowOf[old]);
     const now = shift === undefined ? numberOf(prev.symbols[old].id) : old + shift;
-    if (now === undefined) throw new Error("the state does not match the project");
+    if (now === undefined) throw new StateMismatch("the state does not match the project");
     return now;
   };
 
@@ -87,7 +93,9 @@ export function assemble(rows, prev, extra = []) {
     row.refEnd = k;
   }
   for (const ref of extra) put(k++, ref, fileNo.get(ref.file));
-  return { rows, sources, symbols, refs, names };
+  const symbolFile = new Int32Array(symbols.length);
+  for (const row of sources) symbolFile.fill(row.file, row.symStart, row.symStart + row.symbols.length);
+  return { rows, sources, symbols, symbolFile, refs, names };
 }
 
 // The row each symbol belongs to, as a column.

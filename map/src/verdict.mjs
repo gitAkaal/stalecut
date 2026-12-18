@@ -9,6 +9,8 @@
  * file-level code). A ref from dead code does not keep a symbol alive, so a dead chain or a dead cycle is certain
  * as a whole. Anything that stays is a source of liveness, so this never turns a kept symbol's callee into certain.
  */
+import { IMPORT, RESOLVED } from "./generation.mjs";
+
 export const FAMILY = { kotlin: "jvm", java: "jvm", typescript: "js", tsx: "js", javascript: "js", python: "py", go: "go" };
 const FAMILIES = [...new Set(Object.values(FAMILY))];
 const SECURITY = /auth|crypt|passw|secret|token|credential|permission|session|login|csrf|sanitiz|jwt|signature|keystore|certificate|cipher|hmac/i;
@@ -16,7 +18,7 @@ const STRING_VIA = new Set(["string", "config", "i18n"]);
 const SHOWN = 3;
 
 const place = (r) => `${r.file}:${r.line}`;
-const listed = (refs, total) => refs.slice(0, SHOWN).map(place).join(", ") + (total > SHOWN ? `, +${total - SHOWN} more` : "");
+const listed = (places, total) => places.slice(0, SHOWN).join(", ") + (total > SHOWN ? `, +${total - SHOWN} more` : "");
 const push = (map, key, value) => (map.get(key) ?? map.set(key, []).get(key)).push(value);
 
 // `keys` (the group of each item, -1 for none) as lists: group g is order[start[g] .. start[g + 1]), items in their original order.
@@ -33,62 +35,55 @@ function groupBy(keys, groups) {
 }
 
 /**
- * The refs as columns, so the walk touches numbers, not objects. Symbol i is map.symbols[i], ref k is map.refs[k].
- * A name is one number for every symbol and ref of a language family. A symbol id that a ref names but no symbol bears gets a number too.
+ * The refs as columns of numbers (generation.mjs), so the walk touches numbers, not objects. Symbol i is symbols[i], ref k is
+ * column row k. A name is one number for every symbol and ref of a language family (`key`).
  * An import without a `from` is live only if no other ref of its file mentions the name: `pair` numbers those (file, name) pairs, `mentioned` marks them.
  */
-function makeGraph(map) {
-  const fileNo = new Map(map.files.map((f, i) => [f.path, i]));
-  const familyOf = map.files.map((f) => FAMILIES.indexOf(FAMILY[f.lang]));
-  const names = FAMILIES.map(() => new Map());
-  let nameCount = 0;
-  const nameNo = (family, name) => names[family].get(name) ?? names[family].set(name, nameCount++).get(name);
-  const ids = new Map(map.symbols.map((s, i) => [s.id, i]));
-  const idNo = (id) => (id ? ids.get(id) ?? ids.set(id, ids.size).get(id) : -1);
-  const count = map.refs.length;
-  const g = { from: new Int32Array(count), to: new Int32Array(count), key: new Int32Array(count), pair: new Int32Array(count).fill(-1), resolved: new Uint8Array(count) };
-  const pairs = [];
-  const onFile = new Int32Array(count);
-  let pairCount = 0;
-  map.refs.forEach((r, k) => {
-    onFile[k] = fileNo.get(r.file);
-    g.from[k] = idNo(r.from);
-    g.to[k] = idNo(r.to);
-    g.key[k] = g.to[k] < 0 ? nameNo(familyOf[onFile[k]], r.name) : -1;
-    g.resolved[k] = r.resolution === "resolved" ? 1 : 0;
-    if (r.kind !== "import" || g.from[k] >= 0) return;
-    const byName = (pairs[onFile[k]] ??= new Map());
-    g.pair[k] = byName.get(r.name) ?? byName.set(r.name, pairCount++).get(r.name);
-  });
-  g.mentioned = new Uint8Array(pairCount);
-  map.refs.forEach((r, k) => {
-    const pair = r.kind === "import" ? undefined : pairs[onFile[k]]?.get(r.name);
-    if (pair !== undefined) g.mentioned[pair] = 1;
-  });
-  g.keyOfSymbol = Int32Array.from(map.symbols, (s) => nameNo(familyOf[fileNo.get(s.file)], s.name));
-  g.total = ids.size;
+function makeGraph({ files, symbols, symbolFile, refs, names }) {
+  const familyOf = files.map((f) => FAMILIES.indexOf(FAMILY[f.lang]));
+  const nameNo = new Map(names.map((name, i) => [name, i]));
+  const symbolName = Int32Array.from(symbols, (s) => nameNo.get(s.name) ?? nameNo.set(s.name, nameNo.size).get(s.name));
+  const keys = FAMILIES.map(() => new Int32Array(nameNo.size).fill(-1));
+  let keyCount = 0;
+  const keyOf = (family, name) => (keys[family][name] >= 0 ? keys[family][name] : (keys[family][name] = keyCount++));
+  const g = { from: refs.from, to: refs.to, resolution: refs.resolution, key: new Int32Array(refs.count), pair: new Int32Array(refs.count).fill(-1) };
+  const pairs = new Map();
+  for (let k = 0; k < refs.count; k++) {
+    g.key[k] = refs.to[k] < 0 ? keyOf(familyOf[refs.file[k]], refs.name[k]) : -1;
+    if (refs.kind[k] !== IMPORT || refs.from[k] >= 0) continue;
+    const pair = refs.file[k] * nameNo.size + refs.name[k];
+    g.pair[k] = pairs.get(pair) ?? pairs.set(pair, pairs.size).get(pair);
+  }
+  g.mentioned = new Uint8Array(pairs.size);
+  if (pairs.size) {
+    for (let k = 0; k < refs.count; k++) {
+      const pair = refs.kind[k] === IMPORT ? undefined : pairs.get(refs.file[k] * nameNo.size + refs.name[k]);
+      if (pair !== undefined) g.mentioned[pair] = 1;
+    }
+  }
+  g.keyOfSymbol = Int32Array.from(symbols, (_, i) => keyOf(familyOf[symbolFile[i]], symbolName[i]));
+  g.total = symbols.length;
   g.refsFrom = groupBy(g.from, g.total);
   g.refsTo = groupBy(g.to, g.total);
-  g.refsNamed = groupBy(g.key, nameCount);
-  g.symbolsNamed = groupBy(g.keyOfSymbol, nameCount);
-  g.names = nameCount;
+  g.refsNamed = groupBy(g.key, keyCount);
+  g.symbolsNamed = groupBy(g.keyOfSymbol, keyCount);
+  g.names = keyCount;
   return g;
 }
 
-// What the verdicts need besides the graph: file records, hidden references by symbol and by name, security findings, skipped files.
-function makeContext(map) {
-  const ctx = { status: new Map(map.files.map((f) => [f.path, f])), hiddenTo: new Map(), hiddenName: new Map(), security: new Map() };
-  for (const h of map.hidden) push(h.to ? ctx.hiddenTo : ctx.hiddenName, h.to ?? h.name, h);
-  for (const f of map.findings.filter((x) => x.kind === "security" && x.symbol)) push(ctx.security, f.symbol, f);
-  ctx.skipped = map.files.filter((f) => f.status.startsWith("skipped")).map((f) => ({ family: FAMILY[f.lang], module: f.module }));
+// What the verdicts need besides the graph: hidden references by symbol and by name, security findings, skipped files.
+function makeContext({ files, hidden, findings }) {
+  const ctx = { hiddenTo: new Map(), hiddenName: new Map(), security: new Map() };
+  for (const h of hidden) push(h.to ? ctx.hiddenTo : ctx.hiddenName, h.to ?? h.name, h);
+  for (const f of findings.filter((x) => x.kind === "security" && x.symbol)) push(ctx.security, f.symbol, f);
+  ctx.skipped = files.filter((f) => f.status.startsWith("skipped")).map((f) => ({ family: FAMILY[f.lang], module: f.module }));
   return ctx;
 }
 
 const hiddenOf = (s, ctx) => [...(ctx.hiddenTo.get(s.id) ?? []), ...(ctx.hiddenName.get(s.name) ?? [])];
 
 // What keeps a symbol from "certain" on its own, whatever the refs say: { ask: [reason], likely: [reason] }.
-function intrinsic(s, ctx) {
-  const file = ctx.status.get(s.file);
+function intrinsic(s, file, ctx) {
   const ask = s.roots.map((r) => `root: ${r}`);
   const likely = s.visibility === "public" ? ["public API: code outside the project may use it"] : [];
   if (file.status === "errors") ask.push("file has syntax errors");
@@ -148,15 +143,15 @@ function sharedNameRefs(g, live) {
 }
 
 function verdictOf(s, i, view) {
-  const { map, g, live, own, named } = view;
+  const { g, live, own, named, refPlace } = view;
   const verdict = (level, reasons) => ({ symbol: s.id, level, reasons, tools: [], covered: null });
   const to = g.refsTo(i);
-  const resolved = to.find((k) => g.resolved[k] && fromLive(g, live, k));
-  if (resolved !== undefined) return verdict("used", [`resolved ref ${place(map.refs[resolved])}`]);
+  const resolved = to.find((k) => g.resolution[k] === RESOLVED && fromLive(g, live, k));
+  if (resolved !== undefined) return verdict("used", [`resolved ref ${refPlace(resolved)}`]);
   const same = named(g.keyOfSymbol[i]);
   const mine = tally(to, (k) => fromLive(g, live, k));
   const liveCount = mine.total + same.live.total;
-  const refsOf = (...lists) => lists.flatMap((list) => list.first).map((k) => map.refs[k]);
+  const refsOf = (...lists) => lists.flatMap((list) => list.first).map(refPlace);
   if (liveCount) return verdict("ask", [`${liveCount} ref(s) not bound to this symbol (same name or uncertain edge): ${listed(refsOf(mine, same.live), liveCount)}`]);
   const all = tally(to, () => true);
   const deadCount = all.total + same.all.total;
@@ -166,12 +161,18 @@ function verdictOf(s, i, view) {
   return verdict("certain", dead.length ? dead : ["no references"]);
 }
 
-/** @returns {object[]} one verdict per symbol of the map (schema `verdicts`), tools and coverage empty. */
-export function computeVerdicts(map) {
-  const g = makeGraph(map);
-  const ctx = makeContext(map);
-  const own = map.symbols.map((s) => intrinsic(s, ctx));
+/**
+ * @param {{files: object[], symbols: object[], symbolFile: Int32Array, refs: object, names: string[], hidden: object[], findings: object[]}} view
+ *   the file records, symbols, ref columns and name table of a generation, with the hidden references and tool findings
+ * @returns {object[]} one verdict per symbol (schema `verdicts`), tools and coverage empty.
+ */
+export function computeVerdicts(view) {
+  const { files, symbols, symbolFile, refs } = view;
+  const g = makeGraph(view);
+  const ctx = makeContext(view);
+  const own = symbols.map((s, i) => intrinsic(s, files[symbolFile[i]], ctx));
   const live = liveSet(g, own);
   const named = sharedNameRefs(g, live);
-  return map.symbols.map((s, i) => verdictOf(s, i, { map, g, live, own: own[i], named }));
+  const refPlace = (k) => `${files[refs.file[k]].path}:${refs.line[k]}`;
+  return symbols.map((s, i) => verdictOf(s, i, { g, live, own: own[i], named, refPlace }));
 }

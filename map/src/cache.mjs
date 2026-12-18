@@ -56,6 +56,11 @@ export function pruneEntries(root, used) {
   }
 }
 
+/** Deletes the entries of earlier versions of files: `old` is [path, sha256, ino] per entry. */
+export function dropEntries(root, old) {
+  for (const [path, sha, ino] of old) rmSync(join(root, entryPath(keyOf(path, sha, ino))), { force: true });
+}
+
 /** The stat index as { at, files: { path: [ctimeMs, size, ino, sha256] } }; empty when there is none or it is not valid. */
 export function readIndex(root) {
   try {

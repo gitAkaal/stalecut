@@ -143,13 +143,11 @@ function makeMap({ gen, symbols, files, modules, evidence, graph, parsedAll }) {
 }
 
 /**
- * Parses the files under `root`, finds hidden references with the rule packs and returns the reference map (schema 1)
- * with the generation it came from, the state it started from (null without one) and whether that generation is kept
- * as the next state (not when a Graphify graph or tool reports went in: they are not part of it).
- * `graphify` (a graph.json) and `reports` (a folder of tool reports) are read only when named, inside the root.
- * `only` (a Set of paths) makes it an update: with the state of the last run only the named, new and deleted files, the
- * changed config files and the files that read what those touched are done again. Without a usable state, files that are
- * not named come from the parse cache unread. Whole-project stages (modules, implicit roots, verdicts) run every time.
+ * Builds the reference map (schema 1) of `root` with the generation it came from, the state it started from (null
+ * without one) and whether that generation is kept as the next state (not with a Graphify graph or reports).
+ * `only` (a Set of paths) makes it an update: with a usable state only the named, new and deleted files, changed
+ * config files and the files that read what those touched are done again; without one the unnamed files come from
+ * the parse cache unread. A state that does not fit the project is dropped and the run starts over without it.
  */
 export async function buildMap(root, { graphify = null, reports = null, only = null } = {}) {
   const prev = only && !graphify && !reports ? readState(root) : null;

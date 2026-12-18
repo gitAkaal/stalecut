@@ -98,11 +98,12 @@
       "properties": {
         "to": { "type": ["string", "null"] },
         "name": { "type": "string" },
-        "via": { "enum": ["manifest", "route", "di", "keep", "i18n", "config", "reflection", "services", "template", "serialization", "string"] },
+        "via": { "enum": ["manifest", "route", "di", "keep", "i18n", "config", "reflection", "services", "template", "serialization", "string", "framework"] },
         "file": { "type": "string" },
         "line": { "type": "integer", "minimum": 1 },
         "match": { "enum": ["exact", "pattern", "unreadable"] },
-        "langs": { "type": "array", "items": { "type": "string" } }
+        "langs": { "type": "array", "items": { "type": "string" } },
+        "note": { "type": "string" }
       }
     },
     "module": {

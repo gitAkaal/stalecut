@@ -16,18 +16,62 @@ const addRoot = (symbol, reason) => {
   if (!symbol.roots.includes(reason)) symbol.roots.push(reason);
 };
 
-// The rules that apply to a file's annotations. Rules that skip generated code read the project-wide "has generated code" flag, which is the key GEN.
-function annotationRoots({ path, lang, extracted }, rules, world, record) {
+const last = (dotted) => dotted.slice(dotted.lastIndexOf(".") + 1);
+const qualifiedOf = (s) => s.id.slice(s.id.indexOf("#") + 1).replace(/~\d+$/, "");
+const parentOf = (q) => (q.includes(".") ? q.slice(0, q.lastIndexOf(".")) : "");
+const ACCESSOR = /^(?:get|set|is)([A-Z]\w*)$/;
+const decap = (word) => word[0].toLowerCase() + word.slice(1);
+
+// A file's symbols by qualified name, and the annotation names of each symbol.
+function factsOf({ symbols, annotations, refs }) {
+  const byQualified = new Map(symbols.map((s) => [qualifiedOf(s), s]));
+  const marks = new Map();
+  for (const a of annotations) (marks.get(a.symbol) ?? marks.set(a.symbol, new Set()).get(a.symbol)).add(last(a.name));
+  return {
+    symbols,
+    ownerOf: (s) => byQualified.get(parentOf(qualifiedOf(s))),
+    supers: (s) => refs.filter((r) => r.kind === "inherit" && r.from === s.id).map((r) => r.name),
+    has: (s, names) => names.some((n) => marks.get(s.id)?.has(n)),
+  };
+}
+
+// The fields a JPA or JAXB class persists and the accessors that read or write them. Static and transient fields are not persisted.
+function properties(owner, facts) {
+  const members = facts.symbols.filter((s) => facts.ownerOf(s) === owner);
+  const fields = members.filter((s) => s.kind === "field" && !facts.has(s, ["static", "transient", "Transient"]));
+  const names = new Set(fields.map((f) => f.name));
+  const accessors = members.filter((s) => s.kind === "method" && !facts.has(s, ["static"]) && names.has(decap(ACCESSOR.exec(s.name)?.[1] ?? "-")));
+  return [...fields, ...accessors];
+}
+
+// Where a framework rule's evidence holds: no excepted annotation, an owner that a framework manages, only supertypes outside the project.
+function holds(rule, symbol, facts, { rules, binder }) {
+  for (let s = symbol; rule.except && s; s = facts.ownerOf(s)) if (facts.has(s, rule.except)) return false;
+  const owner = facts.ownerOf(symbol);
+  const managers = rules.filter((r) => rule.in?.includes(r.id)).flatMap((r) => r.names);
+  if (rule.in && !(owner && facts.has(owner, managers))) return false;
+  return !rule.external || !owner || facts.supers(owner).every((name) => binder.bind({ value: name, kind: "name" }, symbol.file).length === 0);
+}
+
+// Annotations either root a symbol (something outside the code calls it) or, for a framework rule where its evidence holds, prove it used:
+// a hidden reference to the symbol, to its enclosing types (`up`) or to the properties of the annotated class (`properties`).
+function annotationRoots({ path, lang, extracted }, { rules, world, record, emit, binder }) {
   const candidates = rules.filter((r) => r.extractor === "annotation" && r.langs.includes(lang.code));
   if (candidates.some((r) => r.unlessGenerated)) record("GEN");
   const mine = candidates.filter((r) => !(r.unlessGenerated && world.generated) && r.matches(path));
   const byId = new Map(extracted.symbols.map((s) => [s.id, s]));
+  const facts = factsOf(extracted);
   for (const note of extracted.annotations) {
-    const last = note.name.slice(note.name.lastIndexOf(".") + 1);
-    for (const rule of mine.filter((r) => (r.names.includes(note.name) || r.names.includes(last)) && (!r.argsInclude || note.args.includes(r.argsInclude)))) {
+    for (const rule of mine.filter((r) => (r.names.includes(note.name) || r.names.includes(last(note.name))) && (!r.argsInclude || note.args.includes(r.argsInclude)))) {
       const target = byId.get(note.symbol);
-      addRoot(target, rule.roots);
-      if (rule.members) extracted.symbols.filter((x) => x.id.startsWith(`${target.id}.`)).forEach((x) => addRoot(x, rule.roots));
+      const prove = (s) => emit([{ to: s.id, name: s.name, match: "exact", note: `${rule.note} (@${last(note.name)})` }], rule.via, note.line);
+      if (rule.properties) properties(target, facts).forEach(prove);
+      if (rule.via && !rule.properties && holds(rule, target, facts, { rules, binder })) {
+        for (let s = target; s; s = rule.up ? facts.ownerOf(s) : null) prove(s);
+      } else if (rule.roots) {
+        addRoot(target, rule.roots);
+        if (rule.members) extracted.symbols.filter((x) => x.id.startsWith(`${target.id}.`)).forEach((x) => addRoot(x, rule.roots));
+      }
     }
   }
 }
@@ -141,7 +185,7 @@ export function hiddenFor(path, world, root) {
       const key = `${line}:${via}:${hit.to}:${hit.name}:${hit.langs ?? ""}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      hidden.push({ to: hit.to, name: hit.name, via, file: path, line, match: hit.match, ...(hit.langs && { langs: hit.langs }) });
+      hidden.push({ to: hit.to, name: hit.name, via, file: path, line, match: hit.match, ...(hit.langs && { langs: hit.langs }), ...(hit.note && { note: hit.note }) });
     }
   };
 
@@ -153,7 +197,7 @@ export function hiddenFor(path, world, root) {
     else for (const m of mentions) emit(binder.bind(m, path), rule.via, m.line);
   }
   if (file) {
-    annotationRoots(file, rules.source, world, record);
+    annotationRoots(file, { rules: rules.source, world, record, emit, binder });
     queryWords(file, rules.source, binder, emit);
     symbolRoots(rules.source, file.extracted.symbols);
     const strings = rules.source.filter((r) => (r.extractor === "string-literal" || r.extractor === "dynamic-import") && r.langs.includes(file.lang.code) && r.matches(path));

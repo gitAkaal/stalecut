@@ -85,14 +85,49 @@ function viewOf(world, keys) {
   };
 }
 
-// What one mention of a name refers to, as partial refs. A unique candidate gives a resolved ref;
-// otherwise the ref stays a same-name mention.
+const SELF_KINDS = new Set(["use", "call"]);
+const TYPE_KINDS = new Set(["class", "interface", "enum"]);
+const qualifiedOf = (s) => s.id.slice(s.id.indexOf("#") + 1).replace(/~\d+$/, "");
+const parentOf = (q) => (q.includes(".") ? q.slice(0, q.lastIndexOf(".")) : "");
+
+/**
+ * Java and Kotlin: a bare name or call, or `this.name`, inside a class means a member of that class, or for a bare name of the nearest class around it that
+ * has one. A local of the same method with that name (`locals`) takes the name instead, so nothing is bound then.
+ * Other symbols of the file with the same name (an outer member, a top-level or extension function, an overload) may be the real callee, so then the by-name ref stays too.
+ * @returns {(raw: object) => {own: object[], alone: boolean}} the members of this file a mention may mean, none when it is not one
+ */
+function memberLookup({ symbols, locals }) {
+  const byId = new Map(symbols.map((s) => [s.id, s]));
+  const byQualified = new Map();
+  for (const s of symbols) byQualified.set(qualifiedOf(s), [...(byQualified.get(qualifiedOf(s)) ?? []), s]);
+  const shadowed = new Set(locals);
+  const named = new Map();
+  for (const s of symbols) named.set(s.name, (named.get(s.name) ?? 0) + 1);
+  return (raw) => {
+    const from = byId.get(raw.from);
+    const viaThis = raw.qualifier === "this";
+    const bare = !raw.member || raw.bare;
+    const none = { own: [], alone: true };
+    if (!from || !SELF_KINDS.has(raw.kind) || !(bare || viaThis) || (bare && shadowed.has(`${raw.from}\0${raw.name}`))) return none;
+    let owner = TYPE_KINDS.has(from.kind) ? qualifiedOf(from) : parentOf(qualifiedOf(from));
+    for (; owner; owner = viaThis ? "" : parentOf(owner)) {
+      const found = byQualified.get(`${owner}.${raw.name}`);
+      if (found) return { own: found, alone: found.length === named.get(raw.name) };
+    }
+    return none;
+  };
+}
+
+// A unique candidate gives a resolved ref; otherwise the ref stays a same-name mention.
+function pickRef(raw, candidates) {
+  const unique = candidates.length === 1;
+  return [{ from: raw.from, name: raw.name, kind: raw.kind, line: raw.line, to: unique ? candidates[0].id : null, resolution: unique ? "resolved" : "name", target: unique ? candidates[0] : null }];
+}
+
+// What one mention of a name refers to, as partial refs.
 function mentions(raw, bound, scope, view) {
   const base = { from: raw.from, name: raw.name, kind: raw.kind, line: raw.line };
-  const pick = (candidates) => {
-    const unique = candidates.length === 1;
-    return [{ ...base, to: unique ? candidates[0].id : null, resolution: unique ? "resolved" : "name", target: unique ? candidates[0] : null }];
-  };
+  const pick = (candidates) => pickRef(raw, candidates);
   if (bound && !bound.name) {
     // namespace import: `ns.x` binds to x; a bare `ns` may reach any of its names; `ns` before a dot needs nothing
     if (raw.member) return pick(view.topIn(bound.files, raw.name));
@@ -141,8 +176,11 @@ export function resolveFile(file, world) {
     if (target.name) add({ name: target.name, kind: "import", line: binding.line, to: target.symbol?.id ?? null, resolution: target.symbol ? "resolved" : "name", target: target.symbol });
   }
   const scope = file.lang.adapter.scopeFiles(file.path, view.index);
+  const memberOf = file.lang.adapter.selfScope ? memberLookup(file.extracted) : () => ({ own: [], alone: true });
   for (const raw of file.extracted.refs) {
-    mentions(raw, bindings.get(raw.member ? raw.qualifier : raw.name), scope, view).forEach(add);
+    const { own, alone } = memberOf(raw);
+    if (own.length) pickRef(raw, own).forEach(add);
+    if (!own.length || !alone) mentions(raw, bindings.get(raw.member ? raw.qualifier : raw.name), scope, view).forEach(add);
   }
   return { refs, keys, deps };
 }

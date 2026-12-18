@@ -68,7 +68,7 @@ function grouped(records, keyOf) {
 
 
 // The seal is what makes a map this checkout's own: the inode and changed time of each file of it, taken right after the write.
-// A copy of the folder, an archive or a repository cannot carry them, and an edit in place changes the changed time.
+// A copy of the folder, an archive or a repository does not carry them (they are hard to guess, not secret), and an edit in place changes the changed time.
 function writeSeal(root, rels) {
   const stamp = (rel) => {
     const { ino, ctimeMs } = lstatSync(join(root, rel));
@@ -132,9 +132,9 @@ function checkFiles(root, files) {
 const isSharded = (root) => existsSync(join(root, paths.dir, "meta.json"));
 
 function readLists(root, lists, wanted) {
-  const rels = lists.flatMap((list) => (SPLIT.includes(list) ? wanted(list) : [listFile(list)]));
-  checkSeal(root, rels);
-  return Object.fromEntries(lists.map((list) => [list, (SPLIT.includes(list) ? wanted(list) : [listFile(list)]).flatMap((rel) => [...readLines(root, rel)])]));
+  const relsOf = new Map(lists.map((list) => [list, SPLIT.includes(list) ? wanted(list) : [listFile(list)]]));
+  checkSeal(root, [...relsOf.values()].flat());
+  return Object.fromEntries(lists.map((list) => [list, relsOf.get(list).flatMap((rel) => [...readLines(root, rel)])]));
 }
 
 function readMeta(root, sharded) {
@@ -164,8 +164,9 @@ function loadPart(root, file, name) {
 
 /**
  * The map a card for the symbol that `find(map)` picks in `file` needs, and that symbol. A sharded map is read in two small
- * steps (see the layout above) and only the files `shown(map, symbol)` names are checked against it; a map in one file is read
- * whole, with every file checked.
+ * steps (see the layout above). A symbol that is not "used" has every file of the map checked, because any unchanged-looking
+ * file could since have started to call it; a "used" one only the files `shown(map, symbol)` names. A map in one file is
+ * read whole, with every file checked.
  */
 export function loadForCard(root, file, find, shown) {
   if (!isSharded(root)) {
@@ -176,6 +177,7 @@ export function loadForCard(root, file, find, shown) {
   if (!symbol) return { map: null, symbol };
   const map = loadPart(root, file, symbol.name);
   const names = shown(map, symbol);
-  checkFiles(root, map.files.filter((f) => names.has(f.path)));
+  const used = map.verdicts.find((v) => v.symbol === symbol.id)?.level === "used";
+  checkFiles(root, used ? map.files.filter((f) => names.has(f.path)) : map.files);
   return { map, symbol };
 }

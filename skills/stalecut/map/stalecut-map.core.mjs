@@ -7398,7 +7398,14 @@ function insideRoot(root, path2) {
 }
 var realRoots = /* @__PURE__ */ new Map();
 var realDirs = /* @__PURE__ */ new Map();
-var realDir = (dir) => realDirs.get(dir) ?? realDirs.set(dir, realpathSync(dir)).get(dir);
+function realDir(dir) {
+  const { ino, ctimeMs } = lstatSync(dir);
+  const known = realDirs.get(dir);
+  if (known?.[1] === ino && known[2] === ctimeMs) return known[0];
+  const real = realpathSync(dir);
+  realDirs.set(dir, [real, ino, ctimeMs]);
+  return real;
+}
 function regularFile(root, path2) {
   const rel = insideRoot(root, path2);
   const full = resolve(root, rel);
@@ -18935,9 +18942,9 @@ function checkFiles(root, files) {
 }
 var isSharded = (root) => existsSync2(join8(root, paths.dir, "meta.json"));
 function readLists(root, lists, wanted) {
-  const rels = lists.flatMap((list3) => SPLIT.includes(list3) ? wanted(list3) : [listFile(list3)]);
-  checkSeal(root, rels);
-  return Object.fromEntries(lists.map((list3) => [list3, (SPLIT.includes(list3) ? wanted(list3) : [listFile(list3)]).flatMap((rel) => [...readLines(root, rel)])]));
+  const relsOf = new Map(lists.map((list3) => [list3, SPLIT.includes(list3) ? wanted(list3) : [listFile(list3)]]));
+  checkSeal(root, [...relsOf.values()].flat());
+  return Object.fromEntries(lists.map((list3) => [list3, relsOf.get(list3).flatMap((rel) => [...readLines(root, rel)])]));
 }
 function readMeta(root, sharded) {
   checkSeal(root, [sharded ? join8(paths.dir, "meta.json") : paths.single]);
@@ -18968,7 +18975,8 @@ function loadForCard(root, file, find, shown) {
   if (!symbol2) return { map: null, symbol: symbol2 };
   const map = loadPart(root, file, symbol2.name);
   const names = shown(map, symbol2);
-  checkFiles(root, map.files.filter((f) => names.has(f.path)));
+  const used = map.verdicts.find((v) => v.symbol === symbol2.id)?.level === "used";
+  checkFiles(root, used ? map.files.filter((f) => names.has(f.path)) : map.files);
   return { map, symbol: symbol2 };
 }
 

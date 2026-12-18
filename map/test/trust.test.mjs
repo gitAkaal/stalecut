@@ -117,3 +117,14 @@ test("build --fresh drops the cache first", () => {
   assert.equal(run(["build", "--fresh", "--root", root]).status, 0);
   assert.ok(entryFiles(root).every((f) => readFileSync(f).length > 10 && gunzipSync(readFileSync(f))));
 });
+
+test("a sharded card of a symbol that is not used refuses when an unrelated file changed, a used one only checks the files it shows", () => {
+  const files = { "src/a.ts": "function spare() {\n  return 1;\n}\nfunction busy() {\n  return 2;\n}\nbusy();\n", "src/c.ts": "export function other() {\n  return 3;\n}\n" };
+  const root = project(files);
+  assert.equal(run(["build", "--shard", "--root", root]).status, 0);
+  writeFileSync(join(root, "src/c.ts"), `import { spare } from "./a";\nexport function other() {\n  return spare();\n}\n`);
+  const dead = run(["refs", "ts:src/a.ts#spare", "--root", root]);
+  assert.equal(dead.status, 2, "a certain card must not be shown while another file may call it now");
+  assert.match(dead.stderr, /src\/c\.ts/);
+  assert.equal(run(["refs", "ts:src/a.ts#busy", "--root", root]).status, 0, "a used symbol cannot become a wrong deletion");
+});

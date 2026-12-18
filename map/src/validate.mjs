@@ -1,6 +1,7 @@
 /**
- * Shape checks for everything read back from `.stalecut/`. A repository or an archive can ship those files, so none
- * of them is trusted: a cache entry or a map that does not have exactly the shape this program writes is refused.
+ * Shape checks for what is read back from `.stalecut/`: cache entries, the stat index and the seal (the map itself is trusted only
+ * through the seal). A repository or an archive can ship those files, so none of them is trusted: one that does not have exactly
+ * the shape this program writes is refused.
  */
 const str = (v) => typeof v === "string";
 const int = (v) => Number.isSafeInteger(v) && v >= 0;

@@ -27,8 +27,16 @@ export function insideRoot(root, path) {
 
 const realRoots = new Map();
 const realDirs = new Map();
-// The real path of a folder, kept for the life of the process: resolving links is the slow part of reading many files, and a folder is shared by many.
-const realDir = (dir) => realDirs.get(dir) ?? realDirs.set(dir, realpathSync(dir)).get(dir);
+// The real path of a folder, kept with the folder's inode and changed time: resolving links is the slow part of reading many files and a folder is
+// shared by many. Each use looks at the folder again (one lstat), so a folder swapped for a link during a run is resolved anew and refused.
+function realDir(dir) {
+  const { ino, ctimeMs } = lstatSync(dir);
+  const known = realDirs.get(dir);
+  if (known?.[1] === ino && known[2] === ctimeMs) return known[0];
+  const real = realpathSync(dir);
+  realDirs.set(dir, [real, ino, ctimeMs]);
+  return real;
+}
 
 /**
  * A regular file under `root`: never a link, a pipe or a device, and its real folder stays inside the real root.

@@ -130,3 +130,16 @@ test("a cache bucket that turns into a link after the start is refused when an e
   assert.throws(write, /is a link/);
   assert.deepEqual(far.listing(), before);
 });
+
+test("a folder swapped for a link while the program runs is refused at its next read", async () => {
+  const far = outside();
+  const root = project({ "d/x.txt": "inside" });
+  const { realpathSync } = await import("node:fs");
+  const { regularFile } = await import("../src/inputs.mjs");
+  const real = realpathSync(root);
+  assert.equal(regularFile(real, "d/x.txt").rel, "d/x.txt");
+  rmSync(join(real, "d"), { recursive: true });
+  link(far.dir, join(real, "d"));
+  writeFileSync(join(far.dir, "x.txt"), "outside");
+  assert.throws(() => regularFile(real, "d/x.txt"), /outside the project root/);
+});

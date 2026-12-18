@@ -1,14 +1,10 @@
 /**
- * A generation is one consistent picture of the project: what the per-file stages found, in map order. It is what the
- * state keeps between runs (state.mjs), and what an `update` starts from.
- *  - `rows`: one per listed file (source files and config files), sorted by path: path, lang (or null for a config
- *    file), sha256, status, stat (config files), the file's symbols (roots included), namespace, defaultExport,
- *    contracts, hidden references, dependency keys, and the files its resolved refs point into.
- *  - `symbols`: the symbols of all rows, in order; a row's are `symbols[row.symStart ..]`.
- *  - `refs`: the refs of all rows as columns, so a million refs are a few typed arrays instead of a million objects:
- *    symbol numbers (positions in `symbols`, -1 for none), source file numbers (position among the source rows), name
- *    numbers (positions in `names`), line, and small codes for kind, resolution and source. A row's are `refs[row.refStart .. row.refEnd)`.
- * Symbol numbers are positions in this generation, so a reused row's refs are renumbered (see `assemble`).
+ * A generation is one consistent picture of the project, in map order: what the state keeps between runs (state.mjs)
+ * and an `update` starts from.
+ *  - `rows`: one per listed file (sources and config files) with its symbols, hidden references, dependency keys and
+ *    where its symbols and refs sit (`symStart`, `refStart`, `refEnd`).
+ *  - `refs`: columns, not objects, so a million refs are a few typed arrays. Symbol numbers are positions in `symbols`
+ *    (-1 for none); a reused row's are renumbered by `assemble`.
  */
 const KINDS = ["use", "call", "import", "inherit", "type", "annotation"];
 const RESOLUTIONS = ["name", "resolved", "inferred", "ambiguous"];
@@ -30,9 +26,7 @@ export class StateMismatch extends Error {}
 
 /**
  * Builds a generation from rows. A row either brings its `refs` as objects (what resolve returned) or has `reuse`, the
- * position of the same row in `prev`, whose refs are copied and renumbered: a symbol of a reused row moves by the same
- * offset as its row; a symbol of a row that was redone is looked up by id, and must still exist (else the state is inconsistent and the caller starts over).
- * `extra` are refs of no row (from a Graphify graph).
+ * position of the same row in `prev`, whose refs are copied and renumbered. `extra` are refs of no row (a Graphify graph).
  */
 export function assemble(rows, prev, extra = []) {
   const symbols = [];
@@ -42,15 +36,31 @@ export function assemble(rows, prev, extra = []) {
   }
   const sources = rows.filter((r) => r.lang);
   sources.forEach((row, i) => (row.file = i));
-  const names = prev ? [...prev.names] : [];
-  const nameNo = new Map(names.map((name, i) => [name, i]));
   let symbolNo = null;
   const numberOf = (id) => (symbolNo ??= new Map(symbols.map((s, i) => [s.id, i]))).get(id);
-  const fileNo = new Map(sources.map((row) => [row.path, row.file]));
-  const reused = rows.filter((row) => row.reuse !== undefined);
-  const refs = allocate(reused.reduce((n, row) => n + prev.rows[row.reuse].refEnd - prev.rows[row.reuse].refStart, extra.length + rows.reduce((n, row) => n + (row.refs?.length ?? 0), 0)));
+  const refs = allocate(extra.length + rows.reduce((n, row) => n + (row.reuse === undefined ? row.refs.length : prev.rows[row.reuse].refEnd - prev.rows[row.reuse].refStart), 0));
+  const names = prev ? [...prev.names] : [];
+  const put = refWriter(refs, names, numberOf);
+  const renumber = prev ? renumberer(rows, prev, numberOf) : null;
 
-  const put = (k, ref, file) => {
+  let k = 0;
+  for (const row of rows) {
+    row.refStart = k;
+    if (row.reuse === undefined) for (const ref of row.refs) put(k++, ref, row.file);
+    else k += copyRefs(refs, prev, row, k, renumber);
+    row.refEnd = k;
+  }
+  const fileNo = new Map(sources.map((row) => [row.path, row.file]));
+  for (const ref of extra) put(k++, ref, fileNo.get(ref.file));
+  const symbolFile = new Int32Array(symbols.length);
+  for (const row of sources) symbolFile.fill(row.file, row.symStart, row.symStart + row.symbols.length);
+  return { rows, sources, symbols, symbolFile, refs, names };
+}
+
+// Writes one ref object into the columns; names are numbered in `names` as they appear.
+function refWriter(refs, names, numberOf) {
+  const nameNo = new Map(names.map((name, i) => [name, i]));
+  return (k, ref, file) => {
     refs.from[k] = ref.from ? numberOf(ref.from) : -1;
     refs.to[k] = ref.to ? numberOf(ref.to) : -1;
     refs.file[k] = file;
@@ -61,45 +71,37 @@ export function assemble(rows, prev, extra = []) {
     refs.resolution[k] = code(RESOLUTIONS, ref.resolution);
     refs.source[k] = code(SOURCES, ref.source);
   };
+}
 
-  // where each symbol of `prev` went: a reused row moves as a whole, any other symbol is found by its id
-  const moved = new Map(reused.map((row) => [row.reuse, row.symStart - prev.rows[row.reuse].symStart]));
-  const rowOf = reused.length ? rowsOf(prev.rows, prev.symbols.length) : null;
-  const renumber = (old) => {
-    const shift = moved.get(rowOf[old]);
+// Where a symbol of `prev` is now: a reused row moves as a whole, any other symbol is found by its id (and must still exist).
+function renumberer(rows, prev, numberOf) {
+  const moved = new Map(rows.filter((row) => row.reuse !== undefined).map((row) => [row.reuse, row.symStart - prev.rows[row.reuse].symStart]));
+  const rowAt = rowIndexOf(prev.rows, prev.symbols.length);
+  return (old) => {
+    const shift = moved.get(rowAt[old]);
     const now = shift === undefined ? numberOf(prev.symbols[old].id) : old + shift;
     if (now === undefined) throw new StateMismatch("the state does not match the project");
     return now;
   };
+}
 
-  let k = 0;
-  for (const row of rows) {
-    row.refStart = k;
-    if (row.reuse === undefined) {
-      for (const ref of row.refs ?? []) put(k++, ref, row.file);
-    } else {
-      const old = prev.rows[row.reuse];
-      const n = old.refEnd - old.refStart;
-      for (const column of ["name", "line", "kind", "resolution", "source"]) refs[column].set(prev.refs[column].subarray(old.refStart, old.refEnd), k);
-      refs.file.fill(row.file, k, k + n);
-      for (let j = 0; j < n; j++) {
-        const from = prev.refs.from[old.refStart + j];
-        const to = prev.refs.to[old.refStart + j];
-        refs.from[k + j] = from < 0 ? -1 : from + row.symStart - old.symStart;
-        refs.to[k + j] = to < 0 ? -1 : renumber(to);
-      }
-      k += n;
-    }
-    row.refEnd = k;
+// Copies the refs of a reused row to position `k`; returns how many.
+function copyRefs(refs, prev, row, k, renumber) {
+  const old = prev.rows[row.reuse];
+  const n = old.refEnd - old.refStart;
+  for (const column of ["name", "line", "kind", "resolution", "source"]) refs[column].set(prev.refs[column].subarray(old.refStart, old.refEnd), k);
+  refs.file.fill(row.file, k, k + n);
+  for (let j = 0; j < n; j++) {
+    const from = prev.refs.from[old.refStart + j];
+    const to = prev.refs.to[old.refStart + j];
+    refs.from[k + j] = from < 0 ? -1 : from + row.symStart - old.symStart;
+    refs.to[k + j] = to < 0 ? -1 : renumber(to);
   }
-  for (const ref of extra) put(k++, ref, fileNo.get(ref.file));
-  const symbolFile = new Int32Array(symbols.length);
-  for (const row of sources) symbolFile.fill(row.file, row.symStart, row.symStart + row.symbols.length);
-  return { rows, sources, symbols, symbolFile, refs, names };
+  return n;
 }
 
 // The row each symbol belongs to, as a column.
-function rowsOf(rows, count) {
+function rowIndexOf(rows, count) {
   const of = new Int32Array(count);
   rows.forEach((row, i) => of.fill(i, row.symStart, row.symStart + row.symbols.length));
   return of;

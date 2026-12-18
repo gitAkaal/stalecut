@@ -74,6 +74,85 @@ function sameRefs(map, prev, at, row) {
   return i;
 }
 
+// The buckets a save has to write: those holding refs of a file that is gone or has other refs now, or of one that is new.
+function dirtyBuckets(gen, prev, kept, was, now) {
+  const dirty = new Uint8Array(BUCKETS);
+  const keptRows = new Set(kept);
+  prev.gen.rows.forEach((row, i) => {
+    for (let k = row.refStart; !keptRows.has(i) && k < row.refEnd; k++) dirty[was[k]] = 1;
+  });
+  gen.rows.forEach((row, i) => {
+    for (let k = row.refStart; kept[i] === undefined && k < row.refEnd; k++) dirty[now[k]] = 1;
+  });
+  return dirty;
+}
+
+// The line number of each old ref within its bucket, and the number of lines of each bucket.
+function oldLines(was) {
+  const count = new Int32Array(BUCKETS);
+  const at = Int32Array.from(was, (b) => count[b]++);
+  return { at, count };
+}
+
+// The old bucket file, with where each of its lines begins; it must have exactly the lines the state says.
+function readBucket(root, b, lines) {
+  const bytes = readFileSync(regularFile(root, listFile("refs", b)).full);
+  const starts = [0];
+  for (let end = bytes.indexOf(10); end >= 0; end = bytes.indexOf(10, end + 1)) starts.push(end + 1);
+  if (starts.length !== lines + 1 || starts[lines] !== bytes.length) throw new StateMismatch("the saved map does not match the state");
+  return { bytes, starts };
+}
+
+// One bucket as it is built, in file order: runs of old lines (their bytes copied as they are) and new lines.
+function bucketBuilder(old) {
+  const parts = [];
+  let fresh = [];
+  let run = null;
+  const flushFresh = () => {
+    if (fresh.length) parts.push(Buffer.from(linesText(fresh)));
+    fresh = [];
+  };
+  const flushRun = () => {
+    if (run) parts.push(old.bytes.subarray(old.starts[run[0]], old.starts[run[1]]));
+    run = null;
+  };
+  return {
+    add(line) {
+      flushRun();
+      fresh.push(line);
+    },
+    keep(n) {
+      flushFresh();
+      if (run?.[1] === n) run[1]++;
+      else {
+        flushRun();
+        run = [n, n + 1];
+      }
+    },
+    bytes() {
+      flushRun();
+      flushFresh();
+      return Buffer.concat(parts);
+    },
+  };
+}
+
+// Puts the refs of one row into the builders of the buckets being written; `from` is the row's position in the old state when its refs are the old lines.
+function addRow(plan, row, from) {
+  const { map, prev, now, was, oldLine, builders } = plan;
+  for (let k = row.refStart; k < row.refEnd; k++) {
+    const builder = builders[now[k]];
+    if (!builder) continue;
+    if (from === undefined) {
+      builder.add(JSON.stringify(map.refs[k]));
+      continue;
+    }
+    const j = prev.gen.rows[from].refStart + k - row.refStart;
+    if (was[j] !== now[k]) throw new StateMismatch("the saved map does not match the state");
+    builder.keep(oldLine.at[j]);
+  }
+}
+
 /**
  * The bytes of the `refs` buckets that have to be written. Without `prev` (the state of the last save, whose map is on disk)
  * that is every bucket. With it, a bucket is written only when a file that was done again with other refs, or is gone, has refs in it; its lines are then
@@ -82,66 +161,20 @@ function sameRefs(map, prev, at, row) {
  */
 function refTexts(root, map, gen, prev) {
   const now = refBuckets(gen);
-  const dirty = new Uint8Array(BUCKETS).fill(prev ? 0 : 1);
-  const wasIn = new Int32Array(BUCKETS);
-  const oldLine = new Int32Array(prev?.gen.refs.count ?? 0);
-  const was = prev ? refBuckets(prev.gen) : null;
-  const at = new Map(prev?.gen.rows.map((row, i) => [row.path, i]));
-  const origin = prev ? gen.rows.map((row) => row.reuse ?? sameRefs(map, prev, at, row)) : [];
+  const plan = { map, prev, now, was: null, oldLine: null, builders: null };
+  let kept = [];
+  let dirty = new Uint8Array(BUCKETS).fill(1);
   if (prev) {
-    const kept = new Set(origin);
-    prev.gen.rows.forEach((row, i) => {
-      for (let k = row.refStart; !kept.has(i) && k < row.refEnd; k++) dirty[was[k]] = 1;
-    });
-    gen.rows.forEach((row, i) => {
-      for (let k = row.refStart; origin[i] === undefined && k < row.refEnd; k++) dirty[now[k]] = 1;
-    });
-    for (let k = 0; k < was.length; k++) oldLine[k] = wasIn[was[k]]++;
+    const at = new Map(prev.gen.rows.map((row, i) => [row.path, i]));
+    kept = gen.rows.map((row) => row.reuse ?? sameRefs(map, prev, at, row));
+    plan.was = refBuckets(prev.gen);
+    plan.oldLine = oldLines(plan.was);
+    dirty = dirtyBuckets(gen, prev, kept, plan.was, now);
   }
-  const old = Array.from(dirty, (on, b) => {
-    if (!prev || !on) return null;
-    const bytes = readFileSync(regularFile(root, listFile("refs", b)).full);
-    const starts = [0]; // where each line begins, and the end
-    for (let end = bytes.indexOf(10); end >= 0; end = bytes.indexOf(10, end + 1)) starts.push(end + 1);
-    if (starts.length !== wasIn[b] + 1 || starts[wasIn[b]] !== bytes.length) throw new StateMismatch("the saved map does not match the state");
-    return { bytes, starts };
-  });
-  // each dirty bucket as pieces: runs of old lines (bytes copied as they are) and new lines
-  const parts = Array.from({ length: BUCKETS }, () => []);
-  const fresh = Array.from({ length: BUCKETS }, () => []);
-  const run = Array.from({ length: BUCKETS }, () => null);
-  const flushFresh = (b) => {
-    if (fresh[b].length) parts[b].push(Buffer.from(linesText(fresh[b])));
-    fresh[b] = [];
-  };
-  const flushRun = (b) => {
-    if (run[b]) parts[b].push(old[b].bytes.subarray(old[b].starts[run[b][0]], old[b].starts[run[b][1]]));
-    run[b] = null;
-  };
-  const addNew = (b, k) => {
-    flushRun(b);
-    fresh[b].push(JSON.stringify(map.refs[k]));
-  };
-  gen.rows.forEach((row, i) => {
-    for (let k = row.refStart; k < row.refEnd; k++) {
-      const b = now[k];
-      if (!dirty[b]) continue;
-      if (origin[i] === undefined) {
-        addNew(b, k);
-        continue;
-      }
-      const j = prev.gen.rows[origin[i]].refStart + k - row.refStart;
-      if (was[j] !== b) throw new StateMismatch("the saved map does not match the state");
-      flushFresh(b);
-      if (run[b]?.[1] === oldLine[j]) run[b][1]++;
-      else {
-        flushRun(b);
-        run[b] = [oldLine[j], oldLine[j] + 1];
-      }
-    }
-  });
-  for (let k = gen.rows.at(-1)?.refEnd ?? 0; k < now.length; k++) addNew(now[k], k); // refs of a Graphify graph: no state, so no `prev`
-  return new Map(Array.from(dirty, (on, b) => (on ? [listFile("refs", b), (flushRun(b), flushFresh(b), Buffer.concat(parts[b]))] : null)).filter(Boolean));
+  plan.builders = Array.from(dirty, (on, b) => (on ? bucketBuilder(prev && readBucket(root, b, plan.oldLine.count[b])) : null));
+  gen.rows.forEach((row, i) => addRow(plan, row, kept[i]));
+  for (let k = gen.rows.at(-1)?.refEnd ?? 0; k < now.length; k++) plan.builders[now[k]].add(JSON.stringify(map.refs[k])); // refs of a Graphify graph: no state, so no `prev`
+  return new Map(plan.builders.flatMap((builder, b) => (builder ? [[listFile("refs", b), builder.bytes()]] : [])));
 }
 
 // The new content of the files of a sharded map that may differ from the ones on disk.

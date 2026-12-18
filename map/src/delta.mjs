@@ -1,11 +1,7 @@
-/**
- * What a change to one file does to the rest of the project, as the dependency keys (docs/reference-map.md) that other
- * files may have read: a file whose keys meet the delta of a run is resolved and searched again, any other keeps its
- * result. A file is described by its parse as `{ symbols, namespace, defaultExport }`, or null when it is not part of
- * the parsed set (absent, or skipped). The keys are on the safe side: reading one that no file recorded costs nothing.
- */
-const stemOf = (path) => path.replace(/\.[A-Za-z0-9]+$/, "");
-const dirOf = (path) => path.slice(0, Math.max(0, path.lastIndexOf("/"))) || ".";
+import { dirname } from "node:path/posix";
+import { stemOf } from "./resolve.mjs";
+
+// What a change to a file does to the dependency keys (docs/reference-map.md) that other files read. Keys err on the safe side: an extra key costs a redo, never a wrong result.
 
 // The ids of the symbols a symbol sits inside (`p#A.b.c` sits inside `p#A` and `p#A.b`): the keys `M:` of hidden member lookups.
 function ancestors(id) {
@@ -33,7 +29,7 @@ export function fileDelta(path, before, after) {
     for (const ns of [before?.namespace, after?.namespace].filter(Boolean)) keys.add(`NS:${ns}`);
     const parts = stemOf(path).split("/");
     parts.forEach((_, i) => keys.add(`S:${parts.slice(i).join("/")}`));
-    [`P:${path}`, `Dir:${dirOf(path)}`, `Of:${path}`, `A:${path}`].forEach((k) => keys.add(k));
+    [`P:${path}`, `Dir:${dirname(path)}`, `Of:${path}`, `A:${path}`].forEach((k) => keys.add(k));
   } else if (before && before.namespace !== after.namespace) {
     for (const ns of [before.namespace, after.namespace].filter(Boolean)) keys.add(`NS:${ns}`);
     keys.add(`Of:${path}`);

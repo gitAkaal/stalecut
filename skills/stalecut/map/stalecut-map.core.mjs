@@ -7534,6 +7534,7 @@ function makeIndex(files) {
   }
   return { paths: new Set(files.map((f) => f.path)), dirs, namespaces, nsOf };
 }
+var stemOf = (path2) => path2.replace(/\.[A-Za-z0-9]+$/, "");
 var isTopLevel = (symbol2) => !symbol2.id.split("#")[1].includes(".");
 function groupTopLevel(symbols) {
   const byName = /* @__PURE__ */ new Map();
@@ -7639,58 +7640,63 @@ function assemble(rows, prev, extra = []) {
   }
   const sources = rows.filter((r) => r.lang);
   sources.forEach((row, i2) => row.file = i2);
-  const names = prev ? [...prev.names] : [];
-  const nameNo = new Map(names.map((name2, i2) => [name2, i2]));
   let symbolNo = null;
   const numberOf = (id) => (symbolNo ??= new Map(symbols.map((s, i2) => [s.id, i2]))).get(id);
-  const fileNo = new Map(sources.map((row) => [row.path, row.file]));
-  const reused = rows.filter((row) => row.reuse !== void 0);
-  const refs2 = allocate(reused.reduce((n, row) => n + prev.rows[row.reuse].refEnd - prev.rows[row.reuse].refStart, extra.length + rows.reduce((n, row) => n + (row.refs?.length ?? 0), 0)));
-  const put2 = (k2, ref2, file) => {
-    refs2.from[k2] = ref2.from ? numberOf(ref2.from) : -1;
-    refs2.to[k2] = ref2.to ? numberOf(ref2.to) : -1;
-    refs2.file[k2] = file;
-    if (!nameNo.has(ref2.name)) nameNo.set(ref2.name, names.push(ref2.name) - 1);
-    refs2.name[k2] = nameNo.get(ref2.name);
-    refs2.line[k2] = ref2.line;
-    refs2.kind[k2] = code(KINDS, ref2.kind);
-    refs2.resolution[k2] = code(RESOLUTIONS, ref2.resolution);
-    refs2.source[k2] = code(SOURCES, ref2.source);
-  };
-  const moved = new Map(reused.map((row) => [row.reuse, row.symStart - prev.rows[row.reuse].symStart]));
-  const rowOf = reused.length ? rowsOf(prev.rows, prev.symbols.length) : null;
-  const renumber = (old) => {
-    const shift = moved.get(rowOf[old]);
-    const now = shift === void 0 ? numberOf(prev.symbols[old].id) : old + shift;
-    if (now === void 0) throw new StateMismatch("the state does not match the project");
-    return now;
-  };
+  const refs2 = allocate(extra.length + rows.reduce((n, row) => n + (row.reuse === void 0 ? row.refs.length : prev.rows[row.reuse].refEnd - prev.rows[row.reuse].refStart), 0));
+  const names = prev ? [...prev.names] : [];
+  const put2 = refWriter(refs2, names, numberOf);
+  const renumber = prev ? renumberer(rows, prev, numberOf) : null;
   let k = 0;
   for (const row of rows) {
     row.refStart = k;
-    if (row.reuse === void 0) {
-      for (const ref2 of row.refs ?? []) put2(k++, ref2, row.file);
-    } else {
-      const old = prev.rows[row.reuse];
-      const n = old.refEnd - old.refStart;
-      for (const column of ["name", "line", "kind", "resolution", "source"]) refs2[column].set(prev.refs[column].subarray(old.refStart, old.refEnd), k);
-      refs2.file.fill(row.file, k, k + n);
-      for (let j = 0; j < n; j++) {
-        const from = prev.refs.from[old.refStart + j];
-        const to = prev.refs.to[old.refStart + j];
-        refs2.from[k + j] = from < 0 ? -1 : from + row.symStart - old.symStart;
-        refs2.to[k + j] = to < 0 ? -1 : renumber(to);
-      }
-      k += n;
-    }
+    if (row.reuse === void 0) for (const ref2 of row.refs) put2(k++, ref2, row.file);
+    else k += copyRefs(refs2, prev, row, k, renumber);
     row.refEnd = k;
   }
+  const fileNo = new Map(sources.map((row) => [row.path, row.file]));
   for (const ref2 of extra) put2(k++, ref2, fileNo.get(ref2.file));
   const symbolFile = new Int32Array(symbols.length);
   for (const row of sources) symbolFile.fill(row.file, row.symStart, row.symStart + row.symbols.length);
   return { rows, sources, symbols, symbolFile, refs: refs2, names };
 }
-function rowsOf(rows, count) {
+function refWriter(refs2, names, numberOf) {
+  const nameNo = new Map(names.map((name2, i2) => [name2, i2]));
+  return (k, ref2, file) => {
+    refs2.from[k] = ref2.from ? numberOf(ref2.from) : -1;
+    refs2.to[k] = ref2.to ? numberOf(ref2.to) : -1;
+    refs2.file[k] = file;
+    if (!nameNo.has(ref2.name)) nameNo.set(ref2.name, names.push(ref2.name) - 1);
+    refs2.name[k] = nameNo.get(ref2.name);
+    refs2.line[k] = ref2.line;
+    refs2.kind[k] = code(KINDS, ref2.kind);
+    refs2.resolution[k] = code(RESOLUTIONS, ref2.resolution);
+    refs2.source[k] = code(SOURCES, ref2.source);
+  };
+}
+function renumberer(rows, prev, numberOf) {
+  const moved = new Map(rows.filter((row) => row.reuse !== void 0).map((row) => [row.reuse, row.symStart - prev.rows[row.reuse].symStart]));
+  const rowAt = rowIndexOf(prev.rows, prev.symbols.length);
+  return (old) => {
+    const shift = moved.get(rowAt[old]);
+    const now = shift === void 0 ? numberOf(prev.symbols[old].id) : old + shift;
+    if (now === void 0) throw new StateMismatch("the state does not match the project");
+    return now;
+  };
+}
+function copyRefs(refs2, prev, row, k, renumber) {
+  const old = prev.rows[row.reuse];
+  const n = old.refEnd - old.refStart;
+  for (const column of ["name", "line", "kind", "resolution", "source"]) refs2[column].set(prev.refs[column].subarray(old.refStart, old.refEnd), k);
+  refs2.file.fill(row.file, k, k + n);
+  for (let j = 0; j < n; j++) {
+    const from = prev.refs.from[old.refStart + j];
+    const to = prev.refs.to[old.refStart + j];
+    refs2.from[k + j] = from < 0 ? -1 : from + row.symStart - old.symStart;
+    refs2.to[k + j] = to < 0 ? -1 : renumber(to);
+  }
+  return n;
+}
+function rowIndexOf(rows, count) {
   const of = new Int32Array(count);
   rows.forEach((row, i2) => of.fill(i2, row.symStart, row.symStart + row.symbols.length));
   return of;
@@ -13306,8 +13312,7 @@ function writeIndex(root, files) {
 var isSettled = (index, ctimeMs) => ctimeMs < index.at - RACY_MS;
 
 // src/delta.mjs
-var stemOf = (path2) => path2.replace(/\.[A-Za-z0-9]+$/, "");
-var dirOf2 = (path2) => path2.slice(0, Math.max(0, path2.lastIndexOf("/"))) || ".";
+import { dirname as dirname2 } from "node:path/posix";
 function ancestors(id) {
   const at = id.indexOf("#");
   return [...id.slice(at).matchAll(/\./g)].map((m) => id.slice(0, at + m.index));
@@ -13330,7 +13335,7 @@ function fileDelta(path2, before, after) {
     for (const ns of [before?.namespace, after?.namespace].filter(Boolean)) keys.add(`NS:${ns}`);
     const parts2 = stemOf(path2).split("/");
     parts2.forEach((_, i2) => keys.add(`S:${parts2.slice(i2).join("/")}`));
-    [`P:${path2}`, `Dir:${dirOf2(path2)}`, `Of:${path2}`, `A:${path2}`].forEach((k) => keys.add(k));
+    [`P:${path2}`, `Dir:${dirname2(path2)}`, `Of:${path2}`, `A:${path2}`].forEach((k) => keys.add(k));
   } else if (before && before.namespace !== after.namespace) {
     for (const ns of [before.namespace, after.namespace].filter(Boolean)) keys.add(`NS:${ns}`);
     keys.add(`Of:${path2}`);
@@ -14317,7 +14322,6 @@ function loadRules(packs = [kotlin_android_default, typescript_default2, python_
 var OUTPUT_DIRS2 = /* @__PURE__ */ new Set(["dist", "build", "lib", "out", "esm", "cjs", "es"]);
 var MAX_PATTERN_HITS = 5e3;
 var cap2 = (name2) => name2[0].toUpperCase() + name2.slice(1);
-var stemOf2 = (path2) => path2.replace(/\.[A-Za-z0-9]+$/, "");
 function dottedRegExp(pattern) {
   const escape2 = (text2) => text2.replace(/[.+^${}()|[\]\\]/g, "\\$&");
   const parts2 = [...pattern.matchAll(/\*\*|\*|\?|[^*?]+/g)].map(([t]) => ({ "**": ".*", "*": "[^.]*", "?": "[^.]" })[t] ?? escape2(t));
@@ -14325,7 +14329,7 @@ function dottedRegExp(pattern) {
 }
 function fqnsOf(symbol2, namespace) {
   const [code2, rest] = [symbol2.id.slice(0, symbol2.id.indexOf(":")), symbol2.id.split("#")[1].replace(/~\d+$/, "")];
-  const base = code2 === "kt" || code2 === "java" ? namespace : stemOf2(symbol2.file).replace(/\/__init__$/, "").split("/").join(".");
+  const base = code2 === "kt" || code2 === "java" ? namespace : stemOf(symbol2.file).replace(/\/__init__$/, "").split("/").join(".");
   const dotted2 = [base, rest].filter(Boolean).join(".");
   return rest.includes(".") ? [dotted2, [base, rest.replaceAll(".", "$")].filter(Boolean).join(".")] : [dotted2];
 }
@@ -14358,8 +14362,8 @@ function makeBinderWorld(parsed) {
     const whole = /* @__PURE__ */ new Map();
     const suffix = /* @__PURE__ */ new Map();
     for (const { path: path2 } of parsed) {
-      add(whole, stemOf2(path2), path2);
-      const parts2 = stemOf2(path2).split("/");
+      add(whole, stemOf(path2), path2);
+      const parts2 = stemOf(path2).split("/");
       for (let i2 = 0; i2 < parts2.length; i2++) add(suffix, parts2.slice(i2).join("/"), path2);
     }
     return { whole, suffix };
@@ -14389,7 +14393,7 @@ function makeBinder(world, record) {
     return exact.length ? hitsFor(exact, "exact") : nameHit(last2);
   };
   const filesFor = (raw, from) => {
-    const value = stemOf2(raw.replace(/^(classpath\*?:|file:)/, "")).replace(/\/index$/, "");
+    const value = stemOf(raw.replace(/^(classpath\*?:|file:)/, "")).replace(/\/index$/, "");
     const relative2 = value.startsWith(".") ? posix6.join(posix6.dirname(from), value) : value.replace(/^\/+/, "");
     const first = relative2.split("/");
     const wanted = [relative2, OUTPUT_DIRS2.has(first[0]) ? first.slice(1).join("/") : null].filter(Boolean);
@@ -14590,12 +14594,12 @@ async function parseEntry(lang, path2, source, parse2) {
 import { posix as posix8 } from "node:path";
 var BUILDS_FOR = { typescript: ["npm"], tsx: ["npm"], javascript: ["npm"], python: ["python"], go: ["go"], kotlin: ["gradle", "maven"], java: ["gradle", "maven"] };
 var SOURCES2 = ["build-file", "imports", "jdeps"];
-var dirOf3 = (path2) => posix8.dirname(path2);
+var dirOf2 = (path2) => posix8.dirname(path2);
 var within = (dir, path2) => dir === "." || path2.startsWith(`${dir}/`);
 function readModule(root, entry) {
   const spec = BUILD_FILES[posix8.basename(entry.path)];
   const source = readSource(root, entry.path);
-  const dir = dirOf3(entry.path);
+  const dir = dirOf2(entry.path);
   let read = { name: void 0, deps: [] };
   try {
     if (source.text !== void 0) read = spec.read(source.text, dir);
@@ -19109,7 +19113,7 @@ function affectedBy(prev, changed, deleted, results, generated) {
   const delta = runDelta(deltas, generated !== prev.generated);
   return new Set(delta.size ? prev.gen.rows.filter((r) => !changed.has(r.path) && r.keys.some((k) => delta.has(k))).map((r) => r.path) : []);
 }
-function rowsOf2({ entries, prev, redo, parsedAt, world, hiddenWorld, results, stats, root }) {
+function redoRows({ entries, prev, redo, parsedAt, world, hiddenWorld, results, stats, root }) {
   const old = new Map((prev?.gen.rows ?? []).map((r, i2) => [r.path, i2]));
   return entries.map((entry) => {
     if (!redo.has(entry.path)) return { ...prev.gen.rows[old.get(entry.path)], reuse: old.get(entry.path), refs: void 0 };
@@ -19134,49 +19138,37 @@ function rowsOf2({ entries, prev, redo, parsedAt, world, hiddenWorld, results, s
     };
   });
 }
-async function buildMap(root, { graphify = null, reports = null, only = null } = {}) {
-  const rules = loadRules();
-  const entries = listFiles(root, (path2) => rules.wants(path2) || isBuildFile(path2));
+async function parseRun(root, { entries, index, prev, changed, deleted }) {
   const sources = entries.filter((e) => e.lang);
-  const index = readIndex(root);
-  if (only && !Object.keys(index.files).length) throw new Error("No earlier build to update. Run the build command first.");
-  const prev = only && !graphify && !reports ? readState(root) : null;
-  const stats = new Map(entries.filter((e) => !e.lang).map((e) => [e.path, statOf(root, e.path)]));
-  const { changed, deleted } = changesOf(entries, index, prev, only, stats);
   const results = await parseFiles(root, prev ? sources.filter((e) => changed.has(e.path)) : sources, index, changed);
   const affected = prev ? affectedBy(prev, changed, deleted, results, hasGenerated(entries)) : /* @__PURE__ */ new Set();
   for (const [path2, result] of await parseFiles(root, sources.filter((e) => affected.has(e.path)), index, changed)) results.set(path2, result);
-  const redo = /* @__PURE__ */ new Set([...prev ? changed : entries.map((e) => e.path), ...affected]);
+  return { results, redo: /* @__PURE__ */ new Set([...prev ? changed : entries.map((e) => e.path), ...affected]) };
+}
+function parsedFiles(sources, results, prev) {
   const known = prev ? new Map(prev.gen.rows.map((r) => [r.path, r])) : null;
-  const parsedAll = sources.flatMap(({ path: path2, lang }) => {
+  return sources.flatMap(({ path: path2, lang }) => {
     const done = results.get(path2);
     const row = known?.get(path2);
     return done ? done.extracted ? [{ path: path2, lang, extracted: done.extracted }] : [] : parsedOf(row) ? [standIn(row)] : [];
   });
-  const parsedAt = new Map(parsedAll.map((f) => [f.path, f]));
+}
+function saveIndex(root, { sources, index, prev, results, changed, deleted }) {
   const gone = [...deleted, ...[...changed].filter((p) => results.has(p))].filter((path2) => Object.hasOwn(index.files, path2));
   const kept = (path2) => results.get(path2)?.stat ? [...results.get(path2).stat, results.get(path2).sha256] : index.files[path2];
   const earlier = gone.map((path2) => [path2, index.files[path2][3], index.files[path2][2]]);
   writeIndex(root, Object.fromEntries(sources.map(({ path: path2 }) => [path2, kept(path2)])));
   if (prev) dropEntries(root, earlier.filter(([path2, sha2, ino]) => results.get(path2)?.sha256 !== sha2 || results.get(path2)?.stat[2] !== ino));
   else pruneEntries(root, sources.map(({ path: path2 }) => [path2, results.get(path2).sha256, results.get(path2).stat[2]]));
-  const hiddenWorld = makeHiddenWorld({ entries, parsed: parsedAll, rules });
-  const rows = rowsOf2({ entries, prev, redo, parsedAt, world: makeWorld(parsedAll), hiddenWorld, results, stats, root });
-  const implicit = implicitRoots(rules.source, parsedAll);
-  const graph = graphify ? readGraphify(root, graphify, withImplicitRoots(rows.flatMap((r) => r.symbols), implicit)) : null;
-  const gen = Object.assign(assemble(rows, prev?.gen ?? null, graph?.refs ?? []), { generated: hiddenWorld.generated });
-  const symbols = withImplicitRoots(gen.symbols, implicit);
-  const files = rows.filter((r) => r.lang).map((r) => ({ id: r.path, path: r.path, lang: r.lang.name, sha256: r.sha256, module: null, status: r.status }));
-  const modules = buildModules({ root, entries, files, fileDeps: new Map(rows.filter((r) => parsedAt.has(r.path)).map((r) => [r.path, r.deps])) });
-  const evidence = reports ? readReports(root, reports, files, symbols) : NO_EVIDENCE;
-  const used = new Set(parsedAll.map((f) => f.lang));
-  const hidden = rows.flatMap((r) => r.hidden);
+}
+function makeMap({ gen, symbols, files, modules, evidence, graph, parsedAll }) {
+  const hidden = gen.rows.flatMap((r) => r.hidden);
   const map = {
     schema: 1,
     tool: `stalecut-map@${package_default.version}`,
     root: ".",
     builtAt: (/* @__PURE__ */ new Date()).toISOString(),
-    sources: { parser: [...used].map((l) => `${l.name}@${package_default.dependencies[l.pkg]}`).sort(), graphify: graph?.info ?? null, reports: evidence.sources },
+    sources: { parser: [...new Set(parsedAll.map((f) => f.lang))].map((l) => `${l.name}@${package_default.dependencies[l.pkg]}`).sort(), graphify: graph?.info ?? null, reports: evidence.sources },
     files,
     symbols,
     refs: Array.from({ length: gen.refs.count }, (_, k) => refObject(gen, k)),
@@ -19187,7 +19179,39 @@ async function buildMap(root, { graphify = null, reports = null, only = null } =
   };
   map.verdicts = computeVerdicts({ files, symbols, symbolFile: gen.symbolFile, refs: gen.refs, names: gen.names, hidden, findings: evidence.findings });
   attachEvidence(map.verdicts, evidence);
-  return { map, gen, prev, stateful: !graphify && !reports };
+  return map;
+}
+async function buildMap(root, { graphify = null, reports = null, only = null } = {}) {
+  const prev = only && !graphify && !reports ? readState(root) : null;
+  try {
+    return await buildFrom(root, { graphify, reports, only }, prev);
+  } catch (error) {
+    if (!prev || !(error instanceof StateMismatch)) throw error;
+    return buildFrom(root, { graphify, reports, only }, null);
+  }
+}
+async function buildFrom(root, { graphify, reports, only }, prev) {
+  const rules = loadRules();
+  const entries = listFiles(root, (path2) => rules.wants(path2) || isBuildFile(path2));
+  const sources = entries.filter((e) => e.lang);
+  const index = readIndex(root);
+  if (only && !Object.keys(index.files).length) throw new Error("No earlier build to update. Run the build command first.");
+  const stats = new Map(entries.filter((e) => !e.lang).map((e) => [e.path, statOf(root, e.path)]));
+  const change = changesOf(entries, index, prev, only, stats);
+  const { results, redo } = await parseRun(root, { entries, index, prev, ...change });
+  const parsedAll = parsedFiles(sources, results, prev);
+  saveIndex(root, { sources, index, prev, results, ...change });
+  const hiddenWorld = makeHiddenWorld({ entries, parsed: parsedAll, rules });
+  const parsedAt = new Map(parsedAll.map((f) => [f.path, f]));
+  const rows = redoRows({ entries, prev, redo, parsedAt, world: makeWorld(parsedAll), hiddenWorld, results, stats, root });
+  const implicit = implicitRoots(rules.source, parsedAll);
+  const graph = graphify ? readGraphify(root, graphify, withImplicitRoots(rows.flatMap((r) => r.symbols), implicit)) : null;
+  const gen = Object.assign(assemble(rows, prev?.gen ?? null, graph?.refs ?? []), { generated: hiddenWorld.generated });
+  const files = rows.filter((r) => r.lang).map((r) => ({ id: r.path, path: r.path, lang: r.lang.name, sha256: r.sha256, module: null, status: r.status }));
+  const modules = buildModules({ root, entries, files, fileDeps: new Map(rows.filter((r) => parsedAt.has(r.path)).map((r) => [r.path, r.deps])) });
+  const symbols = withImplicitRoots(gen.symbols, implicit);
+  const evidence = reports ? readReports(root, reports, files, symbols) : NO_EVIDENCE;
+  return { map: makeMap({ gen, symbols, files, modules, evidence, graph, parsedAll }), gen, prev, stateful: !graphify && !reports };
 }
 
 // src/sweep.mjs
@@ -19279,67 +19303,91 @@ function sameRefs(map, prev, at, row) {
   for (let j = 0; j < old.refEnd - old.refStart; j++) if (JSON.stringify(refObject(prev.gen, old.refStart + j)) !== JSON.stringify(map.refs[row.refStart + j])) return void 0;
   return i2;
 }
+function dirtyBuckets(gen, prev, kept, was, now) {
+  const dirty = new Uint8Array(BUCKETS);
+  const keptRows = new Set(kept);
+  prev.gen.rows.forEach((row, i2) => {
+    for (let k = row.refStart; !keptRows.has(i2) && k < row.refEnd; k++) dirty[was[k]] = 1;
+  });
+  gen.rows.forEach((row, i2) => {
+    for (let k = row.refStart; kept[i2] === void 0 && k < row.refEnd; k++) dirty[now[k]] = 1;
+  });
+  return dirty;
+}
+function oldLines(was) {
+  const count = new Int32Array(BUCKETS);
+  const at = Int32Array.from(was, (b) => count[b]++);
+  return { at, count };
+}
+function readBucket(root, b, lines2) {
+  const bytes = readFileSync5(regularFile(root, listFile("refs", b)).full);
+  const starts = [0];
+  for (let end = bytes.indexOf(10); end >= 0; end = bytes.indexOf(10, end + 1)) starts.push(end + 1);
+  if (starts.length !== lines2 + 1 || starts[lines2] !== bytes.length) throw new StateMismatch("the saved map does not match the state");
+  return { bytes, starts };
+}
+function bucketBuilder(old) {
+  const parts2 = [];
+  let fresh = [];
+  let run2 = null;
+  const flushFresh = () => {
+    if (fresh.length) parts2.push(Buffer.from(linesText(fresh)));
+    fresh = [];
+  };
+  const flushRun = () => {
+    if (run2) parts2.push(old.bytes.subarray(old.starts[run2[0]], old.starts[run2[1]]));
+    run2 = null;
+  };
+  return {
+    add(line2) {
+      flushRun();
+      fresh.push(line2);
+    },
+    keep(n) {
+      flushFresh();
+      if (run2?.[1] === n) run2[1]++;
+      else {
+        flushRun();
+        run2 = [n, n + 1];
+      }
+    },
+    bytes() {
+      flushRun();
+      flushFresh();
+      return Buffer.concat(parts2);
+    }
+  };
+}
+function addRow(plan, row, from) {
+  const { map, prev, now, was, oldLine, builders } = plan;
+  for (let k = row.refStart; k < row.refEnd; k++) {
+    const builder = builders[now[k]];
+    if (!builder) continue;
+    if (from === void 0) {
+      builder.add(JSON.stringify(map.refs[k]));
+      continue;
+    }
+    const j = prev.gen.rows[from].refStart + k - row.refStart;
+    if (was[j] !== now[k]) throw new StateMismatch("the saved map does not match the state");
+    builder.keep(oldLine.at[j]);
+  }
+}
 function refTexts(root, map, gen, prev) {
   const now = refBuckets(gen);
-  const dirty = new Uint8Array(BUCKETS).fill(prev ? 0 : 1);
-  const wasIn = new Int32Array(BUCKETS);
-  const oldLine = new Int32Array(prev?.gen.refs.count ?? 0);
-  const was = prev ? refBuckets(prev.gen) : null;
-  const at = new Map(prev?.gen.rows.map((row, i2) => [row.path, i2]));
-  const origin = prev ? gen.rows.map((row) => row.reuse ?? sameRefs(map, prev, at, row)) : [];
+  const plan = { map, prev, now, was: null, oldLine: null, builders: null };
+  let kept = [];
+  let dirty = new Uint8Array(BUCKETS).fill(1);
   if (prev) {
-    const kept = new Set(origin);
-    prev.gen.rows.forEach((row, i2) => {
-      for (let k = row.refStart; !kept.has(i2) && k < row.refEnd; k++) dirty[was[k]] = 1;
-    });
-    gen.rows.forEach((row, i2) => {
-      for (let k = row.refStart; origin[i2] === void 0 && k < row.refEnd; k++) dirty[now[k]] = 1;
-    });
-    for (let k = 0; k < was.length; k++) oldLine[k] = wasIn[was[k]]++;
+    const at = new Map(prev.gen.rows.map((row, i2) => [row.path, i2]));
+    kept = gen.rows.map((row) => row.reuse ?? sameRefs(map, prev, at, row));
+    plan.was = refBuckets(prev.gen);
+    plan.oldLine = oldLines(plan.was);
+    dirty = dirtyBuckets(gen, prev, kept, plan.was, now);
   }
-  const old = Array.from(dirty, (on, b) => {
-    if (!prev || !on) return null;
-    const bytes = readFileSync5(regularFile(root, listFile("refs", b)).full);
-    const starts = [0];
-    for (let end = bytes.indexOf(10); end >= 0; end = bytes.indexOf(10, end + 1)) starts.push(end + 1);
-    if (starts.length !== wasIn[b] + 1 || starts[wasIn[b]] !== bytes.length) throw new StateMismatch("the saved map does not match the state");
-    return { bytes, starts };
-  });
-  const parts2 = Array.from({ length: BUCKETS }, () => []);
-  const fresh = Array.from({ length: BUCKETS }, () => []);
-  const run2 = Array.from({ length: BUCKETS }, () => null);
-  const flushFresh = (b) => {
-    if (fresh[b].length) parts2[b].push(Buffer.from(linesText(fresh[b])));
-    fresh[b] = [];
-  };
-  const flushRun = (b) => {
-    if (run2[b]) parts2[b].push(old[b].bytes.subarray(old[b].starts[run2[b][0]], old[b].starts[run2[b][1]]));
-    run2[b] = null;
-  };
-  const addNew = (b, k) => {
-    flushRun(b);
-    fresh[b].push(JSON.stringify(map.refs[k]));
-  };
-  gen.rows.forEach((row, i2) => {
-    for (let k = row.refStart; k < row.refEnd; k++) {
-      const b = now[k];
-      if (!dirty[b]) continue;
-      if (origin[i2] === void 0) {
-        addNew(b, k);
-        continue;
-      }
-      const j = prev.gen.rows[origin[i2]].refStart + k - row.refStart;
-      if (was[j] !== b) throw new StateMismatch("the saved map does not match the state");
-      flushFresh(b);
-      if (run2[b]?.[1] === oldLine[j]) run2[b][1]++;
-      else {
-        flushRun(b);
-        run2[b] = [oldLine[j], oldLine[j] + 1];
-      }
-    }
-  });
-  for (let k = gen.rows.at(-1)?.refEnd ?? 0; k < now.length; k++) addNew(now[k], k);
-  return new Map(Array.from(dirty, (on, b) => on ? [listFile("refs", b), (flushRun(b), flushFresh(b), Buffer.concat(parts2[b]))] : null).filter(Boolean));
+  plan.builders = Array.from(dirty, (on, b) => on ? bucketBuilder(prev && readBucket(root, b, plan.oldLine.count[b])) : null);
+  gen.rows.forEach((row, i2) => addRow(plan, row, kept[i2]));
+  for (let k = gen.rows.at(-1)?.refEnd ?? 0; k < now.length; k++) plan.builders[now[k]].add(JSON.stringify(map.refs[k]));
+  return new Map(plan.builders.flatMap((builder, b) => builder ? [[listFile("refs", b), builder.bytes()]] : []));
 }
 function shardTexts(root, map, gen, prev) {
   const meta = Object.fromEntries(Object.entries(map).filter(([key]) => ![...WHOLE, ...SPLIT].includes(key)));

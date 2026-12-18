@@ -1,11 +1,10 @@
 import { posix } from "node:path";
-import { isTopLevel } from "../resolve.mjs";
+import { isTopLevel, stemOf } from "../resolve.mjs";
 import { globToRegExp } from "./rules.mjs";
 
 const OUTPUT_DIRS = new Set(["dist", "build", "lib", "out", "esm", "cjs", "es"]);
 const MAX_PATTERN_HITS = 5000;
 const cap = (name) => name[0].toUpperCase() + name.slice(1);
-const stemOf = (path) => path.replace(/\.[A-Za-z0-9]+$/, "");
 
 // ProGuard style: `*` stops at a dot, `**` does not, `?` is one character.
 function dottedRegExp(pattern) {

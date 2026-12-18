@@ -44,6 +44,8 @@ export function makeIndex(files) {
 }
 
 /** A symbol of a file's top level has no `.` in its qualified name. */
+/** The path without its extension. */
+export const stemOf = (path) => path.replace(/\.[A-Za-z0-9]+$/, "");
 export const isTopLevel = (symbol) => !symbol.id.split("#")[1].includes(".");
 
 function groupTopLevel(symbols) {

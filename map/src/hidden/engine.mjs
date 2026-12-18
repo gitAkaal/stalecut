@@ -46,7 +46,7 @@ function properties(owner, facts) {
 
 // Where a framework rule's evidence holds: no excepted annotation, an owner that a framework manages, only supertypes outside the project.
 function holds(rule, symbol, facts, { rules, binder }) {
-  if (rule.except && facts.has(symbol, rule.except)) return false;
+  for (let s = symbol; rule.except && s; s = facts.ownerOf(s)) if (facts.has(s, rule.except)) return false;
   const owner = facts.ownerOf(symbol);
   const managers = rules.filter((r) => rule.in?.includes(r.id)).flatMap((r) => r.names);
   if (rule.in && !(owner && facts.has(owner, managers))) return false;

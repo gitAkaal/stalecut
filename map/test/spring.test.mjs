@@ -31,6 +31,8 @@ test("tests: @Test methods and their classes are used; a disabled test and a hel
   assert.deepEqual(levels(map, "T", "T.ok", "T.In", "T.In.deep"), ["used", "used", "used", "used"]);
   assert.match(verdictOf(map, "T.ok").reasons[0], /run by the test runner \(@Test\)/);
   assert.deepEqual(levels(map, "T.off", "T.helper"), ["ask", "ask"]);
+  const off = buildMap(project({ "src/test/java/a/D.java": "package a;\n@Disabled class D {\n  @Test void t() {}\n}\n" }));
+  assert.equal(verdictOf(off, "D.t").level, "ask", "a disabled class disables its tests");
 });
 
 test("jpa: persisted fields and their accessors are used; static, transient and other members are not", () => {
@@ -107,4 +109,14 @@ test("members: x.name on another object is not bound to the class's own member; 
   }));
   assert.equal(map.refs.some((r) => r.name === "v" && r.resolution === "resolved"), false);
   assert.deepEqual(levels(map, "K.a", "K.b"), ["used", "used"]);
+});
+
+test("kotlin: a call the own-class member may not take still reaches other same-named symbols, so they never become certain", () => {
+  const level = (files, name) => { const map = buildMap(project(files)); return map.verdicts.find((v) => v.symbol.endsWith(`#${name}`)).level; };
+  const top = "package a\n\nprivate fun log(i: Int) {\n}\n\nclass A {\n    private fun log(s: String) {\n    }\n\n    fun run() {\n        log(1)\n    }\n}\n";
+  assert.notEqual(level({ "A.kt": top }, "log"), "certain", "top-level overload");
+  const outer = "package a\n\nclass Outer {\n    private fun helper() {\n    }\n\n    inner class In {\n        private fun helper(x: Int) {\n        }\n\n        fun m() {\n            helper()\n        }\n    }\n}\n";
+  assert.notEqual(level({ "A.kt": outer }, "Outer.helper"), "certain", "outer member");
+  const ext = "package a\n\nprivate fun String.shout() {\n}\n\nclass A {\n    private fun shout(x: Int) {\n    }\n\n    fun run() {\n        \"a\".shout()\n        shout(1)\n    }\n}\n";
+  assert.notEqual(level({ "A.kt": ext }, "shout"), "certain", "extension function");
 });

@@ -138,7 +138,7 @@ export function hiddenFor(path, world, root) {
   const seen = new Set();
   const emit = (hits, via, line) => {
     for (const hit of hits) {
-      const key = `${line}:${via}:${hit.to}:${hit.name}`;
+      const key = `${line}:${via}:${hit.to}:${hit.name}:${hit.langs ?? ""}`;
       if (seen.has(key)) continue;
       seen.add(key);
       hidden.push({ to: hit.to, name: hit.name, via, file: path, line, match: hit.match, ...(hit.langs && { langs: hit.langs }) });

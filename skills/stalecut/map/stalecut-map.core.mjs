@@ -14619,7 +14619,7 @@ function hiddenFor(path2, world, root) {
   const seen = /* @__PURE__ */ new Set();
   const emit = (hits, via, line2) => {
     for (const hit of hits) {
-      const key = `${line2}:${via}:${hit.to}:${hit.name}`;
+      const key = `${line2}:${via}:${hit.to}:${hit.name}:${hit.langs ?? ""}`;
       if (seen.has(key)) continue;
       seen.add(key);
       hidden.push({ to: hit.to, name: hit.name, via, file: path2, line: line2, match: hit.match, ...hit.langs && { langs: hit.langs } });

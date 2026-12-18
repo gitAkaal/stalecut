@@ -117,7 +117,7 @@ To change a limit, install with the script and edit `skills/stalecut/references/
 
 Searching for callers misses code that is reached through config files, framework annotations, reflection or strings, and it costs a lot of tokens on a big project. So Stalecut ships a small local program, `skills/stalecut/map/`, that parses TypeScript/JavaScript, Python, Go, Kotlin and Java, and records every symbol, every reference and every hidden reference (manifests, Spring and JPA config, keep rules, templates, routes, strings). From that it gives each unused-looking symbol a verdict: **certain**, **likely** and **ask** as `core.md` rule 6 defines them. The reviewer asks the map first and the model only judges the short cards of what is left, so a sweep reads far less and wrong deletions are rarer. It can also read a Graphify `graph.json` and the reports of knip, PMD, SpotBugs, JaCoCo and others, and it has a baseline mode for legacy code and a `modules --mermaid` graph. The map is optional: with no Node 22.22+, or with `--no-map`, Stalecut reviews as before and says so in the report.
 
-The program runs under Node's permission model, runs nothing from your project, and uses no network; see [SECURITY.md](SECURITY.md). Details: [docs/reference-map.md](docs/reference-map.md). Install without it (saves about 8 MB) with `--no-map` (`-NoMap` on Windows).
+The program runs under Node's permission model, runs nothing from your project, and uses no network; see [SECURITY.md](SECURITY.md). Details: [docs/reference-map.md](docs/reference-map.md). On 10000 Java files an update of 20 changed files takes 2.1-3.0 s (5.4-6.1 s before), `refs` takes 0.29-0.39 s (the 200 ms goal is missed) and the card of an unused symbol 1.4-1.7 s. Install without it (saves about 8 MB) with `--no-map` (`-NoMap` on Windows).
 
 ## Profiles
 
@@ -141,7 +141,7 @@ It's an LLM reading code, so it misses things (it missed an XSS in the benchmark
 
 Deciding that two functions do "the same job" is a judgement call. Sometimes they look alike on purpose, with a different format or a different caller, so read the reason before deleting.
 
-Code reached through string routes, reflection, config or DI can look unused. The profiles list the usual places, the reference map looks in them for you, and the sweep only deletes what it's certain about, but a pattern unique to your project can still slip past. The map reads syntax, not types, so a name it cannot bind (an overload, an extension function, a wildcard import) is marked "ask" and never "certain". Its "no wrong deletions" result is on the fixtures in the repository, not on your code.
+Code reached through string routes, reflection, config or DI can look unused. The profiles list the usual places, the reference map looks in them for you, and the sweep only deletes what it's certain about, but a pattern unique to your project can still slip past. The map reads syntax, not types, so a name it cannot bind (an overload, an extension function, a wildcard import) is marked "ask" and never "certain". Its "no wrong deletions" result is on the fixtures in the repository, not on your code. In five runs per mode with Claude Sonnet subagents, one run without the map marked a stored-data key certain on the Kotlin fixture and none did with it, but the map used 10-18% more tokens on these small projects. On spring-petclinic it flagged 294 symbols "ask" because it doesn't understand Spring, JPA and Thymeleaf wiring yet. A fix is planned.
 
 The limits are defaults, and a 40-line function cap won't suit every codebase. Change them.
 

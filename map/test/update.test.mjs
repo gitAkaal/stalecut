@@ -142,3 +142,16 @@ test("a sharded map that is not what the state says (a bucket edited and sealed 
     },
   });
 });
+
+test("a state that does not fit the project (a file that read a renamed symbol, with its keys lost) is dropped and the update redoes the run as a build would", () => {
+  const files = { "u/a.ts": ts("export function a() { return 1; }"), "u/d.ts": ts("import { a } from './a';\nexport const d = () => a();") };
+  equalAfter(files, { "u/a.ts": ts("export function a2() { return 1; }") }, {
+    before: (root) => {
+      const file = join(root, ".stalecut", "state", "meta.json");
+      const meta = JSON.parse(readFileSync(file, "utf8"));
+      for (const row of meta.rows.filter((r) => r.path === "u/d.ts")) row.keys = [];
+      writeFileSync(file, JSON.stringify(meta));
+      writeSeal(root, Object.keys(JSON.parse(readFileSync(join(root, ".stalecut", "seal.json"), "utf8"))));
+    },
+  });
+});

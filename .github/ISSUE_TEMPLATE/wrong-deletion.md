@@ -4,7 +4,7 @@ about: Stalecut called something certain or likely and it was in use
 labels: bug, wrong-deletion
 ---
 
-**Do not paste private code.** Cut it down to a few lines you are free to share, or use made-up names.
+**Do not paste private code, secrets, keys or tokens.** Cut it down to a few lines you are free to share, or use made-up names.
 
 **The card**
 <!-- Paste the card text from `cards` or `refs`: the symbol, its verdict and the reasons. -->

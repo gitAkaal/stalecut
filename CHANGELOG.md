@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.1 - unreleased
+- Fix: a config file the parser refuses (an XML file with an external entity, for example) now makes every symbol "ask". Before, its mentions were dropped without a word, and a symbol it named could be called certain.
+- Fix: `cards` always sends at least one card, so a card longer than the budget can no longer keep `cards --resume` looping.
+- Fix: card text strips the C1 control characters (U+0080 to U+009F) as well as the C0 ones.
+- Clean-up of the map's own code from the 0.5.0 sweep: `makeBinder` and `extract` split, one shared `plain` and `MAX_LINE`, exports nobody imports dropped, two unused test helpers deleted, long lines wrapped.
+- Docs: the reviewer's prompt, SECURITY.md and `reviewer.md` now say plainly that it runs the local map program, which writes only to `.stalecut/`. Java in the README profile list, a working README anchor, all CodeQL exclusions listed, and the new-profile template has the sections the docs test needs.
+- Site: Java in the install list, a link card for sharing, a "How it compares" paragraph, and a link to report a wrong deletion (new issue template).
+
 ## 0.5.0 - 2026-12-18
 - Reference map: `skills/stalecut/map/` is a local program (Node 22.22+, no network, runs no project code) that parses TypeScript/JavaScript, Python, Go, Kotlin and Java with WASM parsers and records symbols, references, hidden references (manifests, Spring/JPA/Jackson/Lombok, keep rules, templates, routes, strings) and modules. Every unused-looking symbol gets a verdict, certain, likely or ask. Commands: `build`, `update`, `refs`, `unused`, `modules --mermaid`, `cards --budget --resume`, `baseline write|check`. Design and numbers: `docs/reference-map.md`.
 - The reviewer and the sweep use it: map facts first, the model judges only the cards of likely and ask items and candidate twins. Without Node 22.22+ or with the map left out, they search as before and say so in the report. `SKILL.md`, `reviewer.md`, `core.md` rule 6 and every profile say how; new `profile-java.md`.

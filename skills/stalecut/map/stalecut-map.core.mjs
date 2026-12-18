@@ -13309,7 +13309,7 @@ import { join as join3 } from "node:path";
 // package.json
 var package_default = {
   name: "stalecut-map",
-  version: "0.5.0",
+  version: "0.5.1",
   private: true,
   type: "module",
   description: "Reference map for Stalecut: symbols and references, queried instead of grepping.",

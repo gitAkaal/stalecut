@@ -55,7 +55,7 @@ function groupTopLevel(symbols) {
 }
 
 // The index the adapters read, with every read recorded. Iterating `dirs` (Go import paths) depends on every directory.
-function recordedIndex(index, record) {
+export function recordedIndex(index, record) {
   const view = (map, key) => ({ get: (k) => (record(`${key}:${k}`), map.get(k)), has: (k) => (record(`${key}:${k}`), map.has(k)), keys: () => (record("*"), map.keys()) });
   return { paths: view(index.paths, "P"), dirs: view(index.dirs, "Dir"), namespaces: view(index.namespaces, "NS"), nsOf: view(index.nsOf, "Of") };
 }

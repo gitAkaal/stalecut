@@ -2045,7 +2045,7 @@ var require_YAMLMap = __commonJS({
       static from(schema, obj, ctx) {
         const { keepUndefined, replacer } = ctx;
         const map = new this(schema);
-        const add = (key, value) => {
+        const add2 = (key, value) => {
           if (typeof replacer === "function")
             value = replacer.call(obj, key, value);
           else if (Array.isArray(replacer) && !replacer.includes(key))
@@ -2055,10 +2055,10 @@ var require_YAMLMap = __commonJS({
         };
         if (obj instanceof Map) {
           for (const [key, value] of obj)
-            add(key, value);
+            add2(key, value);
         } else if (obj && typeof obj === "object") {
           for (const key of Object.keys(obj))
-            add(key, obj[key]);
+            add2(key, obj[key]);
         }
         if (typeof schema.sortMapEntries === "function") {
           map.items.sort(schema.sortMapEntries);
@@ -7525,12 +7525,12 @@ function makeIndex(files) {
   const dirs = /* @__PURE__ */ new Map();
   const namespaces = /* @__PURE__ */ new Map();
   const nsOf = /* @__PURE__ */ new Map();
-  const add = (map, key, path2) => (map.get(key) ?? map.set(key, []).get(key)).push(path2);
+  const add2 = (map, key, path2) => (map.get(key) ?? map.set(key, []).get(key)).push(path2);
   for (const { path: path2, extracted: extracted2 } of files) {
-    add(dirs, posix.dirname(path2), path2);
+    add2(dirs, posix.dirname(path2), path2);
     if (!extracted2.namespace) continue;
     nsOf.set(path2, extracted2.namespace);
-    add(namespaces, extracted2.namespace, path2);
+    add2(namespaces, extracted2.namespace, path2);
   }
   return { paths: new Set(files.map((f) => f.path)), dirs, namespaces, nsOf };
 }
@@ -7597,7 +7597,7 @@ function resolveFile(file, world) {
   const view = viewOf(world, keys);
   const refs2 = [];
   const bindings = /* @__PURE__ */ new Map();
-  const add = (partial) => {
+  const add2 = (partial) => {
     const ref2 = { from: null, to: null, kind: "use", file: file.path, resolution: "name", source: "parser", ...partial };
     const selfRef = ref2.to !== null && ref2.to === ref2.from;
     if (!selfRef && (ref2.to || view.hasName(ref2.name))) refs2.push(ref2);
@@ -7605,11 +7605,11 @@ function resolveFile(file, world) {
   for (const binding of file.extracted.bindings) {
     const target = bindTarget(binding, file, view);
     if (binding.local) bindings.set(binding.local, target);
-    if (target.name) add({ name: target.name, kind: "import", line: binding.line, to: target.symbol?.id ?? null, resolution: target.symbol ? "resolved" : "name" });
+    if (target.name) add2({ name: target.name, kind: "import", line: binding.line, to: target.symbol?.id ?? null, resolution: target.symbol ? "resolved" : "name" });
   }
   const scope = file.lang.adapter.scopeFiles(file.path, view.index);
   for (const raw of file.extracted.refs) {
-    mentions(raw, bindings.get(raw.member ? raw.qualifier : raw.name), scope, view).forEach(add);
+    mentions(raw, bindings.get(raw.member ? raw.qualifier : raw.name), scope, view).forEach(add2);
   }
   return { refs: refs2, keys };
 }
@@ -7627,12 +7627,12 @@ function groupBy(keys, groups) {
   const start2 = new Int32Array(groups + 1);
   for (const key of keys) if (key >= 0) start2[key + 1]++;
   for (let g = 0; g < groups; g++) start2[g + 1] += start2[g];
-  const order = new Int32Array(start2[groups]);
+  const order2 = new Int32Array(start2[groups]);
   const next = start2.slice(0, groups);
   keys.forEach((key, item) => {
-    if (key >= 0) order[next[key]++] = item;
+    if (key >= 0) order2[next[key]++] = item;
   });
-  return (g) => order.subarray(start2[g], start2[g + 1]);
+  return (g) => order2.subarray(start2[g], start2[g + 1]);
 }
 function makeGraph(map) {
   const fileNo = new Map(map.files.map((f, i2) => [f.path, i2]));
@@ -7826,10 +7826,10 @@ function unused(map, { files, module: module2, dir } = {}) {
 }
 function twinPairs(map) {
   const groups = /* @__PURE__ */ new Map();
-  const add = (key, s) => groups.set(key, [...groups.get(key) ?? [], s]);
+  const add2 = (key, s) => groups.set(key, [...groups.get(key) ?? [], s]);
   for (const s of map.symbols.filter((x) => TWIN_KINDS.has(x.kind) && x.span[1] - x.span[0] + 1 >= TWIN_MIN_LINES)) {
-    add(`body:${s.fingerprint}`, s);
-    if (isTopLevel(s)) add(`name:${s.kind}:${s.name}`, s);
+    add2(`body:${s.fingerprint}`, s);
+    if (isTopLevel(s)) add2(`name:${s.kind}:${s.name}`, s);
   }
   const pairs = /* @__PURE__ */ new Map();
   for (const [first, ...rest] of [...groups.values()].filter((g) => g.length > 1)) {
@@ -7893,7 +7893,7 @@ function currentFindings(map) {
   const symbols = new Map(map.symbols.map((s) => [s.id, s]));
   const moduleOf = new Map(map.files.map((f) => [f.path, f.module ?? NO_MODULE]));
   const found = [];
-  const add = (rule, symbol2, more, file, detail) => {
+  const add2 = (rule, symbol2, more, file, detail) => {
     const key = symbol2 ? [rule, nameOf(symbol2.id), more.map(nameOf)].flat().join("\0") : `${rule}\0${detail}`;
     found.push({
       fingerprint: sha(`${key}\0${symbol2 ? [symbol2, ...more.map((m) => symbols.get(m))].map((s) => s.fingerprint).join("\0") : ""}`),
@@ -7904,9 +7904,9 @@ function currentFindings(map) {
       size: symbol2 ? symbol2.span[1] - symbol2.span[0] + 1 : 1
     });
   };
-  for (const v of unused(map).filter((u) => u.level !== "ask")) add("unused", symbols.get(v.symbol), [], v.file);
-  for (const [a, b] of twinPairs(map)) add("twin", a, [b.id], a.file);
-  for (const f of map.findings) add(`${f.tool}:${f.rule}`, symbols.get(f.symbol), [], f.file, f.detail);
+  for (const v of unused(map).filter((u) => u.level !== "ask")) add2("unused", symbols.get(v.symbol), [], v.file);
+  for (const [a, b] of twinPairs(map)) add2("twin", a, [b.id], a.file);
+  for (const f of map.findings) add2(`${f.tool}:${f.rule}`, symbols.get(f.symbol), [], f.file, f.detail);
   return found.sort((a, b) => a.rule + a.key + a.fingerprint < b.rule + b.key + b.fingerprint ? -1 : 1);
 }
 function writeBaseline(root, map) {
@@ -14195,52 +14195,82 @@ function fqnsOf(symbol2, namespace) {
   const dotted2 = [base, rest].filter(Boolean).join(".");
   return rest.includes(".") ? [dotted2, [base, rest.replaceAll(".", "$")].filter(Boolean).join(".")] : [dotted2];
 }
-function makeBinder(symbols, parsed) {
-  const namespace = new Map(parsed.map((f) => [f.path, f.extracted.namespace]));
-  const byName = /* @__PURE__ */ new Map();
-  const byLast = /* @__PURE__ */ new Map();
-  const fqnList = [];
-  const topOf = /* @__PURE__ */ new Map();
-  const add = (map, key, value) => (map.get(key) ?? map.set(key, []).get(key)).push(value);
-  for (const symbol2 of symbols) {
-    add(byName, symbol2.name, symbol2.id);
-    if (isTopLevel(symbol2)) add(topOf, symbol2.file, symbol2);
-    for (const fqn2 of fqnsOf(symbol2, namespace.get(symbol2.file))) {
-      fqnList.push([fqn2, symbol2.id]);
-      add(byLast, fqn2.slice(fqn2.lastIndexOf(".") + 1), [fqn2, symbol2.id]);
+var lazy = (make) => {
+  let value;
+  return () => value ??= make();
+};
+var add = (map, key, value) => (map.get(key) ?? map.set(key, []).get(key)).push(value);
+function makeBinderWorld(parsed) {
+  const byFile = new Map(parsed.map((f) => [f.path, f]));
+  const symbols = lazy(() => parsed.flatMap((f) => f.extracted.symbols));
+  const byId = lazy(() => new Map(symbols().map((s) => [s.id, s])));
+  const byName = lazy(() => {
+    const names = /* @__PURE__ */ new Map();
+    for (const s of symbols()) add(names, s.name, s.id);
+    return names;
+  });
+  const fqns = lazy(() => {
+    const list3 = [];
+    const last2 = /* @__PURE__ */ new Map();
+    for (const symbol2 of symbols()) {
+      for (const fqn of fqnsOf(symbol2, byFile.get(symbol2.file).extracted.namespace)) {
+        list3.push([fqn, symbol2.id]);
+        add(last2, fqn.slice(fqn.lastIndexOf(".") + 1), [fqn, symbol2.id]);
+      }
     }
-  }
-  const stems = /* @__PURE__ */ new Map();
-  const stemSuffix = /* @__PURE__ */ new Map();
-  for (const { path: path2 } of parsed) {
-    add(stems, stemOf(path2), path2);
-    const parts2 = stemOf(path2).split("/");
-    for (let i2 = 0; i2 < parts2.length; i2++) add(stemSuffix, parts2.slice(i2).join("/"), path2);
-  }
-  const nameOf2 = new Map(symbols.map((s) => [s.id, s.name]));
-  const nameHit = (name2) => byName.has(name2) ? [{ to: byName.get(name2).length === 1 ? byName.get(name2)[0] : null, name: name2, match: "exact" }] : [];
-  const hitsFor = (ids, match) => ids.map((to) => ({ to, name: nameOf2.get(to), match }));
-  const topHits = (paths2, match) => hitsFor(paths2.flatMap((p) => (topOf.get(p) ?? []).map((s) => s.id)), match);
+    return { list: list3, last: last2 };
+  });
+  const stems = lazy(() => {
+    const whole = /* @__PURE__ */ new Map();
+    const suffix = /* @__PURE__ */ new Map();
+    for (const { path: path2 } of parsed) {
+      add(whole, stemOf(path2), path2);
+      const parts2 = stemOf(path2).split("/");
+      for (let i2 = 0; i2 < parts2.length; i2++) add(suffix, parts2.slice(i2).join("/"), path2);
+    }
+    return { whole, suffix };
+  });
+  const order2 = lazy(() => new Map(parsed.map((f, i2) => [f.path, i2])));
+  return { byFile, byId, byName, fqns, stems, order: order2, topOf: (path2) => (byFile.get(path2)?.extracted.symbols ?? []).filter(isTopLevel) };
+}
+function makeBinder(world, record) {
+  const nameHit = (name2) => {
+    record(`N:${name2}`);
+    const ids = world.byName().get(name2);
+    return ids ? [{ to: ids.length === 1 ? ids[0] : null, name: name2, match: "exact" }] : [];
+  };
+  const hitsFor = (ids, match) => ids.map((to) => ({ to, name: world.byId().get(to).name, match }));
+  const topHits = (paths2, match) => hitsFor(paths2.flatMap((p) => (record(`A:${p}`), world.topOf(p).map((s) => s.id))), match);
   const fqn = (raw) => {
     const value = raw.replace(/^\./, "").replace(/\(.*$|[#]\w*$|::\w*$/, "").replace(/[:$]/g, ".");
+    const { list: list3, last: byLast } = world.fqns();
     if (/[*?]/.test(value)) {
+      record("*");
       const test = dottedRegExp(value);
-      return hitsFor(fqnList.filter(([name2]) => test.test(name2)).slice(0, MAX_PATTERN_HITS).map(([, id]) => id), "pattern");
+      return hitsFor(list3.filter(([name2]) => test.test(name2)).slice(0, MAX_PATTERN_HITS).map(([, id]) => id), "pattern");
     }
     const last2 = value.slice(value.lastIndexOf(".") + 1);
+    record(`N:${last2}`);
     const exact = value.includes(".") ? (byLast.get(last2) ?? []).filter(([name2]) => name2 === value || name2.endsWith(`.${value}`)).map(([, id]) => id) : [];
     return exact.length ? hitsFor(exact, "exact") : nameHit(last2);
   };
   const filesFor = (raw, from) => {
-    let value = stemOf(raw.replace(/^(classpath\*?:|file:)/, "")).replace(/\/index$/, "");
+    const value = stemOf(raw.replace(/^(classpath\*?:|file:)/, "")).replace(/\/index$/, "");
     const relative2 = value.startsWith(".") ? posix6.join(posix6.dirname(from), value) : value.replace(/^\/+/, "");
     const first = relative2.split("/");
     const wanted = [relative2, OUTPUT_DIRS2.has(first[0]) ? first.slice(1).join("/") : null].filter(Boolean);
+    const { whole, suffix } = world.stems();
     if (/[*?]/.test(relative2)) {
+      record("*");
       const tests = wanted.map((w) => globToRegExp(`**/${w}`));
-      return { files: [...stems.entries()].filter(([stem]) => tests.some((t) => t.test(stem))).flatMap(([, paths2]) => paths2), match: "pattern" };
+      return { files: [...whole.entries()].filter(([stem]) => tests.some((t) => t.test(stem))).flatMap(([, paths2]) => paths2), match: "pattern" };
     }
-    return { files: wanted.flatMap((w) => stemSuffix.get(w) ?? []), match: "exact" };
+    return { files: wanted.flatMap((w) => (record(`S:${w}`), suffix.get(w) ?? [])), match: "exact" };
+  };
+  const membersOf = (hits, members) => {
+    const inside = (id) => hits.some((h) => h.to && id.startsWith(`${h.to}.`));
+    const files = [...new Set(hits.filter((h) => h.to).map((h) => (record(`M:${h.to}`), world.byId().get(h.to).file)))].sort((a, b) => world.order().get(a) - world.order().get(b));
+    return files.flatMap((file) => world.byFile.get(file).extracted.symbols).filter((s) => inside(s.id) && (members === true || members.includes(s.name)));
   };
   return {
     topHits,
@@ -14255,15 +14285,13 @@ function makeBinder(symbols, parsed) {
         return topHits(files, match);
       }
       const hits = fqn(value);
-      if (!members) return hits;
-      const inside = (id) => hits.some((h) => h.to && id.startsWith(`${h.to}.`));
-      const all2 = symbols.filter((s) => inside(s.id) && (members === true || members.includes(s.name)));
-      return [...hits, ...hitsFor(all2.map((s) => s.id), "exact")];
+      return members ? [...hits, ...hitsFor(membersOf(hits, members).map((s) => s.id), "exact")] : hits;
     },
     /** A name pattern such as `on*` (a computed name with a known start or end) against every symbol name. */
     glob(pattern) {
+      record("*");
       const test = globToRegExp(pattern);
-      return hitsFor([...byName].filter(([name2]) => test.test(name2)).flatMap(([, ids]) => ids).slice(0, MAX_PATTERN_HITS), "pattern");
+      return hitsFor([...world.byName()].filter(([name2]) => test.test(name2)).flatMap(([, ids]) => ids).slice(0, MAX_PATTERN_HITS), "pattern");
     }
   };
 }
@@ -14279,25 +14307,24 @@ var codeOf = (symbol2) => symbol2.id.slice(0, symbol2.id.indexOf(":"));
 var addRoot = (symbol2, reason) => {
   if (!symbol2.roots.includes(reason)) symbol2.roots.push(reason);
 };
-function annotationRoots(rules, parsed, byId, generated) {
-  for (const { path: path2, lang, extracted: extracted2 } of parsed) {
-    const mine = rules.filter((r) => r.extractor === "annotation" && r.langs.includes(lang.code) && !(r.unlessGenerated && generated) && r.matches(path2));
-    for (const note2 of extracted2.annotations) {
-      const last2 = note2.name.slice(note2.name.lastIndexOf(".") + 1);
-      for (const rule of mine.filter((r) => (r.names.includes(note2.name) || r.names.includes(last2)) && (!r.argsInclude || note2.args.includes(r.argsInclude)))) {
-        const target = byId.get(note2.symbol);
-        addRoot(target, rule.roots);
-        if (rule.members) extracted2.symbols.filter((s) => s.id.startsWith(`${target.id}.`)).forEach((s) => addRoot(s, rule.roots));
-      }
+function annotationRoots({ path: path2, lang, extracted: extracted2 }, rules, world, record) {
+  const candidates = rules.filter((r) => r.extractor === "annotation" && r.langs.includes(lang.code));
+  if (candidates.some((r) => r.unlessGenerated)) record("GEN");
+  const mine = candidates.filter((r) => !(r.unlessGenerated && world.generated) && r.matches(path2));
+  const byId = new Map(extracted2.symbols.map((s) => [s.id, s]));
+  for (const note2 of extracted2.annotations) {
+    const last2 = note2.name.slice(note2.name.lastIndexOf(".") + 1);
+    for (const rule of mine.filter((r) => (r.names.includes(note2.name) || r.names.includes(last2)) && (!r.argsInclude || note2.args.includes(r.argsInclude)))) {
+      const target = byId.get(note2.symbol);
+      addRoot(target, rule.roots);
+      if (rule.members) extracted2.symbols.filter((x) => x.id.startsWith(`${target.id}.`)).forEach((x) => addRoot(x, rule.roots));
     }
   }
 }
-function queryWords(rules, parsed, binder, emit) {
-  for (const { path: path2, lang, extracted: extracted2 } of parsed) {
-    for (const rule of rules.filter((r) => r.extractor === "annotation-words" && r.langs.includes(lang.code))) {
-      for (const note2 of extracted2.annotations.filter((n) => rule.names.includes(n.name.slice(n.name.lastIndexOf(".") + 1)))) {
-        for (const word of new Set(note2.args.match(/[A-Za-z_]\w*/g))) emit(binder.bind({ value: word, kind: "name" }, path2), rule.via, path2, note2.line);
-      }
+function queryWords({ path: path2, lang, extracted: extracted2 }, rules, binder, emit) {
+  for (const rule of rules.filter((r) => r.extractor === "annotation-words" && r.langs.includes(lang.code))) {
+    for (const note2 of extracted2.annotations.filter((n) => rule.names.includes(n.name.slice(n.name.lastIndexOf(".") + 1)))) {
+      for (const word of new Set(note2.args.match(/[A-Za-z_]\w*/g))) emit(binder.bind({ value: word, kind: "name" }, path2), rule.via, note2.line);
     }
   }
 }
@@ -14309,22 +14336,30 @@ function symbolRoots(rules, symbols) {
     }
   }
 }
-function implicitRoots(rules, symbols, parsed) {
+function implicitRoots(rules, parsed) {
+  const goFiles = parsed.filter((f) => f.lang.code === "go");
   const methods = /* @__PURE__ */ new Map();
-  for (const s of symbols.filter((x) => codeOf(x) === "go" && x.kind === "method")) {
+  for (const s of goFiles.flatMap((f) => f.extracted.symbols).filter((x) => x.kind === "method")) {
     const key = `${posix7.dirname(s.file)}|${s.id.split("#")[1].split(".")[0]}`;
     (methods.get(key) ?? methods.set(key, /* @__PURE__ */ new Map()).get(key)).set(s.name, s);
   }
-  const names = new Map(parsed.flatMap((f) => f.extracted.symbols.map((s) => [s.id, s.name])));
+  const added = /* @__PURE__ */ new Map();
+  const add2 = (symbol2, reason) => added.set(symbol2.id, [...added.get(symbol2.id) ?? [], reason]);
   for (const rule of rules.filter((r) => r.extractor === "implicit-interface")) {
-    const declared = parsed.flatMap((f) => f.extracted.contracts.map((c) => [names.get(c.symbol), c.methods]));
+    const declared = goFiles.flatMap((f) => f.extracted.contracts.map((c) => [f.extracted.symbols.find((s) => s.id === c.symbol).name, c.methods]));
     for (const [name2, wanted] of [...Object.entries(rule.known), ...declared]) {
       for (const set of methods.values()) {
-        if (wanted.length && wanted.every((m) => set.has(m))) wanted.forEach((m) => addRoot(set.get(m), `${rule.roots} ${name2}`));
+        if (wanted.length && wanted.every((m) => set.has(m))) wanted.forEach((m) => add2(set.get(m), `${rule.roots} ${name2}`));
       }
     }
   }
+  return added;
 }
+var withImplicitRoots = (symbols, added) => symbols.map((s) => {
+  const roots = [...s.roots];
+  for (const reason of added.get(s.id) ?? []) if (!roots.includes(reason)) roots.push(reason);
+  return roots.length === s.roots.length ? s : { ...s, roots };
+});
 var calleeFits = (callee, list3) => list3.some((c) => callee === c || callee?.endsWith(`.${c}`));
 var ruleFits = (rule, s) => (!rule.callees || calleeFits(s.callee, rule.callees)) && (!rule.inSymbol || s.from?.endsWith(`#${rule.inSymbol}`));
 var asPath = (text2, lang) => lang.code === "py" ? text2.replace(/^(\.+)/, (dots) => dots.length === 1 ? "./" : "../".repeat(dots.length - 1)).replaceAll(".", "/").replace(/^\/+/, "") : text2;
@@ -14345,41 +14380,43 @@ function stringHits({ text: text2 }, path2, binder) {
   if (DOTTED.test(text2)) return bind("fqn");
   return PATH_LIKE.test(text2) ? bind("path") : [];
 }
-function findHidden({ root, entries, parsed, symbols, rules }) {
-  const binder = makeBinder(symbols, parsed);
-  const index = makeIndex(parsed);
-  const generated = entries.some((e) => GENERATED.test(e.path));
+function makeHiddenWorld({ entries, parsed, rules }) {
+  return { rules, parsed: new Map(parsed.map((f) => [f.path, f])), binder: makeBinderWorld(parsed), index: makeIndex(parsed), generated: entries.some((e) => GENERATED.test(e.path)) };
+}
+var order = (h) => [h.file, String(h.line).padStart(8, "0"), h.name, h.via, h.to ?? ""].join("\0");
+function hiddenFor(path2, world, root) {
+  const { rules } = world;
+  const keys = /* @__PURE__ */ new Set();
+  const record = (key) => keys.add(key);
+  const binder = makeBinder(world.binder, record);
+  const file = world.parsed.get(path2);
   const hidden = [];
   const seen = /* @__PURE__ */ new Set();
-  const emit = (hits, via, file, line2) => {
+  const emit = (hits, via, line2) => {
     for (const hit of hits) {
-      const key = `${file}:${line2}:${via}:${hit.to}:${hit.name}`;
+      const key = `${line2}:${via}:${hit.to}:${hit.name}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      hidden.push({ to: hit.to, name: hit.name, via, file, line: line2, match: hit.match });
+      hidden.push({ to: hit.to, name: hit.name, via, file: path2, line: line2, match: hit.match });
     }
   };
-  for (const { path: path2 } of entries) {
-    const mine = rules.text.filter((r) => r.matches(path2));
-    const source = mine.length ? readSource(root, path2) : {};
-    for (const rule of source.text === void 0 ? [] : mine) {
-      for (const m of extractText(rule, source.text, path2)) emit(binder.bind(m, path2), rule.via, path2, m.line);
+  const mine = rules.text.filter((r) => r.matches(path2));
+  const source = mine.length ? readSource(root, path2) : {};
+  for (const rule of source.text === void 0 ? [] : mine) {
+    for (const m of extractText(rule, source.text, path2)) emit(binder.bind(m, path2), rule.via, m.line);
+  }
+  if (file) {
+    annotationRoots(file, rules.source, world, record);
+    queryWords(file, rules.source, binder, emit);
+    symbolRoots(rules.source, file.extracted.symbols);
+    const strings = rules.source.filter((r) => (r.extractor === "string-literal" || r.extractor === "dynamic-import") && r.langs.includes(file.lang.code) && r.matches(path2));
+    for (const s of file.extracted.strings) {
+      const rule = strings.find((r) => ruleFits(r, s));
+      if (!rule) emit(stringHits(s, path2, binder), "string", s.line);
+      else emit(rule.extractor === "dynamic-import" ? importHits(s, path2, file.lang, recordedIndex(world.index, record), binder) : literalHits(s, rule, path2, binder), rule.via, s.line);
     }
   }
-  annotationRoots(rules.source, parsed, new Map(symbols.map((s) => [s.id, s])), generated);
-  queryWords(rules.source, parsed, binder, emit);
-  symbolRoots(rules.source, symbols);
-  implicitRoots(rules.source, symbols, parsed);
-  for (const { path: path2, lang, extracted: extracted2 } of parsed) {
-    const mine = rules.source.filter((r) => (r.extractor === "string-literal" || r.extractor === "dynamic-import") && r.langs.includes(lang.code) && r.matches(path2));
-    for (const s of extracted2.strings) {
-      const rule = mine.find((r) => ruleFits(r, s));
-      if (!rule) emit(stringHits(s, path2, binder), "string", path2, s.line);
-      else emit(rule.extractor === "dynamic-import" ? importHits(s, path2, lang, index, binder) : literalHits(s, rule, path2, binder), rule.via, path2, s.line);
-    }
-  }
-  const order = (h) => [h.file, String(h.line).padStart(8, "0"), h.name, h.via, h.to ?? ""].join("\0");
-  return hidden.sort((a, b) => order(a) < order(b) ? -1 : 1);
+  return { hidden: hidden.sort((a, b) => order(a) < order(b) ? -1 : 1), keys };
 }
 
 // src/modules.mjs
@@ -18841,9 +18878,11 @@ async function buildMap(root, { graphify = null, reports = null, only = null } =
   const rules = loadRules();
   const entries = listFiles(root, (path2) => rules.wants(path2) || isBuildFile(path2));
   const { files, parsed } = await parseFiles(root, entries, only);
-  const symbols = parsed.flatMap((f) => f.extracted.symbols);
   const world = makeWorld(parsed);
   const parserRefs = parsed.flatMap((f) => resolveFile(f, world).refs);
+  const hiddenWorld = makeHiddenWorld({ entries, parsed, rules });
+  const hidden = entries.flatMap((e) => hiddenFor(e.path, hiddenWorld, root).hidden);
+  const symbols = withImplicitRoots(parsed.flatMap((f) => f.extracted.symbols), implicitRoots(rules.source, parsed));
   const graph = graphify ? readGraphify(root, graphify, symbols, parserRefs) : null;
   const refs2 = [...parserRefs, ...graph?.refs ?? []];
   const modules = buildModules({ root, entries, files, symbols, refs: refs2 });
@@ -18858,7 +18897,7 @@ async function buildMap(root, { graphify = null, reports = null, only = null } =
     files,
     symbols,
     refs: refs2,
-    hidden: findHidden({ root, entries, parsed, symbols, rules }),
+    hidden,
     modules: addJdepsEdges(modules, evidence.edges, files),
     findings: evidence.findings,
     verdicts: []

@@ -74,7 +74,7 @@ once a month: /stalecut sweep
 
 The writer and the reviewer are kept apart on purpose. An agent checking its own work tends to agree with itself.
 
-About the clean-up. Searching for callers misses code that's reached indirectly: reflection, serialization, manifests and config files, routes built from strings, DI, keep rules. So the sweep only deletes items it's certain about (the compiler or a linter says they're unused, or they're private with no references). Everything else waits for you to say yes. Each batch is a separate commit, a failing batch gets reverted, and nothing is merged or pushed for you. It's still only as safe as your tests. A project with no smoke run gets a weaker check.
+About the clean-up. Searching for callers misses code that's reached indirectly: reflection, serialization, manifests and config files, routes built from strings, DI, keep rules. So the sweep only deletes items it's certain about: private code that nothing refers to by any means, in a file that parsed cleanly (public or exported code is never certain; see `core.md` rule 6). Everything else waits for you to say yes. Each batch is a separate commit, a failing batch gets reverted, and nothing is merged or pushed for you. It's still only as safe as your tests. A project with no smoke run gets a weaker check.
 
 ## Install with the script
 
@@ -103,7 +103,7 @@ git clone https://github.com/gitAkaal/stalecut
 ./stalecut/install.sh /path/to/your/project agents
 ```
 
-Then copy the lines from [snippets/instructions-snippet.md](snippets/instructions-snippet.md) into your project's `CLAUDE.md`, `AGENTS.md` or `GEMINI.md`, and restart the agent. Running the installer again needs `-Force` / `--force`, which replaces the installed copy including any rule edits.
+Then copy the lines from [snippets/instructions-snippet.md](snippets/instructions-snippet.md) into your project's `CLAUDE.md`, `AGENTS.md` or `GEMINI.md`, and restart the agent. Add `--no-map` (`-NoMap` on Windows) to leave out the [reference map](#reference-map-needs-node-2213-or-newer). Running the installer again needs `-Force` / `--force`, which replaces the installed copy including any rule edits.
 
 Only Claude Code gets a separate reviewer subagent. In the other tools the same agent writes and reviews, following the same procedure, so the separation between writer and checker is weaker there. Cursor isn't covered yet: I couldn't confirm in its docs where it loads skills from.
 
@@ -113,6 +113,12 @@ With the plugin the command is `/stalecut:stalecut`; with the script in Claude C
 
 To change a limit, install with the script and edit `skills/stalecut/references/core.md` in your project. To add a language, start from [docs/new-profile-template.md](docs/new-profile-template.md). The reviewer runs on Sonnet; change `model:` in the agent file if you want something else.
 
+## Reference map (needs Node 22.22, 24.13, 25.3 or newer)
+
+Searching for callers misses code that is reached through config files, framework annotations, reflection or strings, and it costs a lot of tokens on a big project. So Stalecut ships a small local program, `skills/stalecut/map/`, that parses TypeScript/JavaScript, Python, Go, Kotlin and Java, and records every symbol, every reference and every hidden reference (manifests, Spring and JPA config, keep rules, templates, routes, strings). From that it gives each unused-looking symbol a verdict: **certain**, **likely** and **ask** as `core.md` rule 6 defines them. The reviewer asks the map first and the model only judges the short cards of what is left, so a sweep reads far less and wrong deletions are rarer. It can also read a Graphify `graph.json` and the reports of knip, PMD, SpotBugs, JaCoCo and others, and it has a baseline mode for legacy code and a `modules --mermaid` graph. The map is optional: with no Node 22.22+, or with `--no-map`, Stalecut reviews as before and says so in the report.
+
+The program runs under Node's permission model, runs nothing from your project, and uses no network; see [SECURITY.md](SECURITY.md). Details: [docs/reference-map.md](docs/reference-map.md). On 10000 Java files an update of 20 changed files takes 1.8-2.7 s (5.4-6.1 s before), `refs` takes 0.22-0.32 s (the 200 ms goal is missed, mostly Node starting) and the card of an unused symbol 1.0-1.6 s. Install without it (saves about 8 MB) with `--no-map` (`-NoMap` on Windows).
+
 ## Profiles
 
 | Profile | Covers |
@@ -121,6 +127,7 @@ To change a limit, install with the script and edit `skills/stalecut/references/
 | `typescript` | TypeScript and JavaScript, React, Next.js, Node; knip, ESLint with sonarjs, `tsc` |
 | `python` | Python, Django, FastAPI, Flask; vulture, ruff, complexipy, mypy or pyright |
 | `go` | Go; deadcode, golangci-lint (gocognit, gocyclo, funlen, gosec), govulncheck |
+| `java` | Java, Spring, JPA, Lombok, legacy JSP apps; Error Prone, PMD, SpotBugs, JaCoCo |
 
 All profiles are installed; the reviewer reads the ones for the languages in each change, so mixed projects work as they are.
 
@@ -134,7 +141,7 @@ It's an LLM reading code, so it misses things (it missed an XSS in the benchmark
 
 Deciding that two functions do "the same job" is a judgement call. Sometimes they look alike on purpose, with a different format or a different caller, so read the reason before deleting.
 
-Code reached through string routes, reflection, config or DI can look unused. The profiles list the usual places and the sweep only deletes what it's certain about, but a pattern unique to your project can still slip past.
+Code reached through string routes, reflection, config or DI can look unused. The profiles list the usual places, the reference map looks in them for you, and the sweep only deletes what it's certain about, but a pattern unique to your project can still slip past. The map reads syntax, not types, so a name it cannot bind (an overload, an extension function, a wildcard import) is marked "ask" and never "certain". Its "no wrong deletions" result is on the fixtures in the repository, not on your code. In five runs per mode with Claude Sonnet subagents, one run without the map marked a stored-data key certain on the Kotlin fixture and none did with it, but the map used 10-18% more tokens on these small projects. On spring-petclinic it flagged 294 symbols "ask" because it doesn't understand Spring, JPA and Thymeleaf wiring yet. A fix is planned.
 
 The limits are defaults, and a 40-line function cap won't suit every codebase. Change them.
 

@@ -26,6 +26,23 @@ node benchmark/score.mjs /tmp/bench/docs/reviews/profile.md
 
 The scorer only matches keywords, so it can be fooled either way. Read the reports before trusting a number.
 
+## Map fixtures
+
+`map-fixtures/<name>/` holds one small project per language (`ts`, `python`, `go`, `kotlin`, `java`) and an `answer-key.json` with `deletable` (true dead code) and `mustKeep` (traps that look unused to grep: computed names, dynamic imports, dunder methods, implicit interfaces, manifests, keep rules, stored-data keys, DI, reflection). `node benchmark/map-score.mjs <fixture> [certain.json]` prints **wrong deletions** (a `mustKeep` symbol marked certain, target 0) and recall at certain. With no `certain.json` it scores a whole-word grep baseline, which shows what a grep-only procedure gets wrong. See `docs/reference-map.md`.
+
+## Runs with and without the map
+
+Claude Sonnet subagents, a report-only sweep with the same prompt, 5 runs per mode on the Kotlin and Java map fixtures. Small sample, one model.
+
+| Fixture | Mode | Wrong certain | Tokens |
+|---|---|---|---|
+| Kotlin | no map | 1 of 5 runs (a stored-data key) | 76-80k |
+| Kotlin | map | 0 of 5 | 82-98k |
+| Java | no map | 0 of 5 | 81-82k |
+| Java | map | 0 of 5 | 93-98k |
+
+The map used 10-18% more tokens on these small fixtures. On spring-petclinic (third-party, report only) neither mode marked anything certain, and the map flagged 294 symbols "ask" because it does not understand Spring, JPA and Thymeleaf yet. A fix is planned. Details in `docs/reference-map.md`.
+
 ## Results so far
 
 | Date | Reviewer | Model | Caught | Traps hit | Notes |

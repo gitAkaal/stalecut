@@ -40,6 +40,10 @@ Every changed line touching input, storage, network, crypto, auth, processes or 
 - No secrets, keys, tokens or passwords in code, build files, config in the repo, or logs.
 - Validate all outside input (user, files, network, IPC, env) at the boundary. Use parameterised queries and no string-built shell or SQL.
 - Escape on output: never build HTML, SQL, shell or URLs by putting outside data (including names and addresses from your own API) into a string.
+- Paths and URLs from outside: no path traversal or zip/tar slip (resolve and check the path stays inside its folder), no server-side requests to user-chosen hosts (SSRF), no open redirects.
+- No deserialising outside data into objects (Java serialization, pickle, YAML tags, `BinaryFormatter`); parse into plain data and validate.
+- Check authorisation on the server for every action and every object (no IDOR); hash passwords with argon2id, scrypt or bcrypt only.
+- CI: never put `${{ }}` expressions from issues, PRs or branch names straight into `run:` steps.
 - TLS only, with no certificate or hostname check overrides.
 - Platform or vetted crypto only. No home-made crypto and no non-secure random for security.
 - Least privilege for permissions, exports, file modes and tokens.
@@ -51,9 +55,10 @@ Every changed line touching input, storage, network, crypto, auth, processes or 
 - Baseline first: the build, the tests and a smoke run must pass before any clean-up starts. If they don't, fix that first or stop.
 - Safety net: code with no tests gets tests that pin its current behaviour before anything near it is deleted.
 - Every delete finding gets a confidence level:
-  - **certain**: the compiler, linter or dead-code tool reports it unused, or it is private with zero references. These may be deleted automatically.
-  - **likely**: the search finds zero references, but the code is public or could be reached through a hidden reference (see below). These need a human yes.
+  - **certain**: private (never public or exported API), no reference of any kind (code, string, config, hidden reference), not a root, and its file parsed cleanly. A compiler, linter or dead-code tool report backs it up but never makes anything certain. These may be deleted automatically.
+  - **likely**: the search finds zero references, but the code is public or exported (it is never certain, whatever the tools say) or could be reached through a hidden reference (see below). These need a human yes.
   - **ask**: stored-data keys and schemas, public API used outside the project, security code, anything in a hidden-reference list. Never delete these without a human yes.
+- With the Stalecut reference map (see `reviewer.md`) the levels are its verdicts, with the meanings written above; the map adds the list of hidden references it found. The AI judges only the cards for likely and ask items and the candidate twins; without the map it searches as described here.
 - Hidden references the search misses: reflection, serialization names, config and manifest files, layout/markup files, string-built routes, DI setup, keep/obfuscation rules, test fixtures, other repositories. Profiles list the ones for their platform.
 - Small batches: one group of related deletions per commit. After each batch run the build, the tests and the smoke run. On any failure, revert that commit, mark the item "keep", and continue with the next batch.
 - End with a full run on a real device or emulator, or a full test suite for non-UI code, before merging.

@@ -11,11 +11,11 @@ Adds to `core.md`.
 Unused `strings.xml` entries (in every `values-*` locale), drawables, Gradle dependencies, Koin/Hilt bindings and nav routes.
 
 ## Security (OWASP MASVS v2.1 groups)
-- STORAGE: app-private storage only; EncryptedSharedPreferences/DataStore with Keystore for anything sensitive; no `MODE_WORLD_*`; backup rules exclude secrets.
+- STORAGE: app-private storage only; DataStore with Keystore-backed AEAD (for example Tink) for anything sensitive (`androidx.security:security-crypto` / EncryptedSharedPreferences is deprecated); no `MODE_WORLD_*`; backup rules exclude secrets.
 - CRYPTO: Android Keystore / iOS Keychain; no keys in `BuildConfig` or Gradle files.
 - AUTH: no client-only auth decisions; tokens only in encrypted storage.
-- NETWORK: no cleartext traffic, no `TrustManager` or `HostnameVerifier` overrides.
-- PLATFORM: `exported=false` unless needed; `PendingIntent.FLAG_IMMUTABLE`; validate intents and deep links; WebView JavaScript off unless needed; never `addJavascriptInterface` on outside content.
+- NETWORK: `usesCleartextTraffic=false`, no cleartext traffic, no `TrustManager` or `HostnameVerifier` overrides.
+- PLATFORM: `exported=false` unless needed; `PendingIntent.FLAG_IMMUTABLE`; validate intents and deep links; WebView JavaScript off unless needed; never `addJavascriptInterface` on outside content; WebView file access off; FileProvider paths as narrow as possible; no intent redirection (never launch an Intent taken from another Intent's extras unchecked).
 - CODE: R8 on for release; not debuggable.
 - PRIVACY: no personal data in Logcat; ads use test IDs until release.
 
@@ -26,3 +26,6 @@ Unused `strings.xml` entries (in every `values-*` locale), drawables, Gradle dep
 
 ## Hidden references (clean-up)
 `AndroidManifest.xml` (activities, services, receivers, providers), XML layouts and `res/xml`, `proguard-rules.pro` keep rules, `@Serializable`/`@SerialName` and JSON field names, Room entities and DAOs, Koin/Hilt modules, navigation routes built from strings, `@Preview` functions, `expect`/`actual` pairs (deleting one side breaks the other platform), Gradle `buildConfigField`, iOS Swift code calling shared Kotlin, DataStore/SharedPreferences keys (stored data: always **ask**).
+
+## If the reference map is available
+The map's Kotlin/Android rules cover the manifest's components, layouts and `res/xml`, data-binding and `onClick`, R8/ProGuard keep rules, `@Serializable` names, Room, Koin/Hilt, string navigation routes, `@Preview`, `expect`/`actual`, `BuildConfig` fields and stored-data keys (**ask**). Kotlin extension functions and operators bind by name only, and a file the grammar cannot parse cleanly is never **certain**.

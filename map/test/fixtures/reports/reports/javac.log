@@ -1,0 +1,6 @@
+> Task :java:compileJava
+java/src/main/java/com/acme/Repo.java:10: warning: [UnusedMethod] Private method 'cleanup' is never used
+    private void cleanup() {
+                 ^
+java/src/main/java/com/acme/Repo.java:4: warning: [UnusedVariable] The field 'legacy' is never read
+java/src/main/java/com/acme/Repo.java:15: warning: [UnusedVariable] The local variable 'tmp' is never read

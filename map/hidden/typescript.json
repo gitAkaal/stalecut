@@ -1,0 +1,18 @@
+{
+  "profile": "typescript",
+  "langs": ["ts", "js"],
+  "rules": [
+    { "id": "file-routes", "extractor": "symbol", "visibility": "public", "roots": "file-based route",
+      "files": ["**/app/**/{page,layout,loading,error,not-found,template,default,route,global-error,head,sitemap,robots,manifest}.{ts,tsx,js,jsx,mjs}", "**/pages/**/*.{ts,tsx,js,jsx,mjs}", "**/routes/**/*.{ts,tsx,js,jsx,mjs}", "**/middleware.{ts,js}", "**/instrumentation.{ts,js}"] },
+    { "id": "tooling-files", "extractor": "symbol", "roots": "test or tooling file",
+      "files": ["**/*.stories.*", "**/*.story.*", "**/__mocks__/**", "**/__tests__/**", "**/*.{test,spec}.{ts,tsx,js,jsx,mjs}", "**/*.config.{ts,js,mjs,cjs}", "**/.storybook/**", "**/*.d.ts", "**/cypress/**", "**/e2e/**"] },
+    { "id": "decorators", "extractor": "annotation", "roots": "decorator or DI",
+      "names": ["Component", "Injectable", "Controller", "Module", "NgModule", "Directive", "Pipe", "Get", "Post", "Put", "Delete", "Patch", "Input", "Output", "HostListener", "HostBinding", "ViewChild", "Inject", "Resolver", "Query", "Mutation", "Field", "Column", "PrimaryGeneratedColumn", "Prop", "WebSocketGateway", "SubscribeMessage", "Cron", "Process"] },
+    { "id": "decorated-models", "extractor": "annotation", "roots": "decorated model", "members": true, "names": ["Entity", "ObjectType", "InputType", "Schema", "Table"] },
+    { "id": "dynamic-import", "extractor": "dynamic-import", "callees": ["import", "require", "require.resolve", "import.meta.glob", "import.meta.globEager"], "via": "reflection" },
+    { "id": "route-strings", "extractor": "string-literal", "files": ["**/*[rR]oute*.{ts,tsx,js,jsx,mjs}", "**/router*.{ts,tsx,js,jsx,mjs}"], "via": "route", "target": "name" },
+    { "id": "package-entries", "extractor": "tree", "files": ["**/package.json"], "paths": ["main", "module", "browser", "types", "typings", "bin", "exports"], "via": "manifest", "target": "path" },
+    { "id": "package-scripts", "extractor": "tree", "files": ["**/package.json"], "paths": ["scripts"], "split": "space", "via": "config", "target": "path" },
+    { "id": "i18n-keys", "extractor": "tree", "files": ["**/{locales,locale,i18n,lang,translations,messages}/**/*.json"], "paths": ["*"], "keys": true, "via": "i18n", "target": "name" }
+  ]
+}

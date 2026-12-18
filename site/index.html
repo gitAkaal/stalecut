@@ -75,8 +75,8 @@
 
 <section aria-labelledby="why">
   <h2 id="why">This isn't just a feeling</h2>
-  <p>A 2026 study of pull requests written by agents found that they pass over chances to reuse existing code far more often than people do, and that human reviewers mostly don't notice (<a href="https://arxiv.org/abs/2601.21276">Huang et al., MSR 2026</a>). GitClear's analysis of millions of changed lines shows copy-pasted code rising while moved, refactored code falls (<a href="https://www.gitclear.com/ai_assistant_code_quality_2025_research">GitClear 2025</a>).</p>
-  <p>On security, one study found known weaknesses in about 40% of the programs Copilot wrote (<a href="https://arxiv.org/abs/2108.09293">Pearce et al.</a>), and another found that people using an assistant wrote less secure code while feeling surer it was safe (<a href="https://arxiv.org/abs/2211.03622">Perry et al.</a>). Dead code makes programs harder to understand (<a href="https://doi.org/10.1109/TSE.2018.2842781">Romano et al.</a>), which is why Google deletes it automatically (<a href="https://testing.googleblog.com/2023/04/">Sensenmann</a>).</p>
+  <p>A 2026 study of pull requests written by agents found that they pass over chances to reuse existing code far more often than people do, and that human reviewers mostly don't notice (<a href="https://arxiv.org/abs/2601.21276">Huang et al., MSR 2026</a>). GitClear's industry report on millions of changed lines, whose method others have questioned, finds copy-pasted code rising while moved, refactored code falls (<a href="https://www.gitclear.com/ai_assistant_code_quality_2025_research">GitClear 2025</a>).</p>
+  <p>On security, earlier studies of the first assistants found known weaknesses in about 40% of the programs Copilot wrote in 2021 (<a href="https://arxiv.org/abs/2108.09293">Pearce et al.</a>), and that people using an assistant wrote less secure code while feeling surer it was safe. Models have improved since, but the habit of trusting generated code hasn't (<a href="https://arxiv.org/abs/2211.03622">Perry et al.</a>). Dead code makes programs harder to understand (<a href="https://doi.org/10.1109/TSE.2018.2842781">Romano et al.</a>), which is why Google deletes it automatically (<a href="https://testing.googleblog.com/2023/04/">Sensenmann</a>).</p>
   <p>Every rule in Stalecut points back to a source like these. The full list is in <a href="https://github.com/gitAkaal/stalecut/blob/main/docs/research.md">docs/research.md</a>.</p>
 </section>
 
@@ -99,13 +99,20 @@
   <p>Once a month you can ask for a sweep of the whole project. Deleting code is where reviewers get people into trouble, so the sweep is careful in a few specific ways.</p>
   <dl class="levels">
     <dt>Certain</dt>
-    <dd>The compiler or a linter says it's unused, or it's private with no references. These are deleted for you.</dd>
+    <dd>It's private, nothing refers to it by any means, and its file parsed cleanly. A linter's word is not enough. These are deleted for you.</dd>
     <dt>Likely</dt>
-    <dd>Nothing seems to call it, but something could reach it indirectly: reflection, a route built from a string, a config file. These wait for your yes.</dd>
+    <dd>Nothing seems to call it, but it's public, or something could reach it indirectly: reflection, a route built from a string, a config file. These wait for your yes.</dd>
     <dt>Ask</dt>
-    <dd>Saved-data keys, public APIs and security code. Never touched without you.</dd>
+    <dd>Saved-data keys, entry points and security code. Never touched without you.</dd>
   </dl>
   <p>Your build and tests must pass before it starts. Code with no tests gets tests first. Deletions go in small batches, each one built and tested, and any batch that breaks something is reverted. It all lands on a separate branch, and nothing is merged or pushed for you.</p>
+</section>
+
+<section aria-labelledby="map">
+  <h2 id="map">A map, so it reads less and deletes less wrongly</h2>
+  <p>Searching for callers is slow on a big project, and it misses code that something reaches through a config file, a framework annotation or a string. If you have Node 22.22, 24.13, 25.3 or newer, Stalecut comes with a small local program that builds a map of your code: what is declared, who uses it, and which configs and strings name it. The reviewer asks the map first, and the model reads only short cards for the few things the map can't settle. Anything unclear is marked "ask", never deleted.</p>
+  <p>It is not finished. On a project of 10000 Java files, updating 20 changed files takes about 2 seconds, and a lookup takes about a quarter of a second, which is slower than I wanted. In five runs per mode with Claude Sonnet subagents on a small Kotlin fixture, one run without the map marked a stored-data key as safe to delete and none did with it. The map used 10 to 18 percent more tokens there. On spring-petclinic it flags nearly 300 symbols "ask" because it doesn't understand Spring and JPA wiring yet. That's a small sample, and a fix is planned.</p>
+  <p>It runs nothing from your project and uses no network. Without Node, or if you install with <code>--no-map</code>, Stalecut reviews the way it did before and says so in the report.</p>
 </section>
 
 <section aria-labelledby="test">
@@ -136,7 +143,7 @@
   <p>Stalecut is a standard Agent Skill. Copy it into your project's <code>.agents/skills</code> folder with the install script, then ask your agent to "run stalecut". In Codex you can also type <code>$stalecut</code>.</p>
   <div class="cmd"><pre><code>git clone https://github.com/gitAkaal/stalecut
 ./stalecut/install.sh /path/to/your/project agents</code></pre><button type="button" class="copy">Copy</button></div>
-  <p class="small">On Windows: <code>powershell -ExecutionPolicy Bypass -File .\stalecut\install.ps1 -Target C:\path\to\project -Tool agents</code>. Rules for TypeScript, Python, Go and Kotlin/Android are included, and the right ones are picked for each change.</p>
+  <p class="small">Add <code>--no-map</code> to skip the map (<code>-NoMap</code> on Windows). On Windows: <code>powershell -ExecutionPolicy Bypass -File .\stalecut\install.ps1 -Target C:\path\to\project -Tool agents</code>. Rules for TypeScript, Python, Go and Kotlin/Android are included, and the right ones are picked for each change.</p>
 </section>
 
 <section aria-labelledby="limits">

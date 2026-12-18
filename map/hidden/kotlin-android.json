@@ -1,0 +1,28 @@
+{
+  "profile": "kotlin-android",
+  "langs": ["kt"],
+  "rules": [
+    { "id": "di", "extractor": "annotation", "roots": "dependency injection",
+      "names": ["Inject", "Provides", "Binds", "Module", "InstallIn", "HiltAndroidApp", "AndroidEntryPoint", "HiltViewModel", "EntryPoint", "AssistedInject", "AssistedFactory", "IntoSet", "IntoMap", "Multibinds", "Single", "Factory", "KoinViewModel", "ComponentScan"] },
+    { "id": "room-classes", "extractor": "annotation", "roots": "Room entity or DAO", "members": true, "names": ["Entity", "Dao", "Database", "Embedded", "Relation", "Fts4"] },
+    { "id": "room-members", "extractor": "annotation", "roots": "Room mapping", "names": ["Query", "Insert", "Update", "Delete", "Upsert", "RawQuery", "Transaction", "TypeConverter", "TypeConverters", "PrimaryKey", "ColumnInfo", "ForeignKey", "Ignore"] },
+    { "id": "room-query-names", "extractor": "annotation-words", "via": "config", "names": ["Query", "RawQuery", "DatabaseView"] },
+    { "id": "serialization-classes", "extractor": "annotation", "roots": "serialization", "members": true, "names": ["Serializable", "Parcelize", "JsonClass", "Keep", "KeepForSdk"] },
+    { "id": "serialization-names", "extractor": "annotation", "roots": "serialization", "names": ["SerialName", "SerializedName", "Json", "Contextual", "Polymorphic"] },
+    { "id": "preview", "extractor": "annotation", "roots": "preview", "names": ["Preview", "PreviewParameter", "PreviewLightDark", "PreviewFontScale", "PreviewScreenSizes"] },
+    { "id": "java-interop", "extractor": "annotation", "roots": "Java interop", "names": ["JvmStatic", "JvmName", "JvmOverloads", "JvmField", "JvmDefault", "JvmSuppressWildcards"] },
+    { "id": "framework-callback", "extractor": "annotation", "roots": "framework callback", "names": ["JavascriptInterface", "BindingAdapter", "InverseBindingAdapter", "BindingMethods", "OnLifecycleEvent", "Subscribe"] },
+    { "id": "platform-pair", "extractor": "annotation", "roots": "expect/actual pair", "names": ["expect", "actual"] },
+    { "id": "stored-key", "extractor": "symbol", "kinds": ["field", "variable"], "roots": "stored-data key", "name": "^((KEY|PREF|PREFS|PREFERENCE|COLUMN|TABLE|EXTRA|ARG|ARGUMENT|BUNDLE)_[A-Z0-9_]+|[A-Z0-9_]+_(KEY|PREF|COLUMN|EXTRA))$" },
+
+    { "id": "manifest-components", "extractor": "xml-attr", "files": ["**/AndroidManifest.xml"], "elements": ["application", "activity", "activity-alias", "service", "receiver", "provider", "instrumentation"], "attrs": ["android:name", "android:targetActivity", "android:backupAgent", "android:appComponentFactory", "android:manageSpaceActivity", "android:parentActivityName"], "via": "manifest", "target": "fqn" },
+    { "id": "resource-classes", "extractor": "xml-attr", "files": ["**/res/layout*/**/*.xml", "**/res/navigation*/**/*.xml", "**/res/menu*/**/*.xml", "**/res/xml*/**/*.xml", "**/res/drawable*/**/*.xml"], "attrs": ["class", "android:name", "tools:context", "android:fragment", "app:argType", "app:layoutManager"], "via": "template", "target": "fqn" },
+    { "id": "resource-views", "extractor": "xml-element", "files": ["**/res/layout*/**/*.xml", "**/res/navigation*/**/*.xml", "**/res/xml*/**/*.xml"], "via": "template", "target": "fqn" },
+    { "id": "on-click", "extractor": "xml-attr", "files": ["**/res/layout*/**/*.xml", "**/res/menu*/**/*.xml"], "attrs": ["android:onClick"], "via": "template", "target": "name" },
+    { "id": "data-binding", "extractor": "expression", "files": ["**/res/layout*/**/*.xml"], "pattern": "@\\{([^{}]{1,200})\\}", "via": "template", "target": "property" },
+    { "id": "keep-rules", "extractor": "keep-rules", "files": ["**/*.pro", "**/proguard*.txt", "**/*proguard*.cfg"], "via": "keep" },
+    { "id": "build-config-field", "extractor": "line-pattern", "files": ["**/build.gradle", "**/build.gradle.kts"], "pattern": "buildConfigField\\(\\s*\"[^\"]*\"\\s*,\\s*\"(\\w+)\"", "via": "config", "target": "name" },
+
+    { "id": "nav-routes", "extractor": "string-literal", "callees": ["composable", "navigate", "popBackStack", "navigation", "dialog", "NavHost"], "via": "route", "target": "name" }
+  ]
+}

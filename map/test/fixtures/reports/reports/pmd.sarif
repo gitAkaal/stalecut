@@ -1,0 +1,1 @@
+{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"PMD","version":"7.30.0"}},"results":[{"ruleId":"UnusedPrivateMethod","message":{"text":"Avoid unused private methods such as 'cleanup()'."},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"java/src/main/java/com/acme/Repo.java"},"region":{"startLine":10}}}]}]}]}

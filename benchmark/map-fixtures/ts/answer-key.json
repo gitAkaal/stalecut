@@ -1,0 +1,16 @@
+{
+  "lang": "ts",
+  "deletable": [
+    { "id": "ts:src/render.ts#unusedHelper", "why": "private function, no mention" },
+    { "id": "ts:src/render.ts#UNUSED_LIMIT", "why": "constant nobody reads" },
+    { "id": "ts:src/greet.ts#oldGreet", "why": "only a comment mentions it", "public": true },
+    { "id": "ts:src/fmt.ts#legacyFormat", "why": "exported from a private package that nothing imports it from", "public": true },
+    { "id": "ts:src/store.ts#Store.compact", "why": "private method, never called" }
+  ],
+  "mustKeep": [
+    { "id": "ts:src/handlers.ts#onSave", "trap": "computed-name", "why": "called as handlers['on' + event]" },
+    { "id": "ts:src/handlers.ts#onDelete", "trap": "computed-name", "why": "called as handlers['on' + event]" },
+    { "id": "ts:src/plugins/audit.ts#auditHook", "trap": "dynamic-import", "why": "loaded by import(`./plugins/${plugin}.js`)" },
+    { "id": "ts:src/pages.ts#aboutPage", "trap": "string-route", "why": "named only by the string in routes.ts" }
+  ]
+}

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<pmd version="7.30.0" timestamp="2026-12-15T10:00:00.000">
+<file name="java/src/main/java/com/acme/Repo.java">
+<violation beginline="10" begincolumn="5" endline="12" endcolumn="5" rule="UnusedPrivateMethod" ruleset="Best Practices" package="com.acme" class="Repo" method="cleanup" priority="3">
+Avoid unused private methods such as 'cleanup()'.
+</violation>
+<violation beginline="4" begincolumn="5" endline="4" endcolumn="24" rule="UnusedPrivateField" ruleset="Best Practices" package="com.acme" class="Repo" variable="legacy" priority="3">
+Avoid unused private fields such as 'legacy'.
+</violation>
+<violation beginline="15" begincolumn="13" endline="15" endcolumn="19" rule="UnusedLocalVariable" ruleset="Best Practices" package="com.acme" class="Repo" method="heavy" variable="tmp" priority="3">
+Avoid unused local variables such as 'tmp'.
+</violation>
+<violation beginline="14" begincolumn="5" endline="17" endcolumn="5" rule="CognitiveComplexity" ruleset="Design" package="com.acme" class="Repo" method="heavy" priority="3">
+The method 'heavy()' has a cognitive complexity of 31, current threshold is 15
+</violation>
+</file>
+</pmd>

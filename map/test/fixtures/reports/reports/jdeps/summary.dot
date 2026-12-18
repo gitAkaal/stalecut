@@ -1,0 +1,4 @@
+digraph "summary" {
+  "app.jar" -> "core.jar";
+  "app.jar" -> "java.base";
+}

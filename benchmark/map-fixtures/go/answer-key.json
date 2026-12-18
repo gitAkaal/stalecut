@@ -1,0 +1,13 @@
+{
+  "lang": "go",
+  "deletable": [
+    { "id": "go:internal/server/server.go#unusedHelper", "why": "unexported, no mention" },
+    { "id": "go:internal/server/server.go#Deprecated", "why": "exported, but internal/ cannot be imported outside the module and nothing in it calls it", "public": true }
+  ],
+  "mustKeep": [
+    { "id": "go:internal/server/server.go#init", "trap": "go-init", "why": "the runtime calls init()" },
+    { "id": "go:internal/server/server.go#fileHandler.String", "trap": "implicit-interface", "why": "satisfies fmt.Stringer; fmt.Println calls it" },
+    { "id": "go:internal/server/server.go#fileHandler.UnmarshalJSON", "trap": "implicit-interface", "why": "satisfies json.Unmarshaler" },
+    { "id": "go:internal/server/server_test.go#TestRun", "trap": "test-entry", "why": "go test calls Test* functions" }
+  ]
+}

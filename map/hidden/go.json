@@ -1,0 +1,22 @@
+{
+  "profile": "go",
+  "langs": ["go"],
+  "rules": [
+    { "id": "implicit-interfaces", "extractor": "implicit-interface", "roots": "implements",
+      "known": {
+        "fmt.Stringer": ["String"], "fmt.GoStringer": ["GoString"], "fmt.Formatter": ["Format"], "error": ["Error"],
+        "json.Marshaler": ["MarshalJSON"], "json.Unmarshaler": ["UnmarshalJSON"], "encoding.TextMarshaler": ["MarshalText"],
+        "encoding.TextUnmarshaler": ["UnmarshalText"], "encoding.BinaryMarshaler": ["MarshalBinary"], "encoding.BinaryUnmarshaler": ["UnmarshalBinary"],
+        "yaml.Marshaler": ["MarshalYAML"], "yaml.Unmarshaler": ["UnmarshalYAML"], "sort.Interface": ["Len", "Less", "Swap"],
+        "heap.Interface": ["Push", "Pop"], "io.Reader": ["Read"], "io.Writer": ["Write"], "io.Closer": ["Close"], "io.Seeker": ["Seek"],
+        "io.ByteReader": ["ReadByte"], "io.StringWriter": ["WriteString"], "io.WriterTo": ["WriteTo"], "io.ReaderFrom": ["ReadFrom"],
+        "http.Handler": ["ServeHTTP"], "driver.Valuer": ["Value"], "sql.Scanner": ["Scan"], "flag.Value": ["String", "Set"],
+        "errors.Unwrap": ["Unwrap"], "errors.Is": ["Is"], "errors.As": ["As"], "context.Context": ["Deadline", "Done", "Err", "Value"]
+      } },
+    { "id": "test-files", "extractor": "symbol", "roots": "test source", "files": ["**/*_test.go"] },
+    { "id": "link-directives", "extractor": "line-pattern", "files": ["**/*.go"], "pattern": "^//(?:go:linkname|export)\\s+(\\w+)", "via": "keep", "target": "name" },
+    { "id": "generate-types", "extractor": "line-pattern", "files": ["**/*.go"], "pattern": "^//go:generate\\b.*?-type[= ]([A-Za-z_]\\w*)", "via": "config", "target": "name" },
+    { "id": "template-members", "extractor": "expression", "files": ["**/*.{go,tmpl,gohtml,tpl,html}"], "pattern": "\\{\\{([^{}]{1,200})\\}\\}", "via": "template", "target": "name" },
+    { "id": "reflect-by-name", "extractor": "string-literal", "callees": ["MethodByName", "FieldByName", "Lookup"], "via": "reflection", "target": "name" }
+  ]
+}

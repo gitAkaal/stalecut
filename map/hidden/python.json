@@ -1,0 +1,19 @@
+{
+  "profile": "python",
+  "langs": ["py"],
+  "rules": [
+    { "id": "test-files", "extractor": "symbol", "roots": "test source", "files": ["**/test_*.py", "**/*_test.py", "**/conftest.py", "**/tests/**"] },
+    { "id": "entry-files", "extractor": "symbol", "roots": "framework entry file", "files": ["**/manage.py", "**/setup.py", "**/wsgi.py", "**/asgi.py", "**/__main__.py", "**/migrations/*.py", "**/management/commands/*.py"] },
+    { "id": "decorators", "extractor": "annotation", "roots": "framework decorator",
+      "names": ["route", "get", "post", "put", "delete", "patch", "websocket", "api_view", "action", "receiver", "task", "shared_task", "periodic_task", "command", "group", "callback", "fixture", "hookimpl", "hookspec", "validator", "field_validator", "model_validator", "root_validator", "on_event", "errorhandler", "before_request", "after_request", "context_processor", "template_filter", "template_global", "listener", "subscriber", "register"] },
+    { "id": "dynamic-import", "extractor": "dynamic-import", "callees": ["importlib.import_module", "import_module", "__import__"], "via": "reflection" },
+    { "id": "settings-strings", "extractor": "string-literal", "files": ["**/settings*.py", "**/settings/*.py", "**/celery*.py"], "via": "config", "target": "fqn" },
+    { "id": "url-strings", "extractor": "string-literal", "files": ["**/urls.py", "**/urls/*.py", "**/routing.py"], "via": "route", "target": "fqn" },
+    { "id": "setup-entry-points", "extractor": "string-literal", "files": ["**/setup.py"], "via": "manifest", "target": "fqn" },
+    { "id": "all-list", "extractor": "string-literal", "inSymbol": "__all__", "via": "config", "target": "name" },
+    { "id": "attribute-by-name", "extractor": "string-literal", "callees": ["getattr", "hasattr", "setattr", "delattr"], "via": "reflection", "target": "name" },
+    { "id": "pyproject-entry-points", "extractor": "tree", "files": ["**/pyproject.toml"], "paths": ["project.scripts", "project.gui-scripts", "project.entry-points", "tool.poetry.scripts", "tool.poetry.plugins"], "via": "manifest", "target": "fqn" },
+    { "id": "setup-cfg-entry-points", "extractor": "properties", "files": ["**/setup.cfg"], "via": "manifest", "target": "fqn" },
+    { "id": "template-members", "extractor": "expression", "files": ["**/templates/**/*.html", "**/*.jinja", "**/*.j2"], "pattern": "\\{\\{([^{}]{1,200})\\}\\}", "via": "template", "target": "name" }
+  ]
+}

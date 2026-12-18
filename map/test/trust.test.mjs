@@ -1,4 +1,4 @@
-import { cpSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -66,29 +66,41 @@ test("an entry of the wrong shape, or one that inflates past the cap, is dropped
   assert.ok(entryFiles(root).every((f) => readFileSync(f).length < 100_000), "the bad entries were replaced");
 });
 
-test("verdicts are recomputed from the map, not read from it", () => {
+test("a map this checkout did not write is refused, whatever it says: a rewritten copy, an edit in place, a copied folder, no seal", () => {
   const root = project(FILES);
   const map = buildMap(root);
+  const file = join(root, ".stalecut", "map.json");
+  const refused = (why) => {
+    const done = run(["unused", "--root", root]);
+    assert.equal(done.status, 2, why);
+    assert.match(done.stderr, /was not written by a build in this checkout/, why);
+  };
+  assert.equal(run(["unused", "--root", root]).status, 0);
   map.verdicts.forEach((v) => Object.assign(v, { level: "certain", reasons: ["no references"] }));
-  writeFileSync(join(root, ".stalecut", "map.json"), JSON.stringify(map));
-  const listed = JSON.parse(run(["unused", "--root", root]).stdout);
-  assert.ok(listed.every((v) => !v.symbol.endsWith("#helper")), "helper is used, whatever the file says");
+  writeFileSync(file, JSON.stringify(map));
+  refused("edited in place");
+  assert.equal(run(["build", "--root", root]).status, 0);
+  const kept = readFileSync(file);
+  rmSync(file);
+  writeFileSync(file, kept);
+  refused("same bytes, new file");
+  assert.equal(run(["build", "--root", root]).status, 0);
+  rmSync(join(root, ".stalecut", "seal.json"));
+  refused("no seal");
+  assert.equal(run(["build", "--root", root]).status, 0);
+  const copy = project(FILES);
+  mkdirSync(join(copy, ".stalecut"));
+  for (const name of ["map.json", "seal.json"]) copyFileSync(join(root, ".stalecut", name), join(copy, ".stalecut", name));
+  assert.equal(run(["unused", "--root", copy]).status, 2);
 });
 
-test("a map whose files changed, or whose shape is wrong, is refused", () => {
+test("a map whose files changed is refused", () => {
   const root = project(FILES);
-  const map = buildMap(root);
+  buildMap(root);
   writeFileSync(join(root, "src/lib.ts"), `${LIB}// edited\n`);
   const stale = run(["unused", "--root", root]);
   assert.equal(stale.status, 2);
   assert.match(stale.stderr, /src\/lib\.ts is gone, a link, or changed since the map was built/);
-  writeFileSync(join(root, "src/lib.ts"), LIB);
-  for (const bad of [{ ...map, symbols: "x" }, { ...map, refs: [{ ...map.refs[0], file: "../x.ts" }] }, { ...map, symbols: [{ ...map.symbols[0], span: [] }] }, { ...map, refs: [{ ...map.refs[0], to: "ts:none#x" }] }]) {
-    writeFileSync(join(root, ".stalecut", "map.json"), JSON.stringify(bad));
-    const done = run(["unused", "--root", root]);
-    assert.equal(done.status, 2);
-    assert.match(done.stderr, /not a valid schema 1 map|does not contain/);
-  }
 });
 
 test(".stalecut gets a .gitignore that keeps everything but the baseline out of commits", () => {

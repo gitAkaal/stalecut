@@ -30,7 +30,7 @@ function fqnsOf(symbol, namespace) {
 export function makeBinder(symbols, parsed) {
   const namespace = new Map(parsed.map((f) => [f.path, f.extracted.namespace]));
   const byName = new Map();
-  const bySuffix = new Map();
+  const byLast = new Map();
   const fqnList = [];
   const topOf = new Map();
   const add = (map, key, value) => (map.get(key) ?? map.set(key, []).get(key)).push(value);
@@ -39,8 +39,7 @@ export function makeBinder(symbols, parsed) {
     if (isTopLevel(symbol)) add(topOf, symbol.file, symbol);
     for (const fqn of fqnsOf(symbol, namespace.get(symbol.file))) {
       fqnList.push([fqn, symbol.id]);
-      const parts = fqn.split(".");
-      for (let i = 0; i < parts.length - 1; i++) add(bySuffix, parts.slice(i).join("."), symbol.id);
+      add(byLast, fqn.slice(fqn.lastIndexOf(".") + 1), [fqn, symbol.id]);
     }
   }
   const stems = new Map();
@@ -63,8 +62,9 @@ export function makeBinder(symbols, parsed) {
       const test = dottedRegExp(value);
       return hitsFor(fqnList.filter(([name]) => test.test(name)).slice(0, MAX_PATTERN_HITS).map(([, id]) => id), "pattern");
     }
-    const exact = value.includes(".") ? bySuffix.get(value) : null;
-    return exact ? hitsFor(exact, "exact") : nameHit(value.slice(value.lastIndexOf(".") + 1));
+    const last = value.slice(value.lastIndexOf(".") + 1);
+    const exact = value.includes(".") ? (byLast.get(last) ?? []).filter(([name]) => name === value || name.endsWith(`.${value}`)).map(([, id]) => id) : [];
+    return exact.length ? hitsFor(exact, "exact") : nameHit(last);
   };
 
   // Source files a path or glob names (relative to `from`, with or without the build-output folder and extension).

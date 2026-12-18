@@ -1,5 +1,5 @@
 import { closeSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { createHash } from "node:crypto";
 
 /** Largest report, graph or store file the map reads. Larger files are refused, not truncated. */
@@ -25,14 +25,20 @@ export function insideRoot(root, path) {
   return rel.split("\\").join("/") || ".";
 }
 
+const realRoots = new Map();
+const realDirs = new Map();
+// The real path of a folder, kept for the life of the process: resolving links is the slow part of reading many files, and a folder is shared by many.
+const realDir = (dir) => realDirs.get(dir) ?? realDirs.set(dir, realpathSync(dir)).get(dir);
+
 /**
- * A regular file under `root`: never a link, a pipe or a device, and its real path stays inside the real root.
+ * A regular file under `root`: never a link, a pipe or a device, and its real folder stays inside the real root.
  * @returns {{rel: string, full: string, size: number}}
  */
 export function regularFile(root, path) {
   const rel = insideRoot(root, path);
   const full = resolve(root, rel);
-  if (outside(relative(realpathSync(root), realpathSync(full)))) throw new Error(`${rel} is outside the project root`);
+  const real = realRoots.get(root) ?? realRoots.set(root, realpathSync(root)).get(root);
+  if (outside(relative(real, realDir(dirname(full))))) throw new Error(`${rel} is outside the project root`);
   const stat = lstatSync(full);
   if (!stat.isFile()) throw new Error(`${rel} is a link or not a regular file`);
   return { rel, full, size: stat.size };

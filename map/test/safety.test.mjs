@@ -61,7 +61,7 @@ test("a tampered bundle is refused before it runs", () => {
   assert.match(done.stderr, /does not match SHA256SUMS/);
 });
 
-test("a map that names a file outside the root is refused", () => {
+test("a map edited to name a file outside the root is refused", () => {
   const { root } = buildFixture("ts");
   const done = run(["build", "--root", root]);
   assert.equal(done.status, 0);
@@ -70,7 +70,7 @@ test("a map that names a file outside the root is refused", () => {
   writeFileSync(join(root, ".stalecut", "map.json"), JSON.stringify(map));
   const card = run(["refs", map.symbols[0].id, "--root", root]);
   assert.equal(card.status, 2);
-  assert.match(card.stderr, /not a valid schema 1 map/);
+  assert.match(card.stderr, /was not written by a build in this checkout/);
 });
 
 test("usage errors exit 2", () => {

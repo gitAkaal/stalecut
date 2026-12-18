@@ -28,24 +28,8 @@ export function validEntry(entry, file) {
 /** The stat index: `{ at, files: { path: [ctimeMs, size, ino, sha256] } }`. */
 export const validIndex = shape({ at: (v) => typeof v === "number", files: (files) => files !== null && typeof files === "object" && Object.values(files).every((e) => Array.isArray(e) && e.length === 4 && typeof e[0] === "number" && int(e[1]) && typeof e[2] === "number" && hash(e[3])) });
 
-const files = list(shape({ id: path, path, lang: str, sha256: hash, module: opt(str), status: (s) => str(s) && STATUS.test(s) }));
-const resolution = oneOf("resolved", "name", "inferred", "ambiguous");
-const refs = list(shape({ from: opt(str), to: opt(str), name: str, kind: str, file: path, line, resolution, source: oneOf("parser", "graphify") }));
-const hidden = list(shape({ to: opt(str), name: str, via: str, file: path, line, match: str }));
-const modules = list(shape({ id: str, path: str, build: str, deps: list(str), source: str }));
-const findings = list(shape({ tool: str, rule: str, kind: str, symbol: opt(str), file: path, line, detail: str }));
-const verdicts = list(shape({ symbol: str, level: oneOf("certain", "likely", "ask", "used"), reasons: list(str), tools: list(str), covered: (v) => v === null || typeof v === "boolean" }));
-const MAP = shape({ schema: (v) => v === 1, files, symbols: list(symbol), refs, hidden, modules, findings, verdicts });
-
-/** Throws unless `map` has the shape of a schema 1 map, and every symbol and ref points at files and symbols of the map. */
-export function checkMap(map) {
-  if (!MAP(map)) throw new Error("The map is not a valid schema 1 map. Run build again.");
-  const known = new Set(map.files.map((f) => f.path));
-  const ids = new Set(map.symbols.map((s) => s.id));
-  const placed = [...map.symbols, ...map.refs].every((r) => known.has(r.file));
-  const linked = map.refs.every((r) => (r.from === null || ids.has(r.from)) && (r.to === null || ids.has(r.to)));
-  if (!placed || !linked) throw new Error("The map names a file or symbol it does not contain. Run build again.");
-}
+/** The seal of the map: `{ "<map file>": [ino, ctimeMs] }`. */
+export const validSeal = (v) => v !== null && typeof v === "object" && !Array.isArray(v) && Object.values(v).every((e) => Array.isArray(e) && e.length === 2 && e.every((n) => typeof n === "number"));
 
 /** A baseline file: `{ schema: 1, items: [{ fingerprint, key, rule, module, symbol, size }] }`. */
 export const validBaseline = shape({ schema: (v) => v === 1, items: list(shape({ fingerprint: str, key: str, rule: str, module: str, symbol: opt(str), size: int })) });

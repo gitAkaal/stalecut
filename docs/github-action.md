@@ -71,11 +71,11 @@ Use the ref that fits how much you trust a moving tag:
 
 | Ref | Moves | Use |
 |---|---|---|
-| `gitAkaal/stalecut@v0` | on every 0.x release (the tag is moved by hand at release) | try it, once the first release has created it |
-| `gitAkaal/stalecut@v0.5.1` | never | stable behaviour |
+| `gitAkaal/stalecut@v0` | on every 0.x release (the tag is moved by hand at release) | try it |
+| `gitAkaal/stalecut@v0.6.0` | never | stable behaviour |
 | `gitAkaal/stalecut@<full commit SHA>` | never | what Stalecut's own rules ask of any third-party action |
 
-The `v0` and `v0.5.1` tags exist only after the next release. Until then, pin a full commit SHA of this repository. While Stalecut is 0.x, behaviour can change between minor versions, so read the changelog before moving a pinned ref.
+The `v0` tag moves to each 0.x release; `v0.6.0` never moves. For the strictest pin, use a full commit SHA. While Stalecut is 0.x, behaviour can change between minor versions, so read the changelog before moving a pinned ref.
 
 ## Security
 

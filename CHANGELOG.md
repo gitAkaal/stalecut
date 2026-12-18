@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.0 - unreleased
+## 0.6.0 - 2026-12-18
 - GitHub Action: `action.yml` builds the map on a pull request and posts one comment with the certain, likely and ask findings in the changed code. Free, no API key. Fork pull requests get the report in the job summary instead. Setup and an optional full AI review workflow: `docs/github-action.md`.
 - Exports: `exports/REVIEW.md` for Claude Code's built-in `/code-review`, and `exports/AGENTS.md` for Codex, Cursor and other agents, generated from `core.md`; CI fails if they go stale. See `docs/exports.md`.
 - Map: far less noise on Spring, JPA and Thymeleaf apps. On spring-petclinic the "ask" list went from 289 symbols to 22, with none marked certain. Framework handlers, entity fields and accessors, Jackson and validation members, template properties and same-class calls are now read as uses, with the reason named. A call is bound to its own class only when no other symbol of that name is in the file, so a Kotlin overload or outer function never loses its protection. `@Disabled` on a class covers its tests.

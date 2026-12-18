@@ -30,7 +30,7 @@ for (const [name, text] of Object.entries(files)) {
   const file = join(here, name);
   if (process.argv.includes("--check")) {
     let now = "";
-    try { now = readFileSync(file, "utf8").replace(/\r\n/g, "\n"); } catch {}
+    try { now = readFileSync(file, "utf8").replace(/\r\n/g, "\n"); } catch (e) { if (e.code !== "ENOENT") throw e; }
     if (now !== text) { console.error(`exports/${name} differs from core.md. Run \`node exports/generate.mjs\` and commit the result.`); bad = true; }
   } else writeFileSync(file, text);
 }

@@ -4,10 +4,10 @@ Two files in `exports/` carry the rules from `skills/stalecut/references/core.md
 
 | File | Copy to | Read by |
 |---|---|---|
-| `exports/REVIEW.md` | `REVIEW.md` in the repo root, on the default branch | Claude Code `/code-review` (2.1.333 or later) |
+| `exports/REVIEW.md` | `REVIEW.md` in the repo root, on the default branch | Claude Code `/code-review`, 2.1.333 or later ([changelog](https://claude.com/changelog/code-review-follows-review-md)) |
 | `exports/AGENTS.md` | `AGENTS.md` in the repo root (append if you have one) | Codex, Cursor, Copilot and other agents that read AGENTS.md |
 
-Cursor reads a root `AGENTS.md` as it is, so it needs no `.cursor/rules/*.mdc` file. If you prefer one, copy the same text into `.cursor/rules/stalecut.mdc` under a frontmatter block with `alwaysApply: true`.
+Recent Cursor versions read a root `AGENTS.md` (check Cursor's rules docs for your version), so it should need no `.cursor/rules/*.mdc` file. If yours does not, or you prefer one, copy the same text into `.cursor/rules/stalecut.mdc` under a frontmatter block with `alwaysApply: true`.
 
 ## How they stay current
 

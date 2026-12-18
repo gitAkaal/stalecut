@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.1 - unreleased
+## 0.5.1 - 2026-12-18
 - Fix: a config file the parser refuses (an XML file with an external entity, for example) now makes the symbols of the languages that read it "ask" (every symbol if that is unknown), and the reason names every refused file. Before, its mentions were dropped without a word, and a symbol it named could be called certain.
 - Fix: `cards` always sends at least one card, so a card longer than the budget can no longer keep `cards --resume` looping.
 - Fix: card text strips the C1 control characters (U+0080 to U+009F) as well as the C0 ones, and the bidi controls (U+202A to U+202E, U+2066 to U+2069, U+200E, U+200F).

@@ -13948,6 +13948,9 @@ var package_default = {
     "tree-sitter-typescript": "0.23.2",
     "web-tree-sitter": "0.27.3",
     yaml: "2.9.1"
+  },
+  overrides: {
+    "npm-check-updates": "23.1.1"
   }
 };
 

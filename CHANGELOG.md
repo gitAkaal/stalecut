@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Map development: `npm-check-updates`, which the Kotlin parser package lists as a dependency, is overridden to 23.1.1 (GHSA-xm8c-hvjf-c5q9, moderate). The installed skill has never contained the package; the bundle changes only because it embeds `map/package.json`.
+
 ## 0.6.0 - 2026-12-18
 - GitHub Action: `action.yml` builds the map on a pull request and posts one comment with the certain, likely and ask findings in the changed code. Free, no API key. Fork pull requests get the report in the job summary instead. Setup and an optional full AI review workflow: `docs/github-action.md`.
 - Exports: `exports/REVIEW.md` for Claude Code's built-in `/code-review`, and `exports/AGENTS.md` for Codex, Cursor and other agents, generated from `core.md`; CI fails if they go stale. See `docs/exports.md`.

@@ -52,4 +52,5 @@ Report a way around any of this as described at the top.
 - Dependabot alerts and security updates are on, and Dependabot keeps the workflow actions up to date.
 - Workflow actions are pinned to full commit hashes, only GitHub's own actions and the Scorecard action may run, every workflow starts with no token permissions and asks only for what it needs, and checkouts don't keep the token.
 - Secret scanning with push protection is on. Changes reach `main` only through a squash-merged pull request whose checks (tests, CodeQL, dependency review) pass; `main` can't be force-pushed or deleted, and release tags (`v*`) can't be moved or deleted.
+- From the first release after 0.6.0, each release has `stalecut-<tag>.tar.gz` and its signed build provenance (`.intoto.jsonl`). Check a download with `gh attestation verify stalecut-<tag>.tar.gz --repo gitAkaal/stalecut`.
 - Workflows from first-time and outside contributors need approval before they run.

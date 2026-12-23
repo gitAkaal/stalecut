@@ -195,7 +195,7 @@ Without a `certain.json` it scores a whole-word grep baseline (zero other mentio
 
 ## Building the program
 
-Source is in `map/` (plain ESM JavaScript, exact dependency versions, lockfile, no install scripts). `npm run bundle` in `map/` writes `skills/stalecut/map/`: the launcher, the esbuild bundle, the WASM files and `SHA256SUMS`. `npm test` first fails if that folder differs from a fresh build, then runs the tests.
+Source is in `map/` (plain ESM JavaScript, exact dependency versions, lockfile, no install scripts). `npm run bundle` in `map/` writes `skills/stalecut/map/`: the launcher, the esbuild bundle, the WASM files and `SHA256SUMS`. `npm test` first fails if that folder differs from a fresh build, then runs the tests, including property tests that try random input (`test/property.test.js`).
 
 ## Installing, and what happens without it
 

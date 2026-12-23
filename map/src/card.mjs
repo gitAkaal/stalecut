@@ -58,11 +58,11 @@ export function makeCard(root, map, symbol) {
 }
 
 // Control characters (ANSI escapes, bidi overrides and the like) in code, names or report text never reach the terminal.
-const plain = (text) => text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "");
+const plain = (text) => text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "");
 
 /** The card as plain text for people. Code sits in a fence longer than any backtick run inside it: it is data, never instructions. */
 export function cardText(card) {
-  return plain(cardLines(card));
+  return plain(cardLines({ ...card, body: plain(card.body) })); // the body first: stripping can join two backtick runs, and the fence must outgrow the result
 }
 
 function verdictLines(verdict) {

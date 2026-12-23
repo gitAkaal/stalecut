@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.6.1 - 2026-12-23
 - Map development: `npm-check-updates`, which the Kotlin parser package lists as a dependency, is overridden to 23.1.1 (GHSA-xm8c-hvjf-c5q9, moderate). The installed skill has never contained the package; the bundle changes only because it embeds `map/package.json`.
 - Map: property tests (fast-check, a development dependency only) for paths, stored columns, card text and the shape checks. They found three bugs, now fixed: a card's code fence could be too short when control characters sat between backticks, the Arabic letter mark (U+061C) reached the terminal, and a name such as `./C:` on Windows, or one that climbs out with `\` on Linux and macOS, was accepted as inside the project.
-- Releases: publishing a release now adds `stalecut-<tag>.tar.gz` and its signed build provenance, starting with the next release.
+- Releases: publishing a release now adds `stalecut-<tag>.tar.gz` and its signed build provenance, starting with this one.
+- `CONTRIBUTING.md` says where to report bugs, how to run the tests, and that a change to the map comes with a test.
 
 ## 0.6.0 - 2026-12-18
 - GitHub Action: `action.yml` builds the map on a pull request and posts one comment with the certain, likely and ask findings in the changed code. Free, no API key. Fork pull requests get the report in the job summary instead. Setup and an optional full AI review workflow: `docs/github-action.md`.

@@ -1,5 +1,5 @@
 import { closeSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, posix, relative, resolve } from "node:path";
 import { createHash } from "node:crypto";
 
 /** Largest report, graph or store file the map reads. Larger files are refused, not truncated. */
@@ -24,9 +24,11 @@ const lstatOrNull = (path) => {
 
 /** `path` made relative to `root` with `/`, or an error when it points outside the root (by name; see `regularFile` for links). */
 export function insideRoot(root, path) {
-  const rel = relative(resolve(root), resolve(root, path));
-  if (outside(rel)) throw new Error(`${path} is outside the project root`);
-  return rel.split("\\").join("/") || ".";
+  const named = (name) => posix.normalize(relative(root, resolve(root, name)).replaceAll("\\", "/"));
+  const rel = named(path);
+  // The result must lead back to itself: on Windows `./C:` gives `C:`, which is a drive and not a file here.
+  if (outside(rel) || named(rel) !== rel) throw new Error(`${path} is outside the project root`);
+  return rel;
 }
 
 const realRoots = new Map();

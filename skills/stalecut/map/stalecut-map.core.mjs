@@ -7377,7 +7377,7 @@ import { join as join2 } from "node:path";
 
 // src/inputs.mjs
 import { closeSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, posix, relative, resolve } from "node:path";
 import { createHash } from "node:crypto";
 var MAX_INPUT_BYTES = 64 * 1024 * 1024;
 var MAX_LINE = 2e3;
@@ -7394,9 +7394,10 @@ var lstatOrNull = (path2) => {
   }
 };
 function insideRoot(root, path2) {
-  const rel = relative(resolve(root), resolve(root, path2));
-  if (outside(rel)) throw new Error(`${path2} is outside the project root`);
-  return rel.split("\\").join("/") || ".";
+  const named = (name2) => posix.normalize(relative(root, resolve(root, name2)).replaceAll("\\", "/"));
+  const rel = named(path2);
+  if (outside(rel) || named(rel) !== rel) throw new Error(`${path2} is outside the project root`);
+  return rel;
 }
 var realRoots = /* @__PURE__ */ new Map();
 var realDirs = /* @__PURE__ */ new Map();
@@ -7510,7 +7511,7 @@ function mermaid(modules) {
 }
 
 // src/resolve.mjs
-import { posix } from "node:path";
+import { posix as posix2 } from "node:path";
 function makeWorld(files) {
   const byFile = new Map(files.map((f) => [f.path, f]));
   const tops = /* @__PURE__ */ new Map();
@@ -7529,7 +7530,7 @@ function makeIndex(files) {
   const nsOf = /* @__PURE__ */ new Map();
   const add2 = (map, key, path2) => (map.get(key) ?? map.set(key, []).get(key)).push(path2);
   for (const { path: path2, extracted: extracted2 } of files) {
-    add2(dirs, posix.dirname(path2), path2);
+    add2(dirs, posix2.dirname(path2), path2);
     if (!extracted2.namespace) continue;
     nsOf.set(path2, extracted2.namespace);
     add2(namespaces, extracted2.namespace, path2);
@@ -7776,7 +7777,7 @@ function refObject(gen, k) {
 }
 
 // src/langs/go.mjs
-import { posix as posix2 } from "node:path";
+import { posix as posix3 } from "node:path";
 
 // src/extract.mjs
 import { createHash as createHash2 } from "node:crypto";
@@ -7928,7 +7929,7 @@ var go_default = {
     const best = matches.sort((a, b) => b.length - a.length)[0];
     return best ? dirs.get(best).filter((p) => !p.endsWith("_test.go")) : [];
   },
-  scopeFiles: (file, { dirs }) => dirs.get(posix2.dirname(file))
+  scopeFiles: (file, { dirs }) => dirs.get(posix3.dirname(file))
 };
 
 // src/langs/jvm.mjs
@@ -8145,7 +8146,7 @@ var kotlin_default = {
 };
 
 // src/langs/python.mjs
-import { posix as posix3 } from "node:path";
+import { posix as posix4 } from "node:path";
 var DECL_PARENTS3 = /^(function_definition|class_definition|keyword_argument|default_parameter|typed_default_parameter)$/;
 var isDunder = (name2) => /^__\w+__$/.test(name2);
 function decorators(outer) {
@@ -8213,9 +8214,9 @@ var python_default = {
   imports: importBindings3,
   targets(spec, from, { paths: paths2 }) {
     const dots = spec.match(/^\.*/)[0].length;
-    let base = dots ? posix3.dirname(from) : "";
-    for (let i2 = 1; i2 < dots; i2++) base = posix3.dirname(base);
-    const stem = posix3.join(base, ...spec.slice(dots).split(".").filter(Boolean));
+    let base = dots ? posix4.dirname(from) : "";
+    for (let i2 = 1; i2 < dots; i2++) base = posix4.dirname(base);
+    const stem = posix4.join(base, ...spec.slice(dots).split(".").filter(Boolean));
     const found = [`${stem}.py`, `${stem}/__init__.py`].find((p) => paths2.has(p));
     return found ? [found] : [];
   },
@@ -8223,7 +8224,7 @@ var python_default = {
 };
 
 // src/langs/typescript.mjs
-import { posix as posix4 } from "node:path";
+import { posix as posix5 } from "node:path";
 var TOP = {
   function_declaration: "function",
   generator_function_declaration: "function",
@@ -8327,7 +8328,7 @@ var typescript_default = {
   },
   targets(spec, from, { paths: paths2 }) {
     if (!spec.startsWith(".")) return [];
-    const base = posix4.join(posix4.dirname(from), spec);
+    const base = posix5.join(posix5.dirname(from), spec);
     const stem = base.replace(/\.[mc]?[jt]sx?$/, "");
     const found = [base, ...EXTENSIONS.map((e) => stem + e), ...EXTENSIONS.map((e) => `${stem}/index${e}`)].find((p) => paths2.has(p));
     return found ? [found] : [];
@@ -8537,9 +8538,9 @@ function makeCard(root, map, symbol2) {
   const { id, name: name2, kind, file, span: span2, visibility, roots } = symbol2;
   return { symbol: { id, name: name2, kind, file, span: span2, visibility, roots }, signature: lines2[0].trim(), body: cap(lines2).join("\n"), refs: refs2, refsTotal: mine.length, hidden, findings, verdict };
 }
-var plain2 = (text2) => text2.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "");
+var plain2 = (text2) => text2.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "");
 function cardText(card) {
-  return plain2(cardLines(card));
+  return plain2(cardLines({ ...card, body: plain2(card.body) }));
 }
 function verdictLines(verdict) {
   if (!verdict) return [];
@@ -8739,7 +8740,7 @@ function checkBaseline(root, map, file) {
 }
 
 // src/build-files.mjs
-import { posix as posix5 } from "node:path";
+import { posix as posix6 } from "node:path";
 
 // node_modules/fast-xml-parser/src/util.js
 var nameStartChar = ":A-Za-z_\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u02FF\\u0370-\\u037D\\u037F-\\u1FFF\\u200C-\\u200D\\u2070-\\u218F\\u2C00-\\u2FEF\\u3001-\\uD7FF\\uF900-\\uFDCF\\uFDF0-\\uFFFD";
@@ -13890,7 +13891,7 @@ function maven(source) {
 function go(source, dir) {
   const name2 = /^module\s+(\S+)/m.exec(source)?.[1];
   const required = [...source.matchAll(GO_REQUIRE)].map((m) => ({ name: m[1] }));
-  const replaced = [...source.matchAll(GO_REPLACE)].map((m) => ({ path: posix5.join(dir, m[1]) }));
+  const replaced = [...source.matchAll(GO_REPLACE)].map((m) => ({ path: posix6.join(dir, m[1]) }));
   return { name: name2, deps: [...required, ...replaced] };
 }
 function python(source) {
@@ -13908,7 +13909,7 @@ var BUILD_FILES = {
   "go.mod": { build: "go", read: go, key: (n) => n },
   "pyproject.toml": { build: "python", read: python, key: pythonName }
 };
-var isBuildFile = (path2) => Object.hasOwn(BUILD_FILES, posix5.basename(path2));
+var isBuildFile = (path2) => Object.hasOwn(BUILD_FILES, posix6.basename(path2));
 
 // src/cache.mjs
 import { createHash as createHash4 } from "node:crypto";
@@ -13931,11 +13932,12 @@ var package_default = {
   scripts: {
     bundle: "node bundle.mjs",
     perf: "node perf.mjs",
-    test: 'node bundle.mjs --check && node --test "test/*.test.mjs"'
+    test: 'node bundle.mjs --check && node --test "test/*.test.{js,mjs}"'
   },
   devDependencies: {
     ajv: "8.20.0",
-    esbuild: "0.28.2"
+    esbuild: "0.28.2",
+    "fast-check": "5.0.1"
   },
   dependencies: {
     "@tree-sitter-grammars/tree-sitter-kotlin": "1.1.0",
@@ -14125,7 +14127,7 @@ function readGraphify(root, path2, symbols) {
 }
 
 // src/hidden/engine.mjs
-import { posix as posix7 } from "node:path";
+import { posix as posix8 } from "node:path";
 
 // src/scan.mjs
 import { createHash as createHash5 } from "node:crypto";
@@ -14170,7 +14172,7 @@ function readSource(root, path2) {
 }
 
 // src/hidden/bind.mjs
-import { posix as posix6 } from "node:path";
+import { posix as posix7 } from "node:path";
 
 // hidden/go.json
 var go_default2 = {
@@ -14506,7 +14508,7 @@ function fqnHits(world, record, raw) {
 }
 function filesFor(world, record, raw, from) {
   const value = stemOf(raw.replace(/^(classpath\*?:|file:)/, "")).replace(/\/index$/, "");
-  const relative2 = value.startsWith(".") ? posix6.join(posix6.dirname(from), value) : value.replace(/^\/+/, "");
+  const relative2 = value.startsWith(".") ? posix7.join(posix7.dirname(from), value) : value.replace(/^\/+/, "");
   const first = relative2.split("/");
   const wanted = [relative2, OUTPUT_DIRS2.has(first[0]) ? first.slice(1).join("/") : null].filter(Boolean);
   const { whole, suffix } = world.stems();
@@ -14628,7 +14630,7 @@ function implicitRoots(rules, parsed) {
   const goFiles = parsed.filter((f) => f.lang.code === "go");
   const methods = /* @__PURE__ */ new Map();
   for (const s of goFiles.flatMap((f) => f.extracted.symbols).filter((x) => x.kind === "method")) {
-    const key = `${posix7.dirname(s.file)}|${s.id.split("#")[1].split(".")[0]}`;
+    const key = `${posix8.dirname(s.file)}|${s.id.split("#")[1].split(".")[0]}`;
     (methods.get(key) ?? methods.set(key, /* @__PURE__ */ new Map()).get(key)).set(s.name, s);
   }
   const added = /* @__PURE__ */ new Map();
@@ -14743,13 +14745,13 @@ async function parseEntry(lang, path2, source, parse2) {
 }
 
 // src/modules.mjs
-import { posix as posix8 } from "node:path";
+import { posix as posix9 } from "node:path";
 var BUILDS_FOR = { typescript: ["npm"], tsx: ["npm"], javascript: ["npm"], python: ["python"], go: ["go"], kotlin: ["gradle", "maven"], java: ["gradle", "maven"] };
 var SOURCES2 = ["build-file", "imports", "jdeps"];
-var dirOf2 = (path2) => posix8.dirname(path2);
+var dirOf2 = (path2) => posix9.dirname(path2);
 var within = (dir, path2) => dir === "." || path2.startsWith(`${dir}/`);
 function readModule(root, entry) {
-  const spec = BUILD_FILES[posix8.basename(entry.path)];
+  const spec = BUILD_FILES[posix9.basename(entry.path)];
   const source = readSource(root, entry.path);
   const dir = dirOf2(entry.path);
   let read = { name: void 0, deps: [] };
@@ -14764,7 +14766,7 @@ function readModule(root, entry) {
 function declaredEdges(found) {
   const byName = new Map(found.map((m) => [m.id, m]));
   const byDir = new Map(found.map((m) => [`${m.build}:${m.path}`, m]));
-  return found.flatMap((m) => m.deps.map((d) => d.path === void 0 ? byName.get(`${m.build}:${m.key(d.name)}`) : byDir.get(`${m.build}:${posix8.normalize(d.path)}`)).filter((to) => to && to !== m).map((to) => [m.id, to.id, "build-file"]));
+  return found.flatMap((m) => m.deps.map((d) => d.path === void 0 ? byName.get(`${m.build}:${m.key(d.name)}`) : byDir.get(`${m.build}:${posix9.normalize(d.path)}`)).filter((to) => to && to !== m).map((to) => [m.id, to.id, "build-file"]));
 }
 var deepest = (found, file) => found.filter((m) => BUILDS_FOR[file.lang]?.includes(m.build) && within(m.path, file.path)).sort((a, b) => b.path.length - a.path.length)[0];
 function importEdges(fileDeps, moduleOf) {
@@ -14784,7 +14786,7 @@ function moduleRecords(found, edges) {
 }
 function buildModules({ root, entries, files, fileDeps }) {
   const seen = /* @__PURE__ */ new Set();
-  const found = entries.filter((e) => Object.hasOwn(BUILD_FILES, posix8.basename(e.path))).map((e) => readModule(root, e)).filter((m) => !seen.has(m.id) && seen.add(m.id));
+  const found = entries.filter((e) => Object.hasOwn(BUILD_FILES, posix9.basename(e.path))).map((e) => readModule(root, e)).filter((m) => !seen.has(m.id) && seen.add(m.id));
   const moduleOf = /* @__PURE__ */ new Map();
   for (const file of files) {
     file.module = deepest(found, file)?.id ?? null;
@@ -18889,7 +18891,7 @@ async function serveJobs() {
 
 // src/reports/index.mjs
 import { readdirSync as readdirSync4 } from "node:fs";
-import { extname as extname2, join as join6, posix as posix10 } from "node:path";
+import { extname as extname2, join as join6, posix as posix11 } from "node:path";
 
 // src/reports/json-tools.mjs
 var list2 = (value) => Array.isArray(value) ? value : [];
@@ -18934,7 +18936,7 @@ function classifyJson(data) {
 }
 
 // src/reports/locate.mjs
-import { posix as posix9 } from "node:path";
+import { posix as posix10 } from "node:path";
 var KINDS_BY_RULE = {
   UnusedPrivateMethod: ["method", "function"],
   UnusedMethod: ["method", "function"],
@@ -18949,12 +18951,12 @@ var normal = (path2) => path2.split("\\").join("/").replace(/^\.\//, "");
 var size = (symbol2) => symbol2.span[1] - symbol2.span[0];
 function makeLocator(files, symbols) {
   const byBase = /* @__PURE__ */ new Map();
-  for (const f of files) byBase.set(posix9.basename(f.path), [...byBase.get(posix9.basename(f.path)) ?? [], f.path]);
+  for (const f of files) byBase.set(posix10.basename(f.path), [...byBase.get(posix10.basename(f.path)) ?? [], f.path]);
   const byFile = /* @__PURE__ */ new Map();
   for (const s of symbols) byFile.set(s.file, [...byFile.get(s.file) ?? [], s]);
   const fileOf2 = (path2) => {
     const n = normal(String(path2));
-    const fits = (byBase.get(posix9.basename(n)) ?? []).filter((p) => p === n || n.endsWith(`/${p}`) || p.endsWith(`/${n}`));
+    const fits = (byBase.get(posix10.basename(n)) ?? []).filter((p) => p === n || n.endsWith(`/${p}`) || p.endsWith(`/${n}`));
     return fits.length === 1 ? fits[0] : void 0;
   };
   const inFile = (file) => byFile.get(file) ?? [];
@@ -19036,7 +19038,7 @@ function listReports(root, dir) {
   const found = [];
   const walk = (rel, depth) => {
     for (const entry of readdirSync4(join6(root, rel), { withFileTypes: true })) {
-      const path2 = posix10.join(rel, entry.name);
+      const path2 = posix11.join(rel, entry.name);
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory() && depth < MAX_DEPTH) walk(path2, depth + 1);
       else if (entry.isFile() && EXTENSIONS2.has(extname2(entry.name))) found.push(path2);

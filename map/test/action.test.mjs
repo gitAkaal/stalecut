@@ -82,7 +82,12 @@ test("the machine report has a stable versioned schema and safe action outputs",
   assert.match(outputs, /^report_path=\/tmp\/stalecut-report\.json$/m);
   assert.match(outputs, /^finding_count=3$/m);
   const summary = JSON.parse(outputs.match(/^summary_json=(.*)$/m)[1]);
-  assert.deepEqual(summary, { schema_version: 1, status: "complete", summary: report.summary });
+  assert.deepEqual(summary, {
+    schema_version: 1,
+    status: "complete",
+    summary: report.summary,
+    license_context: { status: "not_detected", review_required: true, identifiers: [] },
+  });
   assert.throws(() => formatOutputs(report, "/tmp/report\ninjected=value"), /cannot contain a newline/);
   assert.equal(toJsonReport({ found: [], failed: true }).status, "failed");
 });
@@ -124,7 +129,9 @@ test("end to end on a real checkout: the PR's new function is found, an old one 
   assert.equal(machine.schema_version, 1);
   assert.equal(machine.status, "complete");
   assert.equal(machine.summary.total, 1);
+  assert.equal(machine.license_context.status, "not_detected");
   assert.match(machine.findings[0].symbol, /addedByPr/);
+  assert.match(text, /No supported license declaration was detected/);
   assert.match(readFileSync(outputs, "utf8"), new RegExp(`^report_path=${json.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"));
   assert.equal(git("worktree", "list").split("\n").length, 1);
   assert.equal(git("status", "--porcelain", "--untracked-files=no"), "");

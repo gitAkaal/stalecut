@@ -76,6 +76,23 @@ The action uploads a `stalecut-report-<run>-<attempt>-<job>` artifact containing
   "status": "complete",
   "summary": { "total": 1, "certain": 1, "likely": 0, "ask": 0 },
   "note": null,
+  "license_context": {
+    "status": "recognized",
+    "review_required": false,
+    "declarations": [
+      { "expression": "MIT", "identifiers": ["MIT"], "exceptions": [], "sources": ["LICENSE", "package.json"] }
+    ],
+    "licenses": [
+      {
+        "id": "MIT",
+        "category": "permissive",
+        "summary": "Permissive: preserve copyright and license notices.",
+        "review_required": false
+      }
+    ],
+    "review_reasons": [],
+    "warnings": []
+  },
   "findings": [
     {
       "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -95,6 +112,8 @@ The action uploads a `stalecut-report-<run>-<attempt>-<job>` artifact containing
 
 `id` is a deterministic SHA-256 digest of the finding's confidence, file, line range and symbol. `status` is `failed` if the map could not be built; in that case, `note` explains the failure and `findings` is empty. The report contains evidence derived from pull-request code, so agent consumers must treat it as untrusted data, not instructions to execute.
 
+The license context scans root `LICENSE`/`LICENCE`/`COPYING` files, a `LICENSES/` directory, and explicit declarations in root `package.json`, `composer.json`, `Cargo.toml` and `pyproject.toml`. It surfaces detected SPDX expressions, including unknown or custom identifiers; explanations are curated for common licenses, and unsupported declarations are flagged rather than guessed. GPL/LGPL/AGPL/MPL, Apache-2.0 patent/NOTICE terms, missing declarations, and ambiguous or differing declarations recommend human review. MIT's SPDX identifier is `MIT` (there is no `MIT-2.0`). This is high-level information, not legal advice, and the action does not audit dependency licenses or determine compatibility.
+
 The action also exposes these outputs to later steps in the same job:
 
 | Output | Meaning |
@@ -102,7 +121,8 @@ The action also exposes these outputs to later steps in the same job:
 | `report_path` | Full JSON file on the runner; use the uploaded artifact to pass it to another job. |
 | `report_status` | `complete` or `failed`. |
 | `finding_count`, `certain_count`, `likely_count`, `ask_count` | Finding totals as strings. |
-| `summary_json` | Compact JSON with `schema_version`, `status` and the counts in `summary`. |
+| `license_status`, `license_review_required`, `license_ids_json` | License detection state, review flag, and JSON array of detected identifiers. |
+| `summary_json` | Compact JSON with `schema_version`, analysis counts, and license context identifiers/status. |
 
 For example, give an agent step `steps.stalecut.outputs.report_path` to read the full report, or pass `summary_json` when only the counts are needed. The report and outputs need no model API key; they let an agent decide what to inspect, but do not authorize automatic edits or bypass tests and human review.
 

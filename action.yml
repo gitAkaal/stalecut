@@ -1,5 +1,5 @@
 name: Stalecut
-description: Finds code a pull request adds, changes or leaves unreferenced, and comments on it. Free, no API key.
+description: Finds unused code, adds license context, and comments on pull requests. Free, no API key.
 author: gitAkaal
 branding:
   icon: scissors
@@ -44,6 +44,15 @@ outputs:
   ask_count:
     description: Ask-level findings in the report.
     value: ${{ steps.report.outputs.ask_count }}
+  license_status:
+    description: "recognized, review_required, or not_detected."
+    value: ${{ steps.report.outputs.license_status }}
+  license_review_required:
+    description: Whether license detection recommends human review.
+    value: ${{ steps.report.outputs.license_review_required }}
+  license_ids_json:
+    description: JSON array of detected SPDX license identifiers.
+    value: ${{ steps.report.outputs.license_ids_json }}
   summary_json:
     description: Compact JSON summary with schema version, status and finding counts.
     value: ${{ steps.report.outputs.summary_json }}

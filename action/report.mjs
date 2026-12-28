@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { detectLicenses } from "./license.mjs";
 
 export const MARKER = "<!-- stalecut-report -->";
 const HOME = "https://github.com/gitAkaal/stalecut";
@@ -81,10 +82,33 @@ export function pick(headUnused, baseUnused, changed) {
 const item = (f) => `- ${codeSpan(`${f.file}:${f.span[0]}`)} ${codeSpan(f.symbol.slice(f.symbol.indexOf("#") + 1))}: ${escapeText(f.reasons.join("; "))} (${WHY[f.why]})`;
 
 /** The markdown: one marker line, the findings capped per level, a note if any, and the credit line. `cap` is per level. */
-export function formatReport(found, { cap = 10, note = "", failed = false } = {}) {
+export function formatLicenseContext(licenses) {
+  const lines = ["### License context", ""];
+  if (!licenses.declarations.length) {
+    lines.push("No supported license declaration was detected.");
+  } else {
+    for (const declaration of licenses.declarations) {
+      lines.push(`- ${codeSpan(declaration.expression)} — ${declaration.sources.map(codeSpan).join(", ")}`);
+    }
+    for (const license of licenses.licenses) {
+      lines.push(`  - ${codeSpan(license.id)} (${escapeText(license.category)}): ${escapeText(license.summary)}`);
+    }
+  }
+  if (licenses.review_required) {
+    lines.push("", `**Manual review recommended:** ${licenses.review_reasons.map(escapeText).join(" ")}`);
+  } else {
+    lines.push("", "No human-review flag was raised by this scan. Confirm notices and obligations for your use.");
+  }
+  if (licenses.warnings.length) lines.push("", `**Scan notes:** ${licenses.warnings.map(escapeText).join(" ")}`);
+  lines.push("", "_High-level information only; not legal advice. Check the complete license text and how the software is used._");
+  return lines.join("\n");
+}
+
+export function formatReport(found, { cap = 10, note = "", failed = false, licenses = null } = {}) {
   const credit = `_Found by [Stalecut](${HOME})_`;
   const extra = note ? `\n${escapeText(note)}\n` : "";
-  if (!found.length) return `${MARKER}\n${failed ? "Stalecut could not check this PR." : "Stalecut found no new unused code in this PR."}\n${extra}\n${credit}\n`;
+  const licenseContext = licenses ? `\n${formatLicenseContext(licenses)}\n` : "";
+  if (!found.length) return `${MARKER}\n${failed ? "Stalecut could not check this PR." : "Stalecut found no new unused code in this PR."}\n${extra}${licenseContext}\n${credit}\n`;
   const groups = LEVELS.map((level) => [level, found.filter((f) => f.level === level)]).filter(([, list]) => list.length);
   const counts = groups.map(([level, list]) => `${list.length} ${level}`).join(", ");
   const body = groups.map(([level, list]) => {
@@ -93,11 +117,11 @@ export function formatReport(found, { cap = 10, note = "", failed = false } = {}
     const all = lines.join("\n");
     return level === "ask" ? `<details><summary>${HEAD.ask} (${list.length})</summary>\n\n${all}\n\n</details>` : `**${HEAD[level]}** (${list.length})\n\n${all}`;
   });
-  return `${MARKER}\n### Stalecut: ${counts}\n\n${body.join("\n\n")}\n${extra}\n${credit}\n`;
+  return `${MARKER}\n### Stalecut: ${counts}\n\n${body.join("\n\n")}\n${extra}${licenseContext}\n${credit}\n`;
 }
 
 /** A versioned machine-readable report for workflow and agent consumers. */
-export function toJsonReport({ found, note = "", failed = false }) {
+export function toJsonReport({ found, note = "", failed = false, licenses = null }) {
   const counts = Object.fromEntries(LEVELS.map((level) => [level, found.filter((f) => f.level === level).length]));
   return {
     schema_version: 1,
@@ -105,6 +129,7 @@ export function toJsonReport({ found, note = "", failed = false }) {
     status: failed ? "failed" : "complete",
     summary: { total: found.length, ...counts },
     note: note || null,
+    license_context: licenses,
     findings: found.map((f) => ({
       id: createHash("sha256").update(JSON.stringify([f.level, f.file, f.span[0], f.span[1], f.symbol])).digest("hex"),
       category: "unused_code",
@@ -123,7 +148,13 @@ export function toJsonReport({ found, note = "", failed = false }) {
 /** GitHub Action outputs stay small; the full report is available at `report_path` and as an artifact. */
 export function formatOutputs(report, reportPath) {
   if (/[\r\n]/.test(reportPath)) throw new Error("report path cannot contain a newline");
-  const summary = JSON.stringify({ schema_version: report.schema_version, status: report.status, summary: report.summary });
+  const license = report.license_context ?? { status: "not_detected", review_required: true, licenses: [] };
+  const summary = JSON.stringify({
+    schema_version: report.schema_version,
+    status: report.status,
+    summary: report.summary,
+    license_context: { status: license.status, review_required: license.review_required, identifiers: license.licenses.map((item) => item.id) },
+  });
   return [
     `report_path=${reportPath}`,
     `report_status=${report.status}`,
@@ -131,6 +162,9 @@ export function formatOutputs(report, reportPath) {
     `certain_count=${report.summary.certain}`,
     `likely_count=${report.summary.likely}`,
     `ask_count=${report.summary.ask}`,
+    `license_status=${license.status}`,
+    `license_review_required=${license.review_required}`,
+    `license_ids_json=${JSON.stringify(license.licenses.map((item) => item.id))}`,
     `summary_json=${summary}`,
     "",
   ].join("\n");
@@ -186,10 +220,12 @@ function main() {
     result = { found: [], failed: true, note: "The map could not be built; the job log has the details." };
   }
   const max = Math.min(Math.max(Number.parseInt(values.max, 10) || 10, 1), 100);
-  writeFileSync(values["comment-out"], fit(formatReport(result.found, { cap: max, note: result.note, failed: result.failed })));
-  writeFileSync(values["summary-out"], formatReport(result.found, { cap: 100, note: result.note, failed: result.failed }));
+  const licenses = detectLicenses(values.root);
+  const reportResult = { ...result, licenses };
+  writeFileSync(values["comment-out"], fit(formatReport(result.found, { cap: max, note: result.note, failed: result.failed, licenses })));
+  writeFileSync(values["summary-out"], formatReport(result.found, { cap: 100, note: result.note, failed: result.failed, licenses }));
   if (values["json-out"]) {
-    const report = toJsonReport(result);
+    const report = toJsonReport(reportResult);
     writeFileSync(values["json-out"], `${JSON.stringify(report, null, 2)}\n`);
     if (values["outputs-out"]) appendFileSync(values["outputs-out"], formatOutputs(report, values["json-out"]));
   }

@@ -25,6 +25,29 @@ inputs:
     description: Node for the reference map. It needs 22.22, 24.13, 25.3 or newer.
     default: "24"
 
+outputs:
+  report_path:
+    description: Path to the full JSON report on the runner.
+    value: ${{ steps.report.outputs.report_path }}
+  report_status:
+    description: "complete or failed."
+    value: ${{ steps.report.outputs.report_status }}
+  finding_count:
+    description: Total findings in the report.
+    value: ${{ steps.report.outputs.finding_count }}
+  certain_count:
+    description: Certain findings in the report.
+    value: ${{ steps.report.outputs.certain_count }}
+  likely_count:
+    description: Likely findings in the report.
+    value: ${{ steps.report.outputs.likely_count }}
+  ask_count:
+    description: Ask-level findings in the report.
+    value: ${{ steps.report.outputs.ask_count }}
+  summary_json:
+    description: Compact JSON summary with schema version, status and finding counts.
+    value: ${{ steps.report.outputs.summary_json }}
+
 runs:
   using: composite
   steps:
@@ -34,6 +57,7 @@ runs:
         package-manager-cache: false
 
     - name: Build the map and write the report
+      id: report
       shell: bash
       env:
         ACTION_PATH: ${{ github.action_path }}
@@ -46,8 +70,17 @@ runs:
           exit 1
         fi
         node "$ACTION_PATH/action/report.mjs" --root "$GITHUB_WORKSPACE" --base "$BASE_SHA" --max "$MAX_FINDINGS" \
-          --comment-out "$RUNNER_TEMP/stalecut-comment.md" --summary-out "$RUNNER_TEMP/stalecut-summary.md"
+          --comment-out "$RUNNER_TEMP/stalecut-comment.md" --summary-out "$RUNNER_TEMP/stalecut-summary.md" \
+          --json-out "$RUNNER_TEMP/stalecut-report.json" --outputs-out "$GITHUB_OUTPUT"
         cat "$RUNNER_TEMP/stalecut-summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload the JSON report
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: stalecut-report-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+        path: ${{ runner.temp }}/stalecut-report.json
+        if-no-files-found: error
+        retention-days: 7
 
     # A fork's pull request gets a read-only token, so the report stays in the job summary above.
     - name: Post or update the comment

@@ -1,8 +1,9 @@
 // Stalecut GitHub Action: the diff-aware report. It reuses the reference map (skills/stalecut/map) for every
 // verdict and only decides which findings belong to this pull request and how to print them safely.
-// Usage: node report.mjs --root DIR --base SHA --comment-out FILE --summary-out FILE [--max N]
+// Usage: node report.mjs --root DIR --base SHA --comment-out FILE --summary-out FILE [--json-out FILE --outputs-out FILE] [--max N]
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -13,6 +14,11 @@ const HOME = "https://github.com/gitAkaal/stalecut";
 const LEVELS = ["certain", "likely", "ask"];
 const HEAD = { certain: "Certain: nothing refers to these", likely: "Likely: public code nothing in the project uses", ask: "Ask: check by hand before changing" };
 const WHY = { added: "added or changed in this PR", orphaned: "no longer used after this PR" };
+const NEXT_STEP = {
+  certain: "Review the removal and run the project's tests before accepting it.",
+  likely: "Check for consumers outside this repository before removing or changing this public symbol.",
+  ask: "Check framework entry points, reflection, configuration and other indirect references before changing this symbol.",
+};
 const launcher = join(dirname(fileURLToPath(import.meta.url)), "..", "skills", "stalecut", "map", "stalecut-map.mjs");
 
 /** One line of plain text, at most `max` characters, with control characters turned into spaces. */
@@ -90,6 +96,46 @@ export function formatReport(found, { cap = 10, note = "", failed = false } = {}
   return `${MARKER}\n### Stalecut: ${counts}\n\n${body.join("\n\n")}\n${extra}\n${credit}\n`;
 }
 
+/** A versioned machine-readable report for workflow and agent consumers. */
+export function toJsonReport({ found, note = "", failed = false }) {
+  const counts = Object.fromEntries(LEVELS.map((level) => [level, found.filter((f) => f.level === level).length]));
+  return {
+    schema_version: 1,
+    tool: "stalecut",
+    status: failed ? "failed" : "complete",
+    summary: { total: found.length, ...counts },
+    note: note || null,
+    findings: found.map((f) => ({
+      id: createHash("sha256").update(JSON.stringify([f.level, f.file, f.span[0], f.span[1], f.symbol])).digest("hex"),
+      category: "unused_code",
+      confidence: f.level,
+      file: f.file,
+      line: f.span[0],
+      end_line: f.span[1],
+      symbol: f.symbol,
+      change: f.why,
+      evidence: f.reasons,
+      suggested_next_step: NEXT_STEP[f.level],
+    })),
+  };
+}
+
+/** GitHub Action outputs stay small; the full report is available at `report_path` and as an artifact. */
+export function formatOutputs(report, reportPath) {
+  if (/[\r\n]/.test(reportPath)) throw new Error("report path cannot contain a newline");
+  const summary = JSON.stringify({ schema_version: report.schema_version, status: report.status, summary: report.summary });
+  return [
+    `report_path=${reportPath}`,
+    `report_status=${report.status}`,
+    `finding_count=${report.summary.total}`,
+    `certain_count=${report.summary.certain}`,
+    `likely_count=${report.summary.likely}`,
+    `ask_count=${report.summary.ask}`,
+    `summary_json=${summary}`,
+    "",
+  ].join("\n");
+}
+
 const LIMIT = 60000;
 
 /** The comment cut to fit GitHub's 65,536-character limit, at a line boundary, with the credit kept. */
@@ -130,7 +176,7 @@ export function analyse(root, base) {
 }
 
 function main() {
-  const { values } = parseArgs({ options: { root: { type: "string" }, base: { type: "string" }, "comment-out": { type: "string" }, "summary-out": { type: "string" }, max: { type: "string", default: "10" } } });
+  const { values } = parseArgs({ options: { root: { type: "string" }, base: { type: "string" }, "comment-out": { type: "string" }, "summary-out": { type: "string" }, "json-out": { type: "string" }, "outputs-out": { type: "string" }, max: { type: "string", default: "10" } } });
   if (!/^[0-9a-f]{40,64}$/.test(values.base ?? "")) throw new Error("--base must be a full commit SHA");
   let result;
   try {
@@ -142,6 +188,11 @@ function main() {
   const max = Math.min(Math.max(Number.parseInt(values.max, 10) || 10, 1), 100);
   writeFileSync(values["comment-out"], fit(formatReport(result.found, { cap: max, note: result.note, failed: result.failed })));
   writeFileSync(values["summary-out"], formatReport(result.found, { cap: 100, note: result.note, failed: result.failed }));
+  if (values["json-out"]) {
+    const report = toJsonReport(result);
+    writeFileSync(values["json-out"], `${JSON.stringify(report, null, 2)}\n`);
+    if (values["outputs-out"]) appendFileSync(values["outputs-out"], formatOutputs(report, values["json-out"]));
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

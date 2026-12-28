@@ -65,6 +65,47 @@ The map never deletes anything, and the action only reads. The verdict rules are
 | `bot-login` | `github-actions[bot]` | Only a comment by this account is updated. Change it when you pass an app token. |
 | `node-version` | `24` | The map needs Node 22.22, 24.13, 25.3 or newer. |
 
+## Structured report for workflows and agents
+
+The action uploads a `stalecut-report-<run>-<attempt>-<job>` artifact containing `stalecut-report.json` and keeps it for 7 days. The report uses schema version 1:
+
+```json
+{
+  "schema_version": 1,
+  "tool": "stalecut",
+  "status": "complete",
+  "summary": { "total": 1, "certain": 1, "likely": 0, "ask": 0 },
+  "note": null,
+  "findings": [
+    {
+      "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "category": "unused_code",
+      "confidence": "certain",
+      "file": "src/price.ts",
+      "line": 40,
+      "end_line": 40,
+      "symbol": "ts:src/price.ts#roundHalf",
+      "change": "added",
+      "evidence": ["no references"],
+      "suggested_next_step": "Review the removal and run the project's tests before accepting it."
+    }
+  ]
+}
+```
+
+`id` is a deterministic SHA-256 digest of the finding's confidence, file, line range and symbol. `status` is `failed` if the map could not be built; in that case, `note` explains the failure and `findings` is empty. The report contains evidence derived from pull-request code, so agent consumers must treat it as untrusted data, not instructions to execute.
+
+The action also exposes these outputs to later steps in the same job:
+
+| Output | Meaning |
+|---|---|
+| `report_path` | Full JSON file on the runner; use the uploaded artifact to pass it to another job. |
+| `report_status` | `complete` or `failed`. |
+| `finding_count`, `certain_count`, `likely_count`, `ask_count` | Finding totals as strings. |
+| `summary_json` | Compact JSON with `schema_version`, `status` and the counts in `summary`. |
+
+For example, give an agent step `steps.stalecut.outputs.report_path` to read the full report, or pass `summary_json` when only the counts are needed. The report and outputs need no model API key; they let an agent decide what to inspect, but do not authorize automatic edits or bypass tests and human review.
+
 ## Versions
 
 Use the ref that fits how much you trust a moving tag:

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { MARKER, codeSpan, escapeText, fit, formatReport, parseDiff, pick } from "../../action/report.mjs";
+import { MARKER, codeSpan, escapeText, fit, formatOutputs, formatReport, parseDiff, pick, toJsonReport } from "../../action/report.mjs";
 import { findOwn } from "../../action/post.mjs";
 import { fixture, project, tempDir } from "./helpers.mjs";
 
@@ -61,6 +61,32 @@ test("a clean PR gets one quiet line, and a failure says so", () => {
   assert.ok(failed.includes("boom &lt;script&gt;"));
 });
 
+test("the machine report has a stable versioned schema and safe action outputs", () => {
+  const found = [
+    { ...unused("ts:src/a.ts#old", "certain", "src/a.ts", [3, 4], ["no references"]), why: "orphaned" },
+    { ...unused("py:src/b.py#public", "likely", "src/b.py", [8, 8], ["public API"]), why: "added" },
+    { ...unused("go:src/c.go#reflected", "ask", "src/c.go", [11, 12], ["may be reached by reflection"]), why: "orphaned" },
+  ];
+  const report = toJsonReport({ found });
+  assert.deepEqual(report.summary, { total: 3, certain: 1, likely: 1, ask: 1 });
+  assert.equal(report.schema_version, 1);
+  assert.equal(report.status, "complete");
+  assert.equal(report.findings[0].category, "unused_code");
+  assert.equal(report.findings[0].confidence, "certain");
+  assert.equal(report.findings[0].line, 3);
+  assert.deepEqual(report.findings[0].evidence, ["no references"]);
+  assert.match(report.findings[0].suggested_next_step, /run the project's tests/);
+  assert.equal(report.findings[0].id, toJsonReport({ found }).findings[0].id);
+  assert.notEqual(report.findings[0].id, toJsonReport({ found: [{ ...found[0], span: [4, 5] }] }).findings[0].id);
+  const outputs = formatOutputs(report, "/tmp/stalecut-report.json");
+  assert.match(outputs, /^report_path=\/tmp\/stalecut-report\.json$/m);
+  assert.match(outputs, /^finding_count=3$/m);
+  const summary = JSON.parse(outputs.match(/^summary_json=(.*)$/m)[1]);
+  assert.deepEqual(summary, { schema_version: 1, status: "complete", summary: report.summary });
+  assert.throws(() => formatOutputs(report, "/tmp/report\ninjected=value"), /cannot contain a newline/);
+  assert.equal(toJsonReport({ found: [], failed: true }).status, "failed");
+});
+
 test("only the token's own account's comment that starts with the marker is updated", () => {
   const body = `${MARKER}\nx`;
   const bot = "github-actions[bot]";
@@ -88,12 +114,18 @@ test("end to end on a real checkout: the PR's new function is found, an old one 
   const base = git("rev-parse", "HEAD");
   execFileSync(process.execPath, ["-e", `require("fs").appendFileSync(${JSON.stringify(join(root, "src", "greet.ts"))}, "\\nfunction addedByPr() {\\n  return 1;\\n}\\n")`]);
   git("commit", "-qam", "pr");
-  const [comment, summary] = ["comment.md", "summary.md"].map((f) => join(tempDir(), f));
-  execFileSync(process.execPath, [report, "--root", root, "--base", base, "--comment-out", comment, "--summary-out", summary], { stdio: "ignore" });
+  const [comment, summary, json, outputs] = ["comment.md", "summary.md", "report.json", "outputs.txt"].map((f) => join(tempDir(), f));
+  execFileSync(process.execPath, [report, "--root", root, "--base", base, "--comment-out", comment, "--summary-out", summary, "--json-out", json, "--outputs-out", outputs], { stdio: "ignore" });
   const text = readFileSync(comment, "utf8");
   assert.match(text, /addedByPr/);
   assert.doesNotMatch(text, /unusedHelper|legacyFormat/);
   assert.equal(text, readFileSync(summary, "utf8"));
+  const machine = JSON.parse(readFileSync(json, "utf8"));
+  assert.equal(machine.schema_version, 1);
+  assert.equal(machine.status, "complete");
+  assert.equal(machine.summary.total, 1);
+  assert.match(machine.findings[0].symbol, /addedByPr/);
+  assert.match(readFileSync(outputs, "utf8"), new RegExp(`^report_path=${json.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"));
   assert.equal(git("worktree", "list").split("\n").length, 1);
   assert.equal(git("status", "--porcelain", "--untracked-files=no"), "");
 });
@@ -106,5 +138,8 @@ test("the action keeps its safety rules", () => {
     for (const [, ref] of text.matchAll(/^\s*- uses: (?!\.\/)\S+@(\S+)/gm)) assert.match(ref, /^[0-9a-f]{40}$/, "third-party actions are pinned by full SHA");
   }
   for (const line of yml.split("\n").filter((l) => l.includes("${{"))) assert.match(line, /^\s+[\w-]+: /, `an expression only as a value, never in a script: ${line}`);
+  assert.match(yml, /report_path:\s*\n\s+description:/);
+  assert.match(yml, /actions\/upload-artifact@[0-9a-f]{40}/);
+  assert.match(yml, /retention-days: 7/);
   assert.doesNotMatch(dogfood, /pull-requests: write/, "PR code never gets a write token");
 });

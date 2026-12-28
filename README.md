@@ -52,9 +52,11 @@ Stalecut gives AI agents a repeatable, repository-aware review instead of relyin
 
 1. **After an agent change:** run the skill before tests. It checks the diff against the surrounding project for leftover implementations, unused code, duplication, complexity and common security mistakes, then gives the agent specific findings to address.
 2. **Before accepting a fix:** use the certainty and evidence to decide what is safe to change. Only private code with no detected references can qualify as "certain" for automatic cleanup; likely or unclear findings wait for your approval.
-3. **On every pull request:** the Action reports unused and orphaned symbols, publishes a structured JSON artifact for people or follow-on agents, and adds license context when it can identify declarations. It reads the code; it does not edit it, require a model API key, or replace your tests and scanners.
+3. **On every pull request:** the Action reports unused and orphaned symbols, publishes a structured JSON artifact for people or follow-on agents, and explains detected license declarations with human-review flags where warranted. It reads the code; it does not edit it, require a model API key, or replace your tests and scanners.
 
 That makes Stalecut useful as a daily quality check, not just a one-time cleanup: agents get the same team rules each run, and human reviewers can spend more time on design and behavior than on finding obvious leftovers.
+
+The Action's license context covers repository license files and supported root manifests. It explains common identifiers and flags missing, unknown, ambiguous, differing or copyleft declarations for attention rather than guessing. It is not a dependency-license audit or legal advice. [See a sample PR report](https://gitakaal.github.io/stalecut/#license-awareness) and the [full Action report details](docs/github-action.md#structured-report-for-workflows-and-agents).
 
 ![Stalecut reviewing an agent's change: it flags a second money formatter, a copied user fetch, an unused translation key, an unused dependency, a copied address block, deep nesting, SQL injection and a key in client code, and checks that a string-routed page is not dead](site/demo.svg)
 

@@ -23,6 +23,7 @@
   <nav aria-label="Page">
     <a href="#ways">Ways to use it</a>
     <a href="#day-to-day">Daily use</a>
+    <a href="#license-awareness">License context</a>
     <a href="#how">How it works</a>
     <a href="#install">Install</a>
     <a href="https://github.com/gitAkaal/stalecut">GitHub</a>
@@ -87,6 +88,28 @@
     <li><strong>On the pull request:</strong> the free, read-only GitHub Action reports unused and orphaned symbols, adds license context when declarations are detected, and uploads structured JSON that people or follow-on agents can consume. It does not edit code or require a model API key.</li>
   </ol>
   <p>For humans, that means less time hunting for obvious leftovers and more time reviewing behavior and design. For agents, the reusable skill and machine-readable Action report make the checks easier to repeat and pass between workflow steps. Keep your tests, linters and security scanners: Stalecut works beside them.</p>
+</section>
+
+<section id="license-awareness" aria-labelledby="license-awareness-h">
+  <h2 id="license-awareness-h">License context for people and agents</h2>
+  <p>The GitHub Action can surface licenses while reviewing a pull request, so teams see repository-level license context in the same workflow as code-health findings. It checks root license files, a <code>LICENSES/</code> directory, and declarations in supported root manifests. Common identifiers get plain-language summaries; unknown or custom identifiers are shown for review, not guessed.</p>
+  <p>Copyleft licenses such as GPL, LGPL, AGPL and MPL, Apache-2.0 patent or NOTICE terms, and missing, ambiguous or differing declarations can raise a human-review flag. A permissive label is not a compatibility decision: check the full license text and how the project is used.</p>
+  <figure>
+    <figcaption>A sample PR comment when AGPL-3.0 is declared:</figcaption>
+<pre><code>### License context
+
+- ` AGPL-3.0 ` — ` LICENSE `
+  - ` AGPL-3.0 ` (network\-copyleft): Network copyleft\: AGPL adds network\-use terms\; review source\-sharing conditions and whether the grant is version 3 only or later\.
+
+**Manual review recommended:** Copyleft or file\-level copyleft terms were detected\; review how the software is used and distributed\.
+
+_High-level information only; not legal advice. Check the complete license text and how the software is used._</code></pre>
+  </figure>
+  <p>Agents and workflow steps can consume compact outputs as well as the full JSON artifact:</p>
+<pre><code>license_status=review_required
+license_review_required=true
+license_ids_json=["AGPL-3.0"]</code></pre>
+  <p>This is repository-level context, not a dependency-license audit, legal advice, or a determination that licenses are compatible. See the <a href="https://github.com/gitAkaal/stalecut/blob/main/docs/github-action.md#structured-report-for-workflows-and-agents">full report and detection scope</a>.</p>
 </section>
 
 <section id="cost" aria-labelledby="cost-h">

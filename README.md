@@ -46,6 +46,16 @@ From least effort to most:
 2. **A `REVIEW.md` or `AGENTS.md`.** `REVIEW.md` is for Claude Code's built-in `/code-review`, and `AGENTS.md` is for Codex and Cursor. Both come from [exports/](exports/). See [docs/exports.md](docs/exports.md).
 3. **The full Claude Code plugin.** The reviewer, the sweep and the map. See [Quick start](#quick-start).
 
+## Why use it day to day
+
+Stalecut gives AI agents a repeatable, repository-aware review instead of relying on a one-off prompt, and gives developers a consistent report to check before accepting changes. The same skill works across Claude Code, Codex, GitHub Copilot and Gemini CLI; the GitHub Action adds an automatic, read-only check on pull requests.
+
+1. **After an agent change:** run the skill before tests. It checks the diff against the surrounding project for leftover implementations, unused code, duplication, complexity and common security mistakes, then gives the agent specific findings to address.
+2. **Before accepting a fix:** use the certainty and evidence to decide what is safe to change. Only private code with no detected references can qualify as "certain" for automatic cleanup; likely or unclear findings wait for your approval.
+3. **On every pull request:** the Action reports unused and orphaned symbols, publishes a structured JSON artifact for people or follow-on agents, and adds license context when it can identify declarations. It reads the code; it does not edit it, require a model API key, or replace your tests and scanners.
+
+That makes Stalecut useful as a daily quality check, not just a one-time cleanup: agents get the same team rules each run, and human reviewers can spend more time on design and behavior than on finding obvious leftovers.
+
 ![Stalecut reviewing an agent's change: it flags a second money formatter, a copied user fetch, an unused translation key, an unused dependency, a copied address block, deep nesting, SQL injection and a key in client code, and checks that a string-routed page is not dead](site/demo.svg)
 
 <sub>A replay of a real run on the [benchmark](benchmark/), output shortened.</sub>

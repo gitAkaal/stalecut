@@ -14,11 +14,21 @@ const committed = join(here, "..", "skills", "stalecut", "map");
 const sha256 = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
 const listAll = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name).slice(dir.length + 1).replaceAll("\\", "/")).sort();
 
+// The program reads only these two fields. Without this, a bump of a test tool would change the bundle.
+const packageFields = {
+  name: "package-fields",
+  setup: ({ onLoad }) => onLoad({ filter: /package\.json$/ }, ({ path }) => {
+    if (path !== join(here, "package.json")) return undefined;
+    const { version, dependencies } = JSON.parse(readFileSync(path, "utf8"));
+    return { contents: JSON.stringify({ version, dependencies }), loader: "json" };
+  }),
+};
+
 async function make(out) {
   mkdirSync(join(out, "wasm"), { recursive: true });
   await build({
     absWorkingDir: here, entryPoints: ["src/cli.mjs"], bundle: true, platform: "node", format: "esm", target: "node22",
-    outfile: join(out, "stalecut-map.core.mjs"), legalComments: "none", logLevel: "warning",
+    outfile: join(out, "stalecut-map.core.mjs"), legalComments: "none", logLevel: "warning", plugins: [packageFields],
     // yaml's Node build is CommonJS and requires Node built-ins by name.
     banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' },
   });

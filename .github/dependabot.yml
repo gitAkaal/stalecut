@@ -9,8 +9,12 @@ updates:
     groups:
       actions:
         patterns: ["*"]
-  # The reference map pins exact versions; Dependabot proposes each bump as a reviewed pull request.
+  # The reference map pins exact versions; Dependabot proposes the bumps as one reviewed pull request.
+  # Its check stays red until someone runs `npm run bundle` in map/ on that branch and commits the result.
   - package-ecosystem: npm
     directory: /map
     schedule:
       interval: weekly
+    groups:
+      map:
+        patterns: ["*"]

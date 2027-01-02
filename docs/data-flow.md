@@ -36,7 +36,7 @@ flowchart TB
 
 - **Leaves your computer:** the code the reviewer reads goes to the AI model you already use in your coding agent. Stalecut adds no other service, account or tracking.
 - **Stays:** the map, its cache and the reports are files in your project.
-- **The monthly clean-up** (`/stalecut sweep`) uses the same flow. It also runs your build and tests, after you say yes to the exact commands, and puts its deletions on a `cleanup/<month>` branch. It never merges or pushes.
+- **The monthly clean-up** (`/stalecut sweep`) uses the same flow. It also runs your build and tests, after you say yes to the exact commands, and puts its deletions on a `cleanup/<month>` branch. It never merges or pushes without your yes.
 
 ## 2. As a GitHub Action, free and without AI
 

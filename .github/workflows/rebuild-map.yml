@@ -1,6 +1,7 @@
 name: rebuild-map
 
-# Rebuilds skills/stalecut/map/ when a pull request changes the map's packages, so a Dependabot update needs no work by hand.
+# Rebuilds skills/stalecut/map/ when a pull request changes the map's packages, so a Dependabot update needs no rebuild by hand.
+# GitHub holds the checks on the new commit until someone presses "Approve and run" on the pull request.
 on:
   pull_request:
     paths: [map/package.json, map/package-lock.json]
@@ -29,7 +30,8 @@ jobs:
         run: |
           npm ci --ignore-scripts --prefix map
           npm run bundle --prefix map
-          [ -z "$(git status --porcelain skills/stalecut/map)" ] || echo "changed=true" >> "$GITHUB_OUTPUT"
+          # The build copies file modes from the packages; only the content counts.
+          [ -z "$(git -c core.fileMode=false status --porcelain skills/stalecut/map)" ] || echo "changed=true" >> "$GITHUB_OUTPUT"
       - if: steps.bundle.outputs.changed
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -43,7 +45,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      actions: write
       contents: write
     env:
       BRANCH: ${{ github.head_ref }}
@@ -67,6 +68,3 @@ jobs:
           git commit -m "Rebuild the bundled map" -m "[dependabot skip]"
           gh auth setup-git
           git push origin "HEAD:refs/heads/$BRANCH"
-      # A push with this token starts no checks, so start the required ones here.
-      - name: Start the checks on the new commit
-        run: for w in check codeql dependency-review; do gh workflow run "$w.yml" --ref "$BRANCH"; done

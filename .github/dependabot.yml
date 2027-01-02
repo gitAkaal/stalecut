@@ -11,6 +11,7 @@ updates:
         patterns: ["*"]
   # The reference map pins exact versions; Dependabot proposes the bumps as one reviewed pull request.
   # If it bumps a package under `dependencies`, the rebuild-map workflow rebuilds the bundle on that branch.
+  # Then press "Approve and run" on the pull request to start the checks on the rebuilt commit.
   - package-ecosystem: npm
     directory: /map
     schedule:

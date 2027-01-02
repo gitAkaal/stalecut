@@ -2,7 +2,6 @@ name: dependency-review
 
 on:
   pull_request:
-  workflow_dispatch:
 
 permissions: {}
 
@@ -19,6 +18,3 @@ jobs:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
-          # Needed only when rebuild-map starts this by hand; a pull request brings its own.
-          base-ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
-          head-ref: ${{ github.event.pull_request.head.sha || github.sha }}

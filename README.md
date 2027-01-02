@@ -12,6 +12,8 @@ Website: https://gitakaal.github.io/stalecut/
 
 It works in [Claude Code](https://claude.com/claude-code), and as a standard [Agent Skill](https://agentskills.io) in Codex, GitHub Copilot and Gemini CLI. No server, no account, MIT licensed.
 
+**Who it is for:** anyone who lets an AI agent write code and has to keep the project safe to change, whether alone, in a small team or as an open-source maintainer.
+
 An example, simplified. You ask an agent for a new money format. It adds `formatMoney`, moves every caller over, and leaves `formatPrice` in the file:
 
 ```ts

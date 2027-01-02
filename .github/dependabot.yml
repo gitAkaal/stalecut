@@ -10,8 +10,7 @@ updates:
       actions:
         patterns: ["*"]
   # The reference map pins exact versions; Dependabot proposes the bumps as one reviewed pull request.
-  # If it bumps a package under `dependencies`, its check stays red until someone runs `npm run bundle` in map/
-  # on that branch and commits the result.
+  # If it bumps a package under `dependencies`, the rebuild-map workflow rebuilds the bundle on that branch.
   - package-ecosystem: npm
     directory: /map
     schedule:

@@ -13921,42 +13921,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { join as join3 } from "node:path";
 
 // package.json
-var package_default = {
-  name: "stalecut-map",
-  version: "0.6.1",
-  private: true,
-  type: "module",
-  description: "Reference map for Stalecut: symbols and references, queried instead of grepping.",
-  license: "MIT",
-  engines: {
-    node: "^22.22.0 || ^24.13.0 || >=25.3.0"
-  },
-  scripts: {
-    bundle: "node bundle.mjs",
-    perf: "node perf.mjs",
-    test: 'node bundle.mjs --check && node --test "test/*.test.{js,mjs}"'
-  },
-  devDependencies: {
-    ajv: "8.20.0",
-    esbuild: "0.28.2",
-    "fast-check": "5.0.1"
-  },
-  dependencies: {
-    "@tree-sitter-grammars/tree-sitter-kotlin": "1.1.0",
-    "fast-xml-parser": "5.12.2",
-    "smol-toml": "1.9.1",
-    "tree-sitter-go": "0.25.0",
-    "tree-sitter-java": "0.23.5",
-    "tree-sitter-javascript": "0.25.0",
-    "tree-sitter-python": "0.25.0",
-    "tree-sitter-typescript": "0.23.2",
-    "web-tree-sitter": "0.27.3",
-    yaml: "2.9.1"
-  },
-  overrides: {
-    "npm-check-updates": "23.1.1"
-  }
-};
+var package_default = { version: "0.6.1", dependencies: { "@tree-sitter-grammars/tree-sitter-kotlin": "1.1.0", "fast-xml-parser": "5.12.2", "smol-toml": "1.9.1", "tree-sitter-go": "0.25.0", "tree-sitter-java": "0.23.5", "tree-sitter-javascript": "0.25.0", "tree-sitter-python": "0.25.0", "tree-sitter-typescript": "0.23.2", "web-tree-sitter": "0.27.3", yaml: "2.9.1" } };
 
 // src/cache.mjs
 var MAX_ENTRY_BYTES = 64 * 1024 * 1024;

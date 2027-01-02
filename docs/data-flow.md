@@ -7,7 +7,7 @@ What Stalecut reads, what it writes and what leaves your computer, for the two w
 ## 1. In Claude Code, on your computer
 
 ```mermaid
-flowchart LR
+flowchart TB
     you["You"]
     model["AI model provider"]
 
@@ -41,7 +41,7 @@ flowchart LR
 ## 2. As a GitHub Action, free and without AI
 
 ```mermaid
-flowchart LR
+flowchart TB
     author["Author of the<br/>pull request"]
 
     subgraph runner["Temporary GitHub runner"]

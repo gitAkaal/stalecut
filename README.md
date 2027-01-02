@@ -12,6 +12,8 @@ Website: https://gitakaal.github.io/stalecut/
 
 It works in [Claude Code](https://claude.com/claude-code), and as a standard [Agent Skill](https://agentskills.io) in Codex, GitHub Copilot and Gemini CLI. No server, no account, MIT licensed.
 
+**Who it is for:** anyone who lets an AI agent write code and has to keep the project safe to change, whether alone, in a small team or as an open-source maintainer.
+
 An example, simplified. You ask an agent for a new money format. It adds `formatMoney`, moves every caller over, and leaves `formatPrice` in the file:
 
 ```ts
@@ -45,6 +47,18 @@ From least effort to most:
 1. **GitHub Action.** One workflow file, free, no API key. See [docs/github-action.md](docs/github-action.md).
 2. **A `REVIEW.md` or `AGENTS.md`.** `REVIEW.md` is for Claude Code's built-in `/code-review`, and `AGENTS.md` is for Codex and Cursor. Both come from [exports/](exports/). See [docs/exports.md](docs/exports.md).
 3. **The full Claude Code plugin.** The reviewer, the sweep and the map. See [Quick start](#quick-start).
+
+## Why use it day to day
+
+Stalecut gives AI agents a repeatable, repository-aware review instead of relying on a one-off prompt, and gives developers a consistent report to check before accepting changes. The same skill works across Claude Code, Codex, GitHub Copilot and Gemini CLI; the GitHub Action adds an automatic, read-only check on pull requests.
+
+1. **After an agent change:** run the skill before tests. It checks the diff against the surrounding project for leftover implementations, unused code, duplication, complexity and common security mistakes, then gives the agent specific findings to address.
+2. **Before accepting a fix:** use the certainty and evidence to decide what is safe to change. Only private code with no detected references can qualify as "certain" for automatic cleanup; likely or unclear findings wait for your approval.
+3. **On every pull request:** the Action reports unused and orphaned symbols, publishes a structured JSON artifact for people or follow-on agents, and explains detected license declarations with human-review flags where warranted. It reads the code; it does not edit it, require a model API key, or replace your tests and scanners.
+
+That makes Stalecut useful as a daily quality check, not just a one-time cleanup: agents get the same team rules each run, and human reviewers can spend more time on design and behavior than on finding obvious leftovers.
+
+The Action's license context covers repository license files and supported root manifests. It explains common identifiers and flags missing, unknown, ambiguous, differing or copyleft declarations for attention rather than guessing. It is not a dependency-license audit or legal advice. [See a sample PR report](https://gitakaal.github.io/stalecut/#license-awareness) and the [full Action report details](docs/github-action.md#structured-report-for-workflows-and-agents).
 
 ![Stalecut reviewing an agent's change: it flags a second money formatter, a copied user fetch, an unused translation key, an unused dependency, a copied address block, deep nesting, SQL injection and a key in client code, and checks that a string-routed page is not dead](site/demo.svg)
 
@@ -109,6 +123,8 @@ once a month: /stalecut sweep
   -> deletions in small batches, build and test after each, revert on failure
   -> a cleanup/<month> branch for you to merge
 ```
+
+What it reads, what it writes and what leaves your computer: [data flow diagrams](docs/data-flow.md).
 
 The writer and the reviewer are kept apart on purpose. An agent checking its own work tends to agree with itself.
 

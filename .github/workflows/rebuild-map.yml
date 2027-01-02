@@ -1,0 +1,70 @@
+name: rebuild-map
+
+# Rebuilds skills/stalecut/map/ when a pull request changes the map's packages, so a Dependabot update needs no rebuild by hand.
+# GitHub holds the checks on the new commit until someone presses "Approve and run" on the pull request.
+on:
+  pull_request:
+    paths: [map/package.json, map/package-lock.json]
+
+permissions: {}
+
+jobs:
+  # Builds with read-only rights, so no package code ever runs next to the right to push.
+  build:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.bundle.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+      - id: bundle
+        run: |
+          npm ci --ignore-scripts --prefix map
+          npm run bundle --prefix map
+          # The build copies file modes from the packages; only the content counts.
+          [ -z "$(git -c core.fileMode=false status --porcelain skills/stalecut/map)" ] || echo "changed=true" >> "$GITHUB_OUTPUT"
+      - if: steps.bundle.outputs.changed
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: map
+          path: skills/stalecut/map/
+          if-no-files-found: error
+
+  push:
+    needs: build
+    if: needs.build.outputs.changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      BRANCH: ${{ github.head_ref }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - run: rm -r skills/stalecut/map
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: map
+          path: skills/stalecut/map/
+      # "[dependabot skip]" lets Dependabot keep updating its own branch after this commit.
+      - name: Commit the rebuilt map
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add skills/stalecut/map
+          git commit -m "Rebuild the bundled map" -m "[dependabot skip]"
+          gh auth setup-git
+          git push origin "HEAD:refs/heads/$BRANCH"

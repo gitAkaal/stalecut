@@ -13275,7 +13275,6 @@ function parseNumber(ctx, startPtr, startChr, sign, endChr) {
     else if ((state === 1 || state === 3) && (c === 101 || c === 69))
       state = 4;
     else if (state === 4 && (c === 43 || c === 45)) {
-      state = 6;
     } else if (!isDigit(c))
       TomlError.x(`illegal character in numeric literal`, ctx);
     else if (state > 9)
@@ -13921,7 +13920,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { join as join3 } from "node:path";
 
 // package.json
-var package_default = { version: "0.6.1", dependencies: { "@tree-sitter-grammars/tree-sitter-kotlin": "1.1.0", "fast-xml-parser": "5.12.2", "smol-toml": "1.9.1", "tree-sitter-go": "0.25.0", "tree-sitter-java": "0.23.5", "tree-sitter-javascript": "0.25.0", "tree-sitter-python": "0.25.0", "tree-sitter-typescript": "0.23.2", "web-tree-sitter": "0.27.3", yaml: "2.9.1" } };
+var package_default = { version: "0.6.1", dependencies: { "@tree-sitter-grammars/tree-sitter-kotlin": "1.1.0", "fast-xml-parser": "5.12.2", "smol-toml": "1.9.0", "tree-sitter-go": "0.25.0", "tree-sitter-java": "0.23.5", "tree-sitter-javascript": "0.25.0", "tree-sitter-python": "0.25.0", "tree-sitter-typescript": "0.23.2", "web-tree-sitter": "0.27.3", yaml: "2.9.1" } };
 
 // src/cache.mjs
 var MAX_ENTRY_BYTES = 64 * 1024 * 1024;

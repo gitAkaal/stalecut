@@ -124,6 +124,8 @@ once a month: /stalecut sweep
   -> a cleanup/<month> branch for you to merge
 ```
 
+What it reads, what it writes and what leaves your computer: [data flow diagrams](docs/data-flow.md).
+
 The writer and the reviewer are kept apart on purpose. An agent checking its own work tends to agree with itself.
 
 Found a wrong deletion? [Report it](https://github.com/gitAkaal/stalecut/issues/new?template=wrong-deletion.md).

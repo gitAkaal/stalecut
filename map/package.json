@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@tree-sitter-grammars/tree-sitter-kotlin": "1.1.0",
-    "fast-xml-parser": "5.12.1",
+    "fast-xml-parser": "5.12.2",
     "smol-toml": "1.9.1",
     "tree-sitter-go": "0.25.0",
     "tree-sitter-java": "0.23.5",

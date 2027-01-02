@@ -3,6 +3,7 @@
 ## Unreleased
 - GitHub Action: show root license declarations in the PR report and JSON output, explain common SPDX licenses, and recommend human review for copyleft, unknown, missing or ambiguous declarations. Informational only; no compatibility or legal conclusions.
 - GitHub Action: upload a versioned JSON report for workflow and AI-agent consumers, with stable summary and finding-count outputs. Findings include deterministic IDs, confidence, evidence and a safe next step; the existing PR comment and least-privilege behavior remain.
+- Map: `fast-xml-parser` 5.12.2, with the bundled map rebuilt. Dependabot now sends map updates as one pull request.
 
 ## 0.6.1 - 2026-12-23
 - Map development: `npm-check-updates`, which the Kotlin parser package lists as a dependency, is overridden to 23.1.1 (GHSA-xm8c-hvjf-c5q9, moderate). The installed skill has never contained the package; the bundle changes only because it embeds `map/package.json`.
